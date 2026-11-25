@@ -276,6 +276,8 @@ github.com/containerd/ttrpc v1.2.9 h1:ha0ak962T0s3CA/RoZ6S6xiWZQF24GrBaEpiGX1uih
 github.com/containerd/ttrpc v1.2.9/go.mod h1:jjtQRwXm4DL3KsHKW8vDiUOV6wO0hi6IPhmJhxU7aEs=
 github.com/containerd/typeurl/v2 v2.3.0 h1:HZHPhRWo5XMy3QGQoPrUzbW/2ckwjfweHmOwlkIrPAQ=
 github.com/containerd/typeurl/v2 v2.3.0/go.mod h1:Qk+PAdUYArVj41TnGi6rJ+48RF0PkcTc4i/taoBcK0w=
+github.com/coreos/go-oidc/v3 v3.21.0 h1:wZo4Q9Pum8dYEj0eMUPrqR+kvuGkeUplbLpNCkBqoWM=
+github.com/coreos/go-oidc/v3 v3.21.0/go.mod h1:DYCf24+ncYi+XkIH97GY1+dqoRlbaSI26KVTCI9SrY4=
 github.com/coreos/go-systemd/v22 v22.7.0 h1:LAEzFkke61DFROc7zNLX/WA2i5J8gYqe0rSj9KI28KA=
 github.com/coreos/go-systemd/v22 v22.7.0/go.mod h1:xNUYtjHu2EDXbsxz1i41wouACIwT7Ybq9o0BQhMwD0w=
 github.com/cpuguy83/dockercfg v0.3.2 h1:DlJTyZGBDlXqUZ2Dk2Q3xHs/FtnooJJVaad2S9GKorA=
@@ -826,6 +828,8 @@ github.com/open-telemetry/opentelemetry-collector-contrib/exporter/splunkhecexpo
 github.com/open-telemetry/opentelemetry-collector-contrib/exporter/splunkhecexporter v0.166.0/go.mod h1:2sIG585dP9rOp6eDFdZy6R9cMKhZ4pa93NNlNc//2EQ=
 github.com/open-telemetry/opentelemetry-collector-contrib/extension/ackextension v0.166.0 h1:Qtz09AOYjQgWgGLj35ccgk/SXo0ibIvvBvc/tOHrubw=
 github.com/open-telemetry/opentelemetry-collector-contrib/extension/ackextension v0.166.0/go.mod h1:LsYfGO1MIn6R+qRyiMmHHhUjLWiUccWDPRTF17ykfWE=
+github.com/open-telemetry/opentelemetry-collector-contrib/extension/azureauthextension v0.166.0 h1:t0517dgNGqXWlcKYIjaN7TJhlWWXFzWznpjxnVBH/5I=
+github.com/open-telemetry/opentelemetry-collector-contrib/extension/azureauthextension v0.166.0/go.mod h1:IZghgsEolSXod3CmySmftxGbO843lhCBTrUIYxTs5RA=
 github.com/open-telemetry/opentelemetry-collector-contrib/extension/basicauthextension v0.166.0 h1:hVx1M5PV42QLWoj37VZmN31iQHDluWYED0p51oBBSXg=
 github.com/open-telemetry/opentelemetry-collector-contrib/extension/basicauthextension v0.166.0/go.mod h1:g0NzYpj1sWKrAlzqJPuQRJSpgIKc4Kma08o09M/1qKA=
 github.com/open-telemetry/opentelemetry-collector-contrib/extension/bearertokenauthextension v0.166.0 h1:WccinwaeSlJCHogAZCX0s5U1SRUgFJvFBR44UmA8el0=

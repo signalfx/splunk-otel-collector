@@ -306,7 +306,7 @@ func TestInstallerSplunkPlatformValidation(t *testing.T) {
 }
 
 func TestInstallerSplunkPlatformSupervisor(t *testing.T) {
-	for _, distro := range selectedDistros(t, "deb") {
+	for _, distro := range selectedDistros(t, "deb", "rpm") {
 		for _, arch := range selectedArches(t) {
 			t.Run(distro+"/"+arch, func(t *testing.T) {
 				if installerGroup() != "none" {

@@ -846,9 +846,9 @@ func TestSupervisorServerFromConfigDerivesFallbackEndpoint(t *testing.T) {
 func TestPrepareSupervisorConfigUsesPlatformOpAMPEnvironment(t *testing.T) {
 	const endpoint = "https://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel"
 	for _, tt := range []struct {
+		wantTLS            any
 		name               string
 		insecureSkipVerify string
-		wantTLS            any
 	}{
 		{
 			name:               "with insecure TLS",

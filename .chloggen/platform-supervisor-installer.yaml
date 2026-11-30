@@ -13,4 +13,4 @@ issues: [8519]
 # (Optional) One or more lines of additional information to render under the primary note.
 # These lines will be padded with 2 spaces and then inserted directly into the document.
 # Use pipe (|) for multiline entries.
-subtext: The installer derives the Platform OpAMP endpoint from `--splunk-platform-url`; pass the separate agent-management bearer token with `--opamp-token`.
+subtext: For Platform-only installs, the installer derives the Platform OpAMP endpoint from `--splunk-platform-url` and uses the separate agent-management bearer token passed with `--opamp-token`. When Observability Cloud is also configured, Supervisor continues to use its configured endpoint and access token unless `--opamp-token` is provided.

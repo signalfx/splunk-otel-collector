@@ -1069,7 +1069,7 @@ Collector:
                                         target system that provides the 'splunk-otel-collector' deb/rpm package.
   --test                                Use the test package repo instead of the primary.
   --with-supervisor                     Whether to manage the Splunk OpenTelemetry Collector with OpAMP Supervisor.
-                                        For Splunk Platform, also provide --opamp-token. (default: false)
+                                        For Platform-only installs, also provide --opamp-token. (default: false)
   --opamp-token <token>                 Set the bearer token used by Splunk Platform agent management.
                                         This is separate from the Splunk Platform HEC token.
   --opamp-insecure-skip-verify           Skip TLS certificate verification for the OpAMP connection.
@@ -1696,7 +1696,7 @@ parse_args_and_install() {
   fi
 
   if [ "$with_supervisor" = "true" ] && [ -n "$splunk_platform_url" ]; then
-    if [ -z "$opamp_token" ] && [ ! -f "${collector_config_dir}/supervisor/supervisor_config.yaml" ]; then
+    if [ -z "$opamp_token" ] && [ -z "$access_token" ] && [ ! -f "${collector_config_dir}/supervisor/supervisor_config.yaml" ]; then
       echo "[ERROR] --opamp-token is required with --with-supervisor for Splunk Platform." >&2
       exit 1
     fi

@@ -50,7 +50,7 @@ const (
 
 const (
 	OpAMPServerURLEnvVar          = "SPLUNK_OPAMP_SERVER_URL"
-	OpAMPServerTokenEnvVar        = "SPLUNK_OPAMP_SERVER_TOKEN"
+	OpAMPServerTokenEnvVar        = "SPLUNK_OPAMP_SERVER_TOKEN" //nolint:gosec // G101: an environment variable name, not a credential
 	OpAMPInsecureSkipVerifyEnvVar = "SPLUNK_OPAMP_INSECURE_SKIP_VERIFY"
 )
 

@@ -1069,7 +1069,10 @@ Collector:
                                         target system that provides the 'splunk-otel-collector' deb/rpm package.
   --test                                Use the test package repo instead of the primary.
   --with-supervisor                     Whether to manage the Splunk OpenTelemetry Collector with OpAMP Supervisor.
-                                        (default: false)
+                                        For Splunk Platform, also provide --opamp-token. (default: false)
+  --opamp-token <token>                 Set the bearer token used by Splunk Platform agent management.
+                                        This is separate from the Splunk Platform HEC token.
+  --opamp-insecure-skip-verify           Skip TLS certificate verification for the OpAMP connection.
 
 Splunk Platform:
   --splunk-platform-token <token>       Set the HEC token for sending data to Splunk Platform.
@@ -1385,6 +1388,9 @@ parse_args_and_install() {
   local splunk_platform_logs_index=
   local with_logs="false"
   local splunk_platform_metrics_index=
+  local opamp_token=
+  local opamp_insecure_skip_verify="false"
+  local opamp_server_url=
   local with_metrics="false"
   local godebug=
   local ingest_url=
@@ -1454,6 +1460,13 @@ parse_args_and_install() {
       --splunk-platform-metrics-index)
         splunk_platform_metrics_index="$2"
         shift 1
+        ;;
+      --opamp-token)
+        opamp_token="$2"
+        shift 1
+        ;;
+      --opamp-insecure-skip-verify)
+        opamp_insecure_skip_verify="true"
         ;;
       --godebug)
         godebug="$2"
@@ -1682,9 +1695,25 @@ parse_args_and_install() {
     access_token=$(request_access_token)
   fi
 
-  if [ "$with_supervisor" = "true" ] && [ -z "$access_token" ]; then
-    echo "[ERROR] --with-supervisor requires a Splunk Observability Cloud access token." >&2
-    exit 1
+  if [ "$with_supervisor" = "true" ] && [ -n "$splunk_platform_url" ]; then
+    if [ -z "$opamp_token" ] && [ ! -f "${collector_config_dir}/supervisor/supervisor_config.yaml" ]; then
+      echo "[ERROR] --opamp-token is required with --with-supervisor for Splunk Platform." >&2
+      exit 1
+    fi
+    if [ -n "$opamp_token" ]; then
+      case "$splunk_platform_url" in
+        http://*|https://*) ;;
+        *)
+          echo "[ERROR] --splunk-platform-url must start with http:// or https:// when using --with-supervisor." >&2
+          exit 1
+          ;;
+      esac
+      local platform_authority
+      local platform_host
+      platform_authority="$(printf '%s\n' "$splunk_platform_url" | sed -E 's#^(https?://[^/]+).*#\1#')"
+      platform_host="$(printf '%s\n' "$platform_authority" | sed -E 's#:[0-9]+$##')"
+      opamp_server_url="${platform_host}:8089/services/tenant/agent-management/v2/opamp/otel"
+    fi
   fi
 
   if [ -z "$api_url" ]; then
@@ -1943,6 +1972,13 @@ parse_args_and_install() {
   configure_env_file "SPLUNK_MEMORY_TOTAL_MIB" "$memory" "$collector_env_path"
   if [ "$with_supervisor" = "true" ]; then
     configure_env_file "SPLUNK_OPAMP_SUPERVISOR_ENABLED" "true" "$collector_env_path"
+  fi
+  if [ -n "$opamp_server_url" ]; then
+    configure_env_file "SPLUNK_OPAMP_SERVER_URL" "$opamp_server_url" "$collector_env_path"
+    configure_env_file "SPLUNK_OPAMP_SERVER_TOKEN" "$opamp_token" "$collector_env_path"
+    if [ "$opamp_insecure_skip_verify" = "true" ]; then
+      configure_env_file "SPLUNK_OPAMP_INSECURE_SKIP_VERIFY" "true" "$collector_env_path"
+    fi
   fi
 
   mkdir -p "$state_dir"

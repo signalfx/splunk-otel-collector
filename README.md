@@ -210,6 +210,10 @@ For a new Linux installation, pass `--with-supervisor` to the installer script. 
 upgrading, set `SPLUNK_OPAMP_SUPERVISOR_ENABLED=true` in `/etc/otel/collector/splunk-otel-collector.conf` and restart the
 service.
 
+For Splunk Platform log installations, combine `--with-supervisor` with `--opamp-token`. The installer derives the
+Platform OpAMP endpoint from `--splunk-platform-url`; the OpAMP bearer token is separate from the HEC token. See the
+[Linux log collection guide](docs/getting-started/linux-logs.md) for an example and the optional TLS setting.
+
 For a new Windows installation, pass `-with_supervisor $true` to the installer script. To enable the OpAMP Supervisor after
 upgrading, set `SPLUNK_OPAMP_SUPERVISOR_ENABLED=true` in the service's `Environment` value under
 `HKLM:\SYSTEM\CurrentControlSet\Services\splunk-otel-collector` and restart the service.

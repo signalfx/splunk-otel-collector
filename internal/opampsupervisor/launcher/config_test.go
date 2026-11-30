@@ -843,6 +843,65 @@ func TestSupervisorServerFromConfigDerivesFallbackEndpoint(t *testing.T) {
 	}
 }
 
+func TestPrepareSupervisorConfigUsesPlatformOpAMPEnvironment(t *testing.T) {
+	const endpoint = "https://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel"
+	for _, tt := range []struct {
+		name               string
+		insecureSkipVerify string
+		wantTLS            any
+	}{
+		{
+			name:               "with insecure TLS",
+			insecureSkipVerify: "true",
+			wantTLS:            map[string]any{"insecure_skip_verify": true},
+		},
+		{
+			name: "with TLS verification",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			configPath := filepath.Join(dir, "collector.yaml")
+			require.NoError(t, os.WriteFile(configPath, []byte(`
+extensions:
+  opamp/splunk_o11y:
+    server:
+      http:
+        endpoint: https://observability.example/v1/opamp
+service:
+  extensions: [opamp/splunk_o11y]
+`), 0o600))
+
+			env := map[string]string{
+				OpAMPServerURLEnvVar:   endpoint,
+				OpAMPServerTokenEnvVar: "opamp-token",
+			}
+			if tt.insecureSkipVerify != "" {
+				env[OpAMPInsecureSkipVerifyEnvVar] = tt.insecureSkipVerify
+			}
+
+			paths := testPaths(dir)
+			err := prepareSupervisor(supervisorInputs{configFiles: []string{configPath}}, env, paths)
+			require.NoError(t, err)
+
+			var supervisorConfig SupervisorConfig
+			readYAML(t, paths.SupervisorConfig, &supervisorConfig)
+			assert.Equal(t, endpoint, supervisorConfig.Server.Endpoint)
+			assert.Equal(t, map[string]any{
+				"Authorization": "Bearer ${" + OpAMPServerTokenEnvVar + "}",
+			}, supervisorConfig.Server.Headers)
+			assert.Equal(t, tt.wantTLS, supervisorConfig.Server.TLS)
+		})
+	}
+}
+
+func TestSupervisorServerFromEnvRequiresPlatformOpAMPToken(t *testing.T) {
+	_, err := supervisorServerFromEnv(map[string]string{
+		OpAMPServerURLEnvVar: "https://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel",
+	})
+	require.EqualError(t, err, OpAMPServerURLEnvVar+" requires "+OpAMPServerTokenEnvVar)
+}
+
 func TestSupervisorServerFromConfigsUsesLastConfiguredEndpoint(t *testing.T) {
 	server, err := supervisorServerFromConfigs([]collectorConfigInput{
 		{

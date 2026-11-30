@@ -48,6 +48,12 @@ const (
 		"Edit supervisor_config.yaml instead.\n"
 )
 
+const (
+	OpAMPServerURLEnvVar          = "SPLUNK_OPAMP_SERVER_URL"
+	OpAMPServerTokenEnvVar        = "SPLUNK_OPAMP_SERVER_TOKEN"
+	OpAMPInsecureSkipVerifyEnvVar = "SPLUNK_OPAMP_INSECURE_SKIP_VERIFY"
+)
+
 var initialSupervisorConfigTemplate = template.Must(template.New("initial-supervisor-config").Funcs(template.FuncMap{
 	"indent": indentYAML,
 	"yaml":   marshalYAMLFragment,
@@ -500,6 +506,10 @@ func managedCollectorConfigPath(dir, sourcePath string, usedNames map[string]str
 }
 
 func supervisorServerFromConfigs(configs []collectorConfigInput, env map[string]string) (supervisorServer, error) {
+	if strings.TrimSpace(env[OpAMPServerURLEnvVar]) != "" {
+		return supervisorServerFromEnv(env)
+	}
+
 	for i := len(configs) - 1; i >= 0; i-- {
 		if server, ok := configuredOpAMPServer(configs[i].Config); ok {
 			return server, nil
@@ -510,6 +520,22 @@ func supervisorServerFromConfigs(configs []collectorConfigInput, env map[string]
 }
 
 func supervisorServerFromEnv(env map[string]string) (supervisorServer, error) {
+	if endpoint := strings.TrimSpace(env[OpAMPServerURLEnvVar]); endpoint != "" {
+		if strings.TrimSpace(env[OpAMPServerTokenEnvVar]) == "" {
+			return supervisorServer{}, fmt.Errorf("%s requires %s", OpAMPServerURLEnvVar, OpAMPServerTokenEnvVar)
+		}
+		server := supervisorServer{
+			Endpoint: endpoint,
+			Headers: map[string]any{
+				"Authorization": "Bearer ${" + OpAMPServerTokenEnvVar + "}",
+			},
+		}
+		if strings.EqualFold(strings.TrimSpace(env[OpAMPInsecureSkipVerifyEnvVar]), "true") {
+			server.TLS = map[string]any{"insecure_skip_verify": true}
+		}
+		return server, nil
+	}
+
 	endpoint := derivedOpAMPEndpoint(env)
 	if endpoint == "" {
 		return supervisorServer{},

@@ -3,13 +3,13 @@ resourceSpans:
         attributes:
             - key: splunk.distro.version
               value:
-                stringValue: 1.16.0
+                stringValue: 1.18.0
             - key: telemetry.distro.name
               value:
                 stringValue: splunk-otel-dotnet
             - key: telemetry.distro.version
               value:
-                stringValue: 1.16.0
+                stringValue: 1.18.0
             - key: service.instance.id
               value:
                 stringValue: a904fb0c-3268-4dfb-8699-99f181ad69c7
@@ -24,13 +24,13 @@ resourceSpans:
                 stringValue: dotnet
             - key: telemetry.sdk.version
               value:
-                stringValue: 1.19.1
+                stringValue: 1.21.0
             - key: deployment.environment.name
               value:
                 stringValue: zc-iis-test
             - key: splunk.zc.method
               value:
-                stringValue: splunk-otel-dotnet-v1.16.0
+                stringValue: splunk-otel-dotnet-v1.18.0
             - key: os.type
               value:
                 stringValue: windows
@@ -70,12 +70,12 @@ resourceSpans:
             - key: process.runtime.version
               value:
                 stringValue: "4.8"
-      schemaUrl: https://opentelemetry.io/schemas/1.44.0
+      schemaUrl: https://opentelemetry.io/schemas/1.45.0
       scopeSpans:
         - schemaUrl: https://opentelemetry.io/schemas/1.45.0
           scope:
             name: OpenTelemetry.Instrumentation.AspNet
-            version: 1.19.0
+            version: 1.21.0
           spans:
             - attributes:
                 - key: http.request.method

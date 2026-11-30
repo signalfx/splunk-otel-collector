@@ -23,12 +23,14 @@ rm -f dotnet-sdk.tar.gz
 chmod a+x $DOTNET_BIN
 
 # The SHA below is the commit targeted for the sample application
-wget -nv https://github.com/docker/docker-dotnet-sample/archive/c7f01a5a7f2058bc1e1e29f8cfdb92fd1800054d.tar.gz -O docker-dotnet-sample.tar.gz
+DOTNET_APP_REVISION=c7f01a5a7f2058bc1e1e29f8cfdb92fd1800054d
+DOTNET_APP_SOURCE="/tmp/docker-dotnet-sample-${DOTNET_APP_REVISION}/src"
+wget -nv "https://github.com/docker/docker-dotnet-sample/archive/${DOTNET_APP_REVISION}.tar.gz" -O docker-dotnet-sample.tar.gz
 tar -xzf docker-dotnet-sample.tar.gz -C /tmp
 rm -f docker-dotnet-sample.tar.gz
-# The pinned sample targets .NET 8. Build it for .NET 10 for the bundled agent.
-$DOTNET_BIN publish /tmp/docker-dotnet-sample-c7f01a5a7f2058bc1e1e29f8cfdb92fd1800054d/src \
-    -p:TargetFramework=net10.0 -a "$DOTNET_ARCH" -o $DOTNET_APP_HOME
+# Retarget the pinned sample before publish so restore and build both use .NET 10.
+sed -i 's|<TargetFramework>net8.0</TargetFramework>|<TargetFramework>net10.0</TargetFramework>|' "$DOTNET_APP_SOURCE/myWebApp.csproj"
+$DOTNET_BIN publish "$DOTNET_APP_SOURCE" -a "$DOTNET_ARCH" -o $DOTNET_APP_HOME
 chown -R dotnet:dotnet $DOTNET_APP_HOME
 
 mkdir -p /etc/systemd/system

@@ -3,13 +3,13 @@ resourceSpans:
         attributes:
             - key: splunk.distro.version
               value:
-                stringValue: 1.16.0
+                stringValue: 1.18.0
             - key: telemetry.distro.name
               value:
                 stringValue: splunk-otel-dotnet
             - key: telemetry.distro.version
               value:
-                stringValue: 1.16.0
+                stringValue: 1.18.0
             - key: service.instance.id
               value:
                 stringValue: b57dec27-647a-4986-9c97-b42aca3c61fe
@@ -24,13 +24,13 @@ resourceSpans:
                 stringValue: dotnet
             - key: telemetry.sdk.version
               value:
-                stringValue: 1.19.1
+                stringValue: 1.21.0
             - key: deployment.environment.name
               value:
                 stringValue: zc-iis-test
             - key: splunk.zc.method
               value:
-                stringValue: splunk-otel-dotnet-v1.16.0
+                stringValue: splunk-otel-dotnet-v1.18.0
             - key: os.type
               value:
                 stringValue: windows
@@ -66,14 +66,14 @@ resourceSpans:
                 stringValue: "2026-09-28T18:16:02.3120478Z"
             - key: process.runtime.description
               value:
-                stringValue: .NET 8.0.31
+                stringValue: .NET 10.0.15
             - key: process.runtime.name
               value:
                 stringValue: .NET
             - key: process.runtime.version
               value:
-                stringValue: 8.0.31
-      schemaUrl: https://opentelemetry.io/schemas/1.44.0
+                stringValue: 10.0.15
+      schemaUrl: https://opentelemetry.io/schemas/1.45.0
       scopeSpans:
         - scope:
             name: Microsoft.AspNetCore

@@ -48,6 +48,7 @@ require (
 	go.opentelemetry.io/collector/config/confighttp v1.72.0
 	go.opentelemetry.io/collector/config/configopaque v1.72.0
 	go.opentelemetry.io/collector/config/configoptional v1.72.0
+	go.opentelemetry.io/collector/config/configstorage v0.166.0
 	go.opentelemetry.io/collector/config/configtls v1.72.0
 	go.opentelemetry.io/collector/confmap v1.72.0
 	go.opentelemetry.io/collector/confmap/provider/envprovider v1.72.0
@@ -508,7 +509,6 @@ require (
 	go.opentelemetry.io/collector/config/configmiddleware v1.72.0 // indirect
 	go.opentelemetry.io/collector/config/confignet v1.72.0 // indirect
 	go.opentelemetry.io/collector/config/configretry v1.72.0 // indirect
-	go.opentelemetry.io/collector/config/configstorage v0.166.0 // indirect
 	go.opentelemetry.io/collector/config/configtelemetry v0.166.0 // indirect
 	go.opentelemetry.io/collector/confmap/xconfmap v0.166.0 // indirect
 	go.opentelemetry.io/collector/connector v0.166.0 // indirect

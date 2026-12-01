@@ -196,7 +196,7 @@ and the [opentelemetry-collector-contrib v0.166.0](https://github.com/open-telem
 - (Contrib) `processor/resource_detection`: Use the upstream OpenTelemetry Go SDK detector for the `azure` detector. ([#48159](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/48159))
   Azure IMDS requests now use api-version `2021-12-13` and bypass any configured HTTP proxy.
 
-- (Contrib) `processor/resource_detection`: Use the upstream `azureaks` SDK detector for the `aks` detector. ([#48159](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/48159))
+- (Contrib) `processor/resource_detection`: Use the upstream `azureaks` SDK detector for the `aks` detector. ([#48159](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/48159)) <!-- codespell:ignore aks -->
   Metadata requests no longer go through a proxy configured with `HTTP_PROXY`/`HTTPS_PROXY` and time out after 2 seconds.
   `k8s.cluster.name` is omitted instead of empty when the metadata response has no resource group name.
 

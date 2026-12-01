@@ -12,7 +12,7 @@ COPY ./iis-server-collector.yaml /setup
 
 # Install the .NET IIS hosting bundle
 RUN `
-    $process = Start-Process -Filepath C:\setup\dotnet-hosting-win.exe -ArgumentList  @('/install', '/q', '/norestart', 'OPT_NO_X86=1') -Wait -PassThru; `
+    $process = Start-Process -Filepath C:\setup\dotnet-10-hosting-win.exe -ArgumentList  @('/install', '/q', '/norestart', 'OPT_NO_X86=1') -Wait -PassThru; `
     if ($process.ExitCode -ne 0) { `
         exit $process.ExitCode; `
     }

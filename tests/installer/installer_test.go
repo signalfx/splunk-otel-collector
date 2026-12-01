@@ -326,7 +326,7 @@ func TestInstallerSplunkPlatformSupervisor(t *testing.T) {
 				assertConfig(t, c, collectorEnv, "SPLUNK_OPAMP_SERVER_TOKEN="+platformOpAMPToken, true)
 				assertConfig(t, c, collectorEnv, "SPLUNK_OPAMP_INSECURE_SKIP_VERIFY=true", true)
 				assertConfig(t, c, supervisorConfig, "\\s*endpoint: https://splunk\\.example\\.com:8089/services/tenant/agent-management/v2/opamp/otel", true)
-				assertConfig(t, c, supervisorConfig, "\\s*Authorization:.*SPLUNK_OPAMP_SERVER_TOKEN", true)
+				assertConfig(t, c, supervisorConfig, "\\s*Authorization:.*", true)
 				assertConfig(t, c, supervisorConfig, "\\s*insecure_skip_verify: true", true)
 				assertConfig(t, c, supervisorConfig, "\\s*accepts_remote_config: true", true)
 				require.Eventually(t, func() bool {

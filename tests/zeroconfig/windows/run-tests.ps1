@@ -25,9 +25,9 @@ if (!(Test-Path (Join-Path $docker_setup_path splunk-otel-collector-*.msi) -Path
     Invoke-WebRequest -Uri https://github.com/signalfx/splunk-otel-collector/releases/download/v$version/splunk-otel-collector-$version-amd64.msi -OutFile $collector_msi -UseBasicParsing
 }
 # 2. ASP.NET Core IIS hosting bundle
-if (!(Test-Path (Join-Path $docker_setup_path dotnet-hosting-win.exe) -PathType Leaf)) {
-    $dotnet_hosing_exe = Join-Path $docker_setup_path dotnet-hosting-win.exe
-    Invoke-WebRequest -Uri https://aka.ms/dotnet/8.0/dotnet-hosting-win.exe -OutFile $dotnet_hosing_exe -UseBasicParsing
+$dotnet_hosting_exe = Join-Path $docker_setup_path dotnet-10-hosting-win.exe
+if (!(Test-Path $dotnet_hosting_exe -PathType Leaf)) {
+    Invoke-WebRequest -Uri https://aka.ms/dotnet/10.0/dotnet-hosting-win.exe -OutFile $dotnet_hosting_exe -UseBasicParsing
 }
 
 try {

@@ -29,6 +29,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/collector/component"
 	"go.opentelemetry.io/collector/component/componenttest"
+	"go.opentelemetry.io/collector/config/configoptional"
+	"go.opentelemetry.io/collector/config/configstorage"
 	"go.opentelemetry.io/collector/consumer"
 	"go.opentelemetry.io/collector/consumer/consumererror"
 	"go.opentelemetry.io/collector/consumer/consumertest"
@@ -87,7 +89,7 @@ func TestExtensionAsPersistentQueue(t *testing.T) {
 	f := otlpexporter.NewFactory()
 	cfg := f.CreateDefaultConfig().(*otlpexporter.Config)
 	extID := component.MustNewIDWithName("disk_queue_storage", "my")
-	cfg.QueueConfig.GetOrInsertDefault().StorageID = &extID
+	cfg.QueueConfig.GetOrInsertDefault().StorageID = configoptional.Some(configstorage.ID(extID))
 	cfg.QueueConfig.GetOrInsertDefault().WaitForResult = true
 	cfg.ClientConfig.Endpoint = rCfg.Protocols.GRPC.GetOrInsertDefault().NetAddr.Endpoint
 	cfg.ClientConfig.TLS.Insecure = true
@@ -143,7 +145,7 @@ func TestExtensionAsPersistentQueueWithWorkers(t *testing.T) {
 	f := otlpexporter.NewFactory()
 	cfg := f.CreateDefaultConfig().(*otlpexporter.Config)
 	extID := component.MustNewIDWithName("disk_queue_storage", "my")
-	cfg.QueueConfig.GetOrInsertDefault().StorageID = &extID
+	cfg.QueueConfig.GetOrInsertDefault().StorageID = configoptional.Some(configstorage.ID(extID))
 	cfg.QueueConfig.GetOrInsertDefault().WaitForResult = true
 	cfg.ClientConfig.Endpoint = rCfg.Protocols.GRPC.GetOrInsertDefault().NetAddr.Endpoint
 	cfg.ClientConfig.TLS.Insecure = true
@@ -240,7 +242,7 @@ func BenchmarkExtensionAsPersistentQueueWithWorkers(b *testing.B) {
 						switch extType {
 						case "diskqueue":
 							extID := component.MustNewIDWithName("disk_queue_storage", "my")
-							cfg.QueueConfig.GetOrInsertDefault().StorageID = &extID
+							cfg.QueueConfig.GetOrInsertDefault().StorageID = configoptional.Some(configstorage.ID(extID))
 							l, err = f.CreateLogs(b.Context(), exporterSettings, cfg)
 							require.NoError(b, err)
 							extConfig := createDefaultConfig().(*Config)
@@ -255,7 +257,7 @@ func BenchmarkExtensionAsPersistentQueueWithWorkers(b *testing.B) {
 							}))
 						case "bbolt":
 							extID := component.MustNewIDWithName("file_storage", "my")
-							cfg.QueueConfig.GetOrInsertDefault().StorageID = &extID
+							cfg.QueueConfig.GetOrInsertDefault().StorageID = configoptional.Some(configstorage.ID(extID))
 							l, err = f.CreateLogs(b.Context(), exporterSettings, cfg)
 							require.NoError(b, err)
 							extF := filestorage.NewFactory()

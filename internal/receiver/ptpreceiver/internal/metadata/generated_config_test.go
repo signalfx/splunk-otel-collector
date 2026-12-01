@@ -101,41 +101,6 @@ func TestMetricsBuilderConfig(t *testing.T) {
 		})
 	}
 }
-func TestPtpClockStateMetricsConfig_Validate(t *testing.T) {
-	cfg := DefaultMetricsConfig().PtpClockState
-	require.NoError(t, cfg.Validate())
-
-	cfg.EnabledAttributes = []PtpClockStateMetricAttributeKey{"invalid"}
-	require.ErrorContains(t, cfg.Validate(), "metric ptp.clock.state doesn't have an attribute invalid, valid attributes: [ptp.clock.state]")
-
-	cfg = DefaultMetricsConfig().PtpClockState
-	cfg.AggregationStrategy = "invalid"
-	require.ErrorContains(t, cfg.Validate(), "invalid aggregation strategy")
-}
-
-func TestPtpGrandmasterInfoMetricsConfig_Validate(t *testing.T) {
-	cfg := DefaultMetricsConfig().PtpGrandmasterInfo
-	require.NoError(t, cfg.Validate())
-
-	cfg.EnabledAttributes = []PtpGrandmasterInfoMetricAttributeKey{"invalid"}
-	require.ErrorContains(t, cfg.Validate(), "metric ptp.grandmaster.info doesn't have an attribute invalid, valid attributes: [ptp.grandmaster.identity]")
-
-	cfg = DefaultMetricsConfig().PtpGrandmasterInfo
-	cfg.AggregationStrategy = "invalid"
-	require.ErrorContains(t, cfg.Validate(), "invalid aggregation strategy")
-}
-
-func TestPtpPortStateMetricsConfig_Validate(t *testing.T) {
-	cfg := DefaultMetricsConfig().PtpPortState
-	require.NoError(t, cfg.Validate())
-
-	cfg.EnabledAttributes = []PtpPortStateMetricAttributeKey{"invalid"}
-	require.ErrorContains(t, cfg.Validate(), "metric ptp.port.state doesn't have an attribute invalid, valid attributes: [ptp.port.identity, ptp.port.state]")
-
-	cfg = DefaultMetricsConfig().PtpPortState
-	cfg.AggregationStrategy = "invalid"
-	require.ErrorContains(t, cfg.Validate(), "invalid aggregation strategy")
-}
 
 func loadMetricsBuilderConfig(t *testing.T, name string) MetricsBuilderConfig {
 	cm, err := confmaptest.LoadConf(filepath.Join("testdata", "config.yaml"))

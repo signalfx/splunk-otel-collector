@@ -52,7 +52,7 @@ func TestDefaultComponents(t *testing.T) {
 		"zpages",
 	}
 	expectedExtensionAliases := map[string]string{
-		"basicauth":                     "basic_auth",
+		"basicauth":                    "basic_auth",
 		"googlecloudlogentry_encoding": "google_cloud_logentry_encoding",
 	}
 	expectedReceivers := []string{

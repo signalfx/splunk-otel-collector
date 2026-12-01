@@ -83,7 +83,7 @@ State of each local PTP port (1 for the reported state).
 
 ## Resource Attributes
 
-| Name | Description | Values | Enabled | Semantic Convention | Stability |
-| ---- | ----------- | ------ | ------- | ------------------- | --------- |
-| ptp.clock.type | Type of the local PTP clock reported by CLOCK_DESCRIPTION. LinuxPTP's clock type codes map to `OC` (ordinary clock), `BC` (boundary clock), `P2P_TC` (peer-to-peer transparent clock), and `E2E_TC` (end-to-end transparent clock). Unrecognized clock type codes map to `UNKNOWN`. | Str: ``OC``, ``BC``, ``P2P_TC``, ``E2E_TC``, ``UNKNOWN`` | true | - | - |
-| ptp.socket_path | Unix domain socket of the ptp4l daemon. | Any Str | true | - | - |
+| Name | Description | Values | Enabled | Semantic Convention |
+| ---- | ----------- | ------ | ------- | ------------------- |
+| ptp.clock.type | Type of the local PTP clock reported by CLOCK_DESCRIPTION. LinuxPTP's clock type codes map to `OC` (ordinary clock), `BC` (boundary clock), `P2P_TC` (peer-to-peer transparent clock), and `E2E_TC` (end-to-end transparent clock). Unrecognized clock type codes map to `UNKNOWN`. | Str: ``OC``, ``BC``, ``P2P_TC``, ``E2E_TC``, ``UNKNOWN`` | true | - |
+| ptp.socket_path | Unix domain socket of the ptp4l daemon. | Any Str | true | - |

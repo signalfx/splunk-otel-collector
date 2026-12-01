@@ -1,4 +1,4 @@
-FROM postgres:18-alpine
+FROM postgres:19-alpine
 
 ENV POSTGRES_USER=root
 ENV POSTGRES_PASSWORD=otel

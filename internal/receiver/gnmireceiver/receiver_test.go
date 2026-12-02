@@ -508,20 +508,18 @@ func TestTunnelMultipleTargetsConcurrently(t *testing.T) {
 		return srvA.subscribeHit.Load() >= 1 && srvB.subscribeHit.Load() >= 1
 	}, 2*time.Second, 10*time.Millisecond)
 
-	require.Eventually(t, func() bool {
-		return sink.DataPointCount() > 0
-	}, 2*time.Second, 10*time.Millisecond)
-
-	seen := map[string]bool{}
-	for _, m := range sink.AllMetrics() {
-		for i := 0; i < m.ResourceMetrics().Len(); i++ {
-			addr, ok := m.ResourceMetrics().At(i).Resource().Attributes().Get("server.address")
-			if ok {
-				seen[addr.Str()] = true
+	require.EventuallyWithT(t, func(collect *assert.CollectT) {
+		seen := map[string]bool{}
+		for _, m := range sink.AllMetrics() {
+			for i := 0; i < m.ResourceMetrics().Len(); i++ {
+				addr, ok := m.ResourceMetrics().At(i).Resource().Attributes().Get("server.address")
+				if ok {
+					seen[addr.Str()] = true
+				}
 			}
 		}
-	}
-	assert.True(t, seen["routerA"] && seen["routerB"], "expected metrics from both concurrently-registered targets, got %v", seen)
+		assert.True(collect, seen["routerA"] && seen["routerB"], "expected metrics from both concurrently-registered targets, got %v", seen)
+	}, 2*time.Second, 10*time.Millisecond)
 }
 
 func TestTunnelTargetTypeConstantMatchesProto(t *testing.T) {

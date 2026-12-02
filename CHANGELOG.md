@@ -54,6 +54,8 @@ This Splunk OpenTelemetry Collector release includes changes from the [opentelem
 
 ### 💡 Enhancements 💡
 
+- (Splunk) `collector`: Re-enable the experimental TA runner components and the `enableTARunner` feature gate, reverting their removal. ([#8469](https://github.com/signalfx/splunk-otel-collector/pull/8469))
+
 - (Splunk) `receiver/gnmi`: Promote the gNMI receiver stability from `development` to `alpha`. ([#8466](https://github.com/signalfx/splunk-otel-collector/pull/8466))
 
 - (Splunk) `splunk_ta`: Make the access token, realm, and config file optional in the Splunk TA input scheme. ([#8457](https://github.com/signalfx/splunk-otel-collector/pull/8457))
@@ -64,12 +66,12 @@ This Splunk OpenTelemetry Collector release includes changes from the [opentelem
 
 - (Splunk) `Splunk_TA_otel`: Expand environment variable references such as `$SPLUNK_HOME` in the `*_cmd_args` parameters of the Splunk TA modular input. ([#8468](https://github.com/signalfx/splunk-otel-collector/pull/8468))
 
-- (Splunk) `packaging`: Update Splunk OpenTelemetry .NET agent to v1.18.0 ()
+- (Splunk) `packaging`: Update Splunk OpenTelemetry .NET agent to v1.18.0 ([#8502](https://github.com/signalfx/splunk-otel-collector/pull/8502))
   This agent version drops support for applications running on .NET 8 and .NET 9.
 
-- (Splunk) `packaging`: Update Splunk OpenTelemetry Java agent to v2.34.0 ()
+- (Splunk) `packaging`: Update Splunk OpenTelemetry Java agent to v2.34.0 ([#8485](https://github.com/signalfx/splunk-otel-collector/pull/8485))
 
-- (Splunk) `packaging`: Update Splunk OpenTelemetry Node.js agent to v4.14.0 ()
+- (Splunk) `packaging`: Update Splunk OpenTelemetry Node.js agent to v4.14.0 ([#8486](https://github.com/signalfx/splunk-otel-collector/pull/8486))
 
 - (Core) `pkg/configgrpc`: Add the `pick_first.shuffle_address_list` option to shuffle the resolved address list for gRPC clients that use the `pick_first` balancer. ([#16235](https://github.com/open-telemetry/opentelemetry-collector/issues/16235))
   When enabled, clients that receive the same address list no longer all connect to the first address (gRFC A62).

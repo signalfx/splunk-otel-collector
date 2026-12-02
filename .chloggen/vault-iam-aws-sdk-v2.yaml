@@ -1,4 +1,4 @@
 change_type: bug_fix
 component: vaultconfigsource
 note: Migrate Vault AWS IAM authentication to AWS SDK for Go v2.
-issues: []
+issues: [8526]

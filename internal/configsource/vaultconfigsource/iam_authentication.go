@@ -29,7 +29,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials/ec2rolecreds"
 	"github.com/aws/aws-sdk-go-v2/credentials/endpointcreds"
@@ -60,7 +60,7 @@ type IAMAuthentication struct {
 
 // Token performs an AWS IAM login against the Vault server and returns the
 // resulting client token.
-func (iam *IAMAuthentication) Token(client *api.Client) (string, error) {
+func (iam *IAMAuthentication) Token(ctx context.Context, client *api.Client) (string, error) {
 	mount := "aws"
 	if iam.Mount != nil {
 		mount = *iam.Mount
@@ -87,7 +87,6 @@ func (iam *IAMAuthentication) Token(client *api.Client) (string, error) {
 		securityToken = *iam.AWSSecurityToken
 	}
 
-	ctx := context.Background()
 	if (accessKeyID == "") != (secretAccessKey == "") {
 		return "", errors.New("both AWS access key ID and secret access key are required for static credentials")
 	}
@@ -108,7 +107,7 @@ func (iam *IAMAuthentication) Token(client *api.Client) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	secret, err := client.Logical().Write(fmt.Sprintf("auth/%s/login", mount), loginData)
+	secret, err := client.Logical().WriteWithContext(ctx, fmt.Sprintf("auth/%s/login", mount), loginData)
 	if err != nil {
 		return "", err
 	}
@@ -163,7 +162,7 @@ func signedIAMLoginData(ctx context.Context, creds aws.Credentials, headerValue,
 	}
 
 	payloadHash := sha256.Sum256([]byte(body))
-	if err := v4.NewSigner().SignHTTP(ctx, creds, req, hex.EncodeToString(payloadHash[:]), "sts", vaultIAMSigningRegion, time.Now()); err != nil {
+	if err = v4.NewSigner().SignHTTP(ctx, creds, req, hex.EncodeToString(payloadHash[:]), "sts", vaultIAMSigningRegion, time.Now()); err != nil {
 		return nil, fmt.Errorf("sign STS request: %w", err)
 	}
 	headers, err := json.Marshal(req.Header)

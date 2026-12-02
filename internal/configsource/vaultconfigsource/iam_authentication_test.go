@@ -22,6 +22,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/hashicorp/vault/api"
 	"github.com/stretchr/testify/require"
 )
@@ -50,7 +51,7 @@ func TestIAMAuthenticationToken(t *testing.T) {
 		Mount:              &mount,
 		Role:               &role,
 	}
-	token, err := authentication.Token(client)
+	token, err := getClientToken(t.Context(), client, Authentication{IAMAuthentication: &authentication})
 	require.NoError(t, err)
 	require.Equal(t, "test-vault-token", token)
 	require.NoError(t, captured.decodeErr)
@@ -81,7 +82,7 @@ func TestIAMAuthenticationTokenEnvironmentCredentials(t *testing.T) {
 	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
 
 	client, captured := newTestVaultClient(t)
-	token, err := (&IAMAuthentication{}).Token(client)
+	token, err := (&IAMAuthentication{}).Token(t.Context(), client)
 	require.NoError(t, err)
 	require.Equal(t, "test-vault-token", token)
 	require.NoError(t, captured.decodeErr)
@@ -94,22 +95,141 @@ func TestIAMAuthenticationTokenEnvironmentCredentials(t *testing.T) {
 	require.Contains(t, headers.Get("Authorization"), "/us-east-1/sts/aws4_request")
 }
 
+func TestIAMAuthenticationTokenErrors(t *testing.T) {
+	accessKey := "AKIDEXAMPLE"
+	secretKey := "fake-secret-access-key" // #nosec G101 -- deliberately fake signing credential
+	authentication := IAMAuthentication{
+		AWSAccessKeyID:     &accessKey,
+		AWSSecretAccessKey: &secretKey,
+	}
+
+	t.Run("incomplete static credentials", func(t *testing.T) {
+		_, err := (&IAMAuthentication{AWSAccessKeyID: &accessKey}).Token(t.Context(), nil)
+		require.ErrorContains(t, err, "both AWS access key ID and secret access key are required")
+	})
+
+	for _, tc := range []struct {
+		name   string
+		body   string
+		err    string
+		status int
+	}{
+		{"Vault rejects login", `{"errors":["login rejected"]}`, "login rejected", http.StatusForbidden},
+		{"Vault omits auth", `{"data":{"key":"value"}}`, "empty response from credential provider", http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := testVaultClient(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			_, err := authentication.Token(t.Context(), client)
+			require.ErrorContains(t, err, tc.err)
+		})
+	}
+}
+
+func TestRetrieveIAMCredentialsFromContainer(t *testing.T) {
+	for _, name := range []string{
+		"AWS_ACCESS_KEY_ID", "AWS_ACCESS_KEY", "AWS_SECRET_ACCESS_KEY", "AWS_SECRET_KEY",
+		"AWS_SESSION_TOKEN", "AWS_PROFILE", "AWS_DEFAULT_PROFILE", "AWS_WEB_IDENTITY_TOKEN_FILE",
+		"AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE",
+	} {
+		t.Setenv(name, "")
+	}
+	dir := t.TempDir()
+	t.Setenv("AWS_CONFIG_FILE", dir+"/config")
+	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", dir+"/credentials")
+	t.Setenv("AWS_REGION", "us-east-1")
+	t.Setenv("AWS_ROLE_ARN", "arn:aws:iam::123456789012:role/vault")
+	t.Setenv("AWS_ROLE_SESSION_NAME", "vault-test")
+
+	metadata := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"AccessKeyId":"BASEKEY","SecretAccessKey":"fake-base-key","Token":"base-token","Expiration":"2099-01-01T00:00:00Z"}`))
+	}))
+	t.Cleanup(metadata.Close)
+	t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", metadata.URL)
+
+	t.Run("assume role", func(t *testing.T) {
+		signed := make(chan string, 1)
+		stsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			signed <- r.Header.Get("Authorization")
+			w.Header().Set("Content-Type", "text/xml")
+			_, _ = w.Write([]byte(`<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>ROLEKEY</AccessKeyId><SecretAccessKey>fake-role-key</SecretAccessKey><SessionToken>role-token</SessionToken><Expiration>2099-01-01T00:00:00Z</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>`))
+		}))
+		t.Cleanup(stsServer.Close)
+		t.Setenv("AWS_ENDPOINT_URL_STS", stsServer.URL)
+
+		creds, err := retrieveIAMCredentials(t.Context())
+		require.NoError(t, err)
+		require.Equal(t, "ROLEKEY", creds.AccessKeyID)
+		require.Equal(t, "role-token", creds.SessionToken)
+		require.Contains(t, <-signed, "Credential=BASEKEY/")
+	})
+
+	t.Run("fall back to container credentials if role is rejected", func(t *testing.T) {
+		stsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "role rejected", http.StatusForbidden)
+		}))
+		t.Cleanup(stsServer.Close)
+		t.Setenv("AWS_ENDPOINT_URL_STS", stsServer.URL)
+
+		creds, err := retrieveIAMCredentials(t.Context())
+		require.NoError(t, err)
+		require.Equal(t, "BASEKEY", creds.AccessKeyID)
+	})
+
+	t.Run("invalid AWS config", func(t *testing.T) {
+		t.Setenv("AWS_MAX_ATTEMPTS", "invalid")
+
+		_, err := (&IAMAuthentication{}).Token(t.Context(), nil)
+		require.ErrorContains(t, err, "load AWS configuration")
+	})
+
+	t.Run("container credentials unavailable", func(t *testing.T) {
+		unavailable := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			http.Error(w, "credentials unavailable", http.StatusForbidden)
+		}))
+		t.Cleanup(unavailable.Close)
+		t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", unavailable.URL)
+
+		_, err := (&IAMAuthentication{}).Token(t.Context(), nil)
+		require.ErrorContains(t, err, "retrieve AWS credentials")
+	})
+}
+
+func TestSignedIAMLoginDataRegionalEndpoint(t *testing.T) {
+	t.Setenv("AWS_STS_REGIONAL_ENDPOINTS", "regional")
+	creds := aws.Credentials{AccessKeyID: "AKIDEXAMPLE", SecretAccessKey: "fake-secret-key"} // #nosec G101 -- deliberately fake signing credential
+	loginData, err := signedIAMLoginData(t.Context(), creds, "vault.example.com", "test-role")
+	require.NoError(t, err)
+	require.Equal(t, base64.StdEncoding.EncodeToString([]byte("https://sts.us-east-1.amazonaws.com/")), loginData["iam_request_url"])
+	require.Contains(t, decodeIAMRequestHeaders(t, loginData).Get("Authorization"), "x-vault-aws-iam-server-id")
+}
+
 func newTestVaultClient(t *testing.T) (*api.Client, *capturedIAMLogin) {
 	t.Helper()
 	captured := &capturedIAMLogin{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	client := testVaultClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		captured.requestPath = r.URL.Path
 		captured.decodeErr = json.NewDecoder(r.Body).Decode(&captured.loginData)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"auth":{"client_token":"test-vault-token"}}`))
 	}))
+	return client, captured
+}
+
+func testVaultClient(t *testing.T, handler http.Handler) *api.Client {
+	t.Helper()
+	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 
 	config := api.DefaultConfig()
 	config.Address = server.URL
 	client, err := api.NewClient(config)
 	require.NoError(t, err)
-	return client, captured
+	return client
 }
 
 func decodeIAMRequestHeaders(t *testing.T, loginData map[string]any) http.Header {

@@ -203,6 +203,9 @@ func TestRetrieveIAMCredentialsFromContainer(t *testing.T) {
 
 func TestSignedIAMLoginDataRegionalEndpoint(t *testing.T) {
 	t.Setenv("AWS_STS_REGIONAL_ENDPOINTS", "regional")
+	t.Setenv("AWS_SDK_LOAD_CONFIG", "false")
+	t.Setenv("AWS_USE_FIPS_ENDPOINT", "false")
+	t.Setenv("AWS_USE_DUALSTACK_ENDPOINT", "false")
 	creds := aws.Credentials{AccessKeyID: "AKIDEXAMPLE", SecretAccessKey: "fake-secret-key"} // #nosec G101 -- deliberately fake signing credential
 	loginData, err := signedIAMLoginData(t.Context(), creds, "vault.example.com", "test-role")
 	require.NoError(t, err)
@@ -222,6 +225,13 @@ sts_regional_endpoints = Regional
 sts_regional_endpoints = legacy
 [profile override]
 sts_regional_endpoints = legacy
+[profile fips]
+use_fips_endpoint = true
+[profile dualstack]
+use_dualstack_endpoint = true
+[profile both]
+use_fips_endpoint = true
+use_dualstack_endpoint = true
 `), 0o600))
 	credentialsPath := filepath.Join(dir, "credentials")
 	require.NoError(t, os.WriteFile(credentialsPath, []byte(`
@@ -231,14 +241,21 @@ sts_regional_endpoints = regional
 	t.Setenv("AWS_CONFIG_FILE", configPath)
 	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", credentialsPath)
 
-	const globalURL = "https://sts.amazonaws.com/"
-	const regionalURL = "https://sts.us-east-1.amazonaws.com/"
+	const (
+		globalURL    = "https://sts.amazonaws.com/"
+		regionalURL  = "https://sts.us-east-1.amazonaws.com/"
+		fipsURL      = "https://sts-fips.us-east-1.amazonaws.com/"
+		dualStackURL = "https://sts.us-east-1.api.aws/"
+		fipsDualURL  = "https://sts-fips.us-east-1.api.aws/"
+	)
 	for _, tc := range []struct {
 		name           string
 		profile        string
 		defaultProfile string
 		loadConfig     string
 		envMode        string
+		envFIPS        string
+		envDualStack   string
 		wantURL        string
 	}{
 		{name: "default profile", loadConfig: "1", wantURL: regionalURL},
@@ -248,12 +265,23 @@ sts_regional_endpoints = regional
 		{name: "environment overrides profile", profile: "vault", loadConfig: "true", envMode: "Legacy", wantURL: globalURL},
 		{name: "shared config disabled", profile: "vault", loadConfig: "false", wantURL: globalURL},
 		{name: "missing profile", profile: "missing", loadConfig: "true", wantURL: globalURL},
+		{name: "FIPS environment setting takes precedence over legacy mode", envMode: "legacy", envFIPS: "TRUE", wantURL: fipsURL},
+		{name: "FIPS shared profile", profile: "fips", loadConfig: "true", wantURL: fipsURL},
+		{name: "regional mode still honors profile FIPS", profile: "fips", loadConfig: "true", envMode: "regional", wantURL: fipsURL},
+		{name: "environment disables profile FIPS", profile: "fips", loadConfig: "true", envFIPS: "false", wantURL: globalURL},
+		{name: "FIPS profile ignored when shared config is disabled", profile: "fips", loadConfig: "false", wantURL: globalURL},
+		{name: "dual-stack environment setting", envDualStack: "true", wantURL: dualStackURL},
+		{name: "dual-stack shared profile", profile: "dualstack", loadConfig: "true", wantURL: dualStackURL},
+		{name: "FIPS dual-stack shared profile", profile: "both", loadConfig: "true", wantURL: fipsDualURL},
+		{name: "environment disables profile dual-stack", profile: "both", loadConfig: "true", envDualStack: "false", wantURL: fipsURL},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("AWS_PROFILE", tc.profile)
 			t.Setenv("AWS_DEFAULT_PROFILE", tc.defaultProfile)
 			t.Setenv("AWS_SDK_LOAD_CONFIG", tc.loadConfig)
 			t.Setenv("AWS_STS_REGIONAL_ENDPOINTS", tc.envMode)
+			t.Setenv("AWS_USE_FIPS_ENDPOINT", tc.envFIPS)
+			t.Setenv("AWS_USE_DUALSTACK_ENDPOINT", tc.envDualStack)
 
 			creds := aws.Credentials{AccessKeyID: "AKIDEXAMPLE", SecretAccessKey: "fake-secret-key"} // #nosec G101 -- deliberately fake signing credential
 			loginData, err := signedIAMLoginData(t.Context(), creds, "", "")
@@ -267,9 +295,22 @@ sts_regional_endpoints = regional
 func TestVaultIAMSTSHostInvalidConfiguration(t *testing.T) {
 	t.Run("invalid mode", func(t *testing.T) {
 		t.Setenv("AWS_STS_REGIONAL_ENDPOINTS", "invalid")
-		_, err := vaultIAMSTSHost()
+		t.Setenv("AWS_SDK_LOAD_CONFIG", "false")
+		_, err := vaultIAMSTSHost(t.Context())
 		require.ErrorContains(t, err, "invalid AWS STS endpoint mode")
 	})
+
+	for _, envKey := range []string{"AWS_USE_FIPS_ENDPOINT", "AWS_USE_DUALSTACK_ENDPOINT"} {
+		t.Run(envKey, func(t *testing.T) {
+			t.Setenv("AWS_SDK_LOAD_CONFIG", "false")
+			t.Setenv("AWS_STS_REGIONAL_ENDPOINTS", "legacy")
+			t.Setenv("AWS_USE_FIPS_ENDPOINT", "")
+			t.Setenv("AWS_USE_DUALSTACK_ENDPOINT", "")
+			t.Setenv(envKey, "invalid")
+			_, err := vaultIAMSTSHost(t.Context())
+			require.ErrorContains(t, err, "invalid "+envKey+" setting")
+		})
+	}
 
 	t.Run("invalid shared configuration", func(t *testing.T) {
 		configPath := filepath.Join(t.TempDir(), "config")

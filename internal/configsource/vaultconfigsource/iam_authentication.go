@@ -132,7 +132,7 @@ func retrieveIAMCredentials(ctx context.Context) (aws.Credentials, error) {
 
 func signedIAMLoginData(ctx context.Context, creds aws.Credentials, headerValue, role string) (map[string]any, error) {
 	const body = "Action=GetCallerIdentity&Version=2011-06-15"
-	host, err := vaultIAMSTSHost()
+	host, err := vaultIAMSTSHost(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -161,28 +161,61 @@ func signedIAMLoginData(ctx context.Context, creds aws.Credentials, headerValue,
 	}, err
 }
 
-func vaultIAMSTSHost() (string, error) {
-	mode, err := vaultIAMSTSEndpointMode()
+func vaultIAMSTSHost(ctx context.Context) (string, error) {
+	settings, err := loadVaultIAMSTSSharedSettings()
 	if err != nil {
 		return "", err
 	}
-	switch strings.ToLower(mode) {
-	case "", "legacy":
-		return "sts.amazonaws.com", nil
-	case "regional":
-		return "sts." + vaultIAMSigningRegion + ".amazonaws.com", nil
+	mode := strings.ToLower(cmp.Or(os.Getenv("AWS_STS_REGIONAL_ENDPOINTS"), settings.mode))
+	switch mode {
+	case "", "legacy", "regional":
 	default:
 		return "", fmt.Errorf("invalid AWS STS endpoint mode %q: expected legacy or regional", mode)
 	}
+
+	fips, err := vaultIAMSTSEndpointFlag("AWS_USE_FIPS_ENDPOINT", settings.fips)
+	if err != nil {
+		return "", err
+	}
+	dualStack, err := vaultIAMSTSEndpointFlag("AWS_USE_DUALSTACK_ENDPOINT", settings.dualStack)
+	if err != nil {
+		return "", err
+	}
+
+	endpoint, err := sts.NewDefaultEndpointResolverV2().ResolveEndpoint(ctx, sts.EndpointParameters{
+		Region:            aws.String(vaultIAMSigningRegion),
+		UseFIPS:           aws.Bool(fips),
+		UseDualStack:      aws.Bool(dualStack),
+		UseGlobalEndpoint: aws.Bool(mode != "regional" && !fips && !dualStack),
+	})
+	return endpoint.URI.Host, err
 }
 
-// The AWS SDK v2 no longer reads sts_regional_endpoints. Preserve the endpoint
-// precedence from the previous Vault IAM signer when shared config is enabled.
-func vaultIAMSTSEndpointMode() (string, error) {
-	mode := os.Getenv("AWS_STS_REGIONAL_ENDPOINTS")
+func vaultIAMSTSEndpointFlag(envKey, profileValue string) (bool, error) {
+	value := strings.ToLower(cmp.Or(os.Getenv(envKey), profileValue, "false"))
+	switch value {
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	default:
+		return false, fmt.Errorf("invalid %s setting %q: expected true or false", envKey, value)
+	}
+}
+
+type vaultIAMSTSSharedSettings struct {
+	mode      string
+	fips      string
+	dualStack string
+}
+
+// The AWS SDK v2 no longer reads sts_regional_endpoints. Read the endpoint
+// settings together so they all use the same profile and file precedence.
+func loadVaultIAMSTSSharedSettings() (vaultIAMSTSSharedSettings, error) {
+	var settings vaultIAMSTSSharedSettings
 	loadSharedConfig, _ := strconv.ParseBool(os.Getenv("AWS_SDK_LOAD_CONFIG"))
-	if mode != "" || !loadSharedConfig {
-		return mode, nil
+	if !loadSharedConfig {
+		return settings, nil
 	}
 
 	profile := cmp.Or(os.Getenv("AWS_PROFILE"), os.Getenv("AWS_DEFAULT_PROFILE"), config.DefaultSharedConfigProfile)
@@ -192,13 +225,16 @@ func vaultIAMSTSEndpointMode() (string, error) {
 	} {
 		file, err := ini.LoadSources(ini.LoadOptions{Loose: true, AllowNestedValues: true}, path)
 		if err != nil {
-			return "", fmt.Errorf("load AWS shared profile %q from %s: %w", profile, path, err)
+			return vaultIAMSTSSharedSettings{}, fmt.Errorf("load AWS shared profile %q from %s: %w", profile, path, err)
 		}
 		section, err := file.GetSection(profile)
 		if err != nil {
 			section = file.Section("profile " + profile)
 		}
-		mode = cmp.Or(section.KeysHash()["sts_regional_endpoints"], mode)
+		values := section.KeysHash()
+		settings.mode = cmp.Or(values["sts_regional_endpoints"], settings.mode)
+		settings.fips = cmp.Or(values["use_fips_endpoint"], settings.fips)
+		settings.dualStack = cmp.Or(values["use_dualstack_endpoint"], settings.dualStack)
 	}
-	return mode, nil
+	return settings, nil
 }

@@ -287,7 +287,7 @@ func TestInstallerSplunkPlatformValidation(t *testing.T) {
 		for _, arch := range selectedArches(t) {
 			for _, tc := range []struct{ name, args, want string }{
 				{"gateway", "--splunk-platform-token " + envDefault("SPLUNK_PLATFORM_TOKEN", platformToken) + " --splunk-platform-url " + envDefault("SPLUNK_PLATFORM_URL", platformURL) + " --splunk-platform-logs-index " + platformLogsIndex + " --mode gateway", "not supported in gateway mode"},
-				{"supervisor-missing-opamp-token", "--splunk-platform-token " + envDefault("SPLUNK_PLATFORM_TOKEN", platformToken) + " --splunk-platform-url " + platformURL + " --with-supervisor", "--opamp-token is required with --with-supervisor for Splunk Platform"},
+				{"supervisor-missing-opamp-token", "--splunk-platform-token " + envDefault("SPLUNK_PLATFORM_TOKEN", platformToken) + " --splunk-platform-url " + platformURL + " --with-supervisor", "--splunk-platform-opamp-token is required with --with-supervisor for Splunk Platform"},
 				{"missing-token", "--splunk-platform-url " + envDefault("SPLUNK_PLATFORM_URL", platformURL) + " --splunk-platform-logs-index " + platformLogsIndex, "--splunk-platform-token is required"},
 				{"missing-logs-url", "--splunk-platform-token " + envDefault("SPLUNK_PLATFORM_TOKEN", platformToken) + " --splunk-platform-logs-index " + platformLogsIndex, "--splunk-platform-url is required when --splunk-platform-token is set"},
 				{"missing-metrics-url", "--splunk-platform-token " + envDefault("SPLUNK_PLATFORM_TOKEN", platformToken) + " --splunk-platform-metrics-index " + platformMetrics, "--splunk-platform-url is required when --splunk-platform-token is set"},
@@ -317,17 +317,15 @@ func TestInstallerSplunkPlatformSupervisor(t *testing.T) {
 					" --splunk-platform-token " + shellQuote(envDefault("SPLUNK_PLATFORM_TOKEN", platformToken)) +
 					" --splunk-platform-url " + shellQuote(platformURL) +
 					" --splunk-platform-logs-index " + shellQuote(platformLogsIndex) +
-					" --with-supervisor --opamp-token " + shellQuote(platformOpAMPToken) +
-					" --opamp-insecure-skip-verify"
+					" --with-supervisor --splunk-platform-opamp-token " + shellQuote(platformOpAMPToken)
 				run(t, c, installTimeout, cmd)
 
 				assertConfig(t, c, collectorEnv, "SPLUNK_OPAMP_SUPERVISOR_ENABLED=true", true)
-				assertConfig(t, c, collectorEnv, "SPLUNK_OPAMP_SERVER_URL=https://splunk\\.example\\.com:8089/services/tenant/agent-management/v2/opamp/otel", true)
+				assertConfig(t, c, collectorEnv, "SPLUNK_PLATFORM_URL=https://splunk\\.example\\.com:8088/services/collector", true)
+				assertConfig(t, c, collectorEnv, "SPLUNK_OPAMP_SERVER_URL=", false)
 				assertConfig(t, c, collectorEnv, "SPLUNK_OPAMP_SERVER_TOKEN="+platformOpAMPToken, true)
-				assertConfig(t, c, collectorEnv, "SPLUNK_OPAMP_INSECURE_SKIP_VERIFY=true", true)
 				assertConfig(t, c, supervisorConfig, "\\s*endpoint: https://splunk\\.example\\.com:8089/services/tenant/agent-management/v2/opamp/otel", true)
 				assertConfig(t, c, supervisorConfig, "\\s*Authorization:.*", true)
-				assertConfig(t, c, supervisorConfig, "\\s*insecure_skip_verify: true", true)
 				assertConfig(t, c, supervisorConfig, "\\s*accepts_remote_config: true", true)
 				require.Eventually(t, func() bool {
 					rc, _, _ := exec(t, c, time.Minute, "pgrep -a -u "+serviceOwner+" -x opampsupervisor")

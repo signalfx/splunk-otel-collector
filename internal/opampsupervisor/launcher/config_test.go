@@ -845,24 +845,9 @@ func TestSupervisorServerFromConfigDerivesFallbackEndpoint(t *testing.T) {
 
 func TestPrepareSupervisorConfigUsesPlatformOpAMPEnvironment(t *testing.T) {
 	const endpoint = "https://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel"
-	for _, tt := range []struct {
-		wantTLS            any
-		name               string
-		insecureSkipVerify string
-	}{
-		{
-			name:               "with insecure TLS",
-			insecureSkipVerify: "true",
-			wantTLS:            map[string]any{"insecure_skip_verify": true},
-		},
-		{
-			name: "with TLS verification",
-		},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			dir := t.TempDir()
-			configPath := filepath.Join(dir, "collector.yaml")
-			require.NoError(t, os.WriteFile(configPath, []byte(`
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "collector.yaml")
+	require.NoError(t, os.WriteFile(configPath, []byte(`
 extensions:
   opamp/splunk_o11y:
     server:
@@ -872,34 +857,71 @@ service:
   extensions: [opamp/splunk_o11y]
 `), 0o600))
 
-			env := map[string]string{
-				OpAMPServerURLEnvVar:   endpoint,
-				OpAMPServerTokenEnvVar: "opamp-token",
-			}
-			if tt.insecureSkipVerify != "" {
-				env[OpAMPInsecureSkipVerifyEnvVar] = tt.insecureSkipVerify
-			}
-
-			paths := testPaths(dir)
-			err := prepareSupervisor(supervisorInputs{configFiles: []string{configPath}}, env, paths)
-			require.NoError(t, err)
-
-			var supervisorConfig SupervisorConfig
-			readYAML(t, paths.SupervisorConfig, &supervisorConfig)
-			assert.Equal(t, endpoint, supervisorConfig.Server.Endpoint)
-			assert.Equal(t, map[string]any{
-				"Authorization": "Bearer ${" + OpAMPServerTokenEnvVar + "}",
-			}, supervisorConfig.Server.Headers)
-			assert.Equal(t, tt.wantTLS, supervisorConfig.Server.TLS)
-		})
+	env := map[string]string{
+		PlatformURLEnvVar:      "https://splunk.example.com:8088/services/collector",
+		OpAMPServerTokenEnvVar: "opamp-token",
 	}
+
+	paths := testPaths(dir)
+	err := prepareSupervisor(supervisorInputs{configFiles: []string{configPath}}, env, paths)
+	require.NoError(t, err)
+
+	var supervisorConfig SupervisorConfig
+	readYAML(t, paths.SupervisorConfig, &supervisorConfig)
+	assert.Equal(t, endpoint, supervisorConfig.Server.Endpoint)
+	assert.Equal(t, map[string]any{
+		"Authorization": "Bearer ${" + OpAMPServerTokenEnvVar + "}",
+	}, supervisorConfig.Server.Headers)
+	assert.Nil(t, supervisorConfig.Server.TLS)
 }
 
-func TestSupervisorServerFromEnvRequiresPlatformOpAMPToken(t *testing.T) {
+func TestSupervisorServerFromEnvRequiresPlatformURL(t *testing.T) {
 	_, err := supervisorServerFromEnv(map[string]string{
-		OpAMPServerURLEnvVar: "https://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel",
+		OpAMPServerTokenEnvVar: "opamp-token",
 	})
-	require.EqualError(t, err, OpAMPServerURLEnvVar+" requires "+OpAMPServerTokenEnvVar)
+	require.EqualError(t, err, OpAMPServerTokenEnvVar+" requires "+PlatformURLEnvVar)
+}
+
+func TestPlatformOpAMPEndpoint(t *testing.T) {
+	tests := []struct {
+		name        string
+		platformURL string
+		want        string
+		wantErr     bool
+	}{
+		{
+			name:        "replaces platform port and path",
+			platformURL: "https://splunk.example.com:8088/services/collector",
+			want:        "https://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel",
+		},
+		{
+			name:        "uses HTTPS when the HEC URL uses HTTP",
+			platformURL: "http://splunk.example.com:8088/services/collector",
+			want:        "https://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel",
+		},
+		{
+			name:        "supports IPv6 hosts",
+			platformURL: "https://[2001:db8::1]:8088/services/collector",
+			want:        "https://[2001:db8::1]:8089/services/tenant/agent-management/v2/opamp/otel",
+		},
+		{
+			name:        "rejects URLs without a supported scheme",
+			platformURL: "splunk.example.com:8088/services/collector",
+			wantErr:     true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := platformOpAMPEndpoint(tt.platformURL)
+			if tt.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
 }
 
 func TestSupervisorServerFromConfigsUsesLastConfiguredEndpoint(t *testing.T) {

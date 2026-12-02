@@ -19,6 +19,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -36,6 +38,7 @@ const (
 	GatewayURLEnvVar      = "SPLUNK_GATEWAY_URL"
 	IngestURLEnvVar       = "SPLUNK_INGEST_URL"
 	ListenInterfaceEnvVar = "SPLUNK_LISTEN_INTERFACE"
+	PlatformURLEnvVar     = "SPLUNK_PLATFORM_URL"
 
 	defaultAgentListenInterface = "127.0.0.1"
 	defaultListenInterface      = "0.0.0.0"
@@ -49,9 +52,7 @@ const (
 )
 
 const (
-	OpAMPServerURLEnvVar          = "SPLUNK_OPAMP_SERVER_URL"
-	OpAMPServerTokenEnvVar        = "SPLUNK_OPAMP_SERVER_TOKEN" //nolint:gosec // G101: an environment variable name, not a credential
-	OpAMPInsecureSkipVerifyEnvVar = "SPLUNK_OPAMP_INSECURE_SKIP_VERIFY"
+	OpAMPServerTokenEnvVar = "SPLUNK_OPAMP_SERVER_TOKEN" //nolint:gosec // G101: an environment variable name, not a credential
 )
 
 var initialSupervisorConfigTemplate = template.Must(template.New("initial-supervisor-config").Funcs(template.FuncMap{
@@ -506,7 +507,7 @@ func managedCollectorConfigPath(dir, sourcePath string, usedNames map[string]str
 }
 
 func supervisorServerFromConfigs(configs []collectorConfigInput, env map[string]string) (supervisorServer, error) {
-	if strings.TrimSpace(env[OpAMPServerURLEnvVar]) != "" {
+	if strings.TrimSpace(env[OpAMPServerTokenEnvVar]) != "" {
 		return supervisorServerFromEnv(env)
 	}
 
@@ -520,18 +521,20 @@ func supervisorServerFromConfigs(configs []collectorConfigInput, env map[string]
 }
 
 func supervisorServerFromEnv(env map[string]string) (supervisorServer, error) {
-	if endpoint := strings.TrimSpace(env[OpAMPServerURLEnvVar]); endpoint != "" {
-		if strings.TrimSpace(env[OpAMPServerTokenEnvVar]) == "" {
-			return supervisorServer{}, fmt.Errorf("%s requires %s", OpAMPServerURLEnvVar, OpAMPServerTokenEnvVar)
+	if token := strings.TrimSpace(env[OpAMPServerTokenEnvVar]); token != "" {
+		platformURL := strings.TrimSpace(env[PlatformURLEnvVar])
+		if platformURL == "" {
+			return supervisorServer{}, fmt.Errorf("%s requires %s", OpAMPServerTokenEnvVar, PlatformURLEnvVar)
+		}
+		endpoint, err := platformOpAMPEndpoint(platformURL)
+		if err != nil {
+			return supervisorServer{}, err
 		}
 		server := supervisorServer{
 			Endpoint: endpoint,
 			Headers: map[string]any{
 				"Authorization": "Bearer ${" + OpAMPServerTokenEnvVar + "}",
 			},
-		}
-		if strings.EqualFold(strings.TrimSpace(env[OpAMPInsecureSkipVerifyEnvVar]), "true") {
-			server.TLS = map[string]any{"insecure_skip_verify": true}
 		}
 		return server, nil
 	}
@@ -547,6 +550,20 @@ func supervisorServerFromEnv(env map[string]string) (supervisorServer, error) {
 			"X-SF-Token": "${SPLUNK_ACCESS_TOKEN}",
 		},
 	}, nil
+}
+
+func platformOpAMPEndpoint(platformURL string) (string, error) {
+	parsed, err := url.Parse(strings.TrimSpace(platformURL))
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
+		return "", fmt.Errorf("%s must be an absolute http or https URL to configure Platform OpAMP", PlatformURLEnvVar)
+	}
+
+	endpoint := url.URL{
+		Scheme: "https",
+		Host:   net.JoinHostPort(parsed.Hostname(), "8089"),
+		Path:   "/services/tenant/agent-management/v2/opamp/otel",
+	}
+	return endpoint.String(), nil
 }
 
 // configuredOpAMPServer extracts compatible server settings from the direct

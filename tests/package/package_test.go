@@ -143,35 +143,23 @@ func TestCollectorPackageInstallWithSupervisor(t *testing.T) {
 	accessToken := "testing123"
 	realm := "test"
 	platformToken := "test-hec-token"
-	platformOpAMPToken := "test-opamp-token"
 	platformURL := "https://splunk.example.com:8088/services/collector"
 	platformLogIndex := "test-logs-index"
 	testCases := []struct {
-		name          string
-		observability bool
-		extraArgs     string
-		expectedEnv   []string
+		name        string
+		extraArgs   string
+		expectedEnv []string
 	}{
 		{
-			name: "splunk-platform-only",
-			extraArgs: fmt.Sprintf(
-				"--splunk-platform-token %s --splunk-platform-url %s --splunk-platform-logs-index %s --opamp-token %s",
-				platformToken,
-				platformURL,
-				platformLogIndex,
-				platformOpAMPToken,
-			),
+			name:      "observability-cloud",
+			extraArgs: "--discovery",
 			expectedEnv: []string{
-				"SPLUNK_PLATFORM_TOKEN=" + platformToken,
-				"SPLUNK_PLATFORM_URL=" + platformURL,
-				"SPLUNK_PLATFORM_LOGS_INDEX=" + platformLogIndex,
-				"SPLUNK_OPAMP_SERVER_URL=https://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel",
-				"SPLUNK_OPAMP_SERVER_TOKEN=" + platformOpAMPToken,
+				"SPLUNK_CONFIG=" + agentConfigPath,
+				`OTELCOL_OPTIONS="--discovery"`,
 			},
 		},
 		{
-			name:          "observability-cloud-and-splunk-platform",
-			observability: true,
+			name: "observability-cloud-and-splunk-platform",
 			extraArgs: fmt.Sprintf(
 				"--splunk-platform-token %s --splunk-platform-url %s --splunk-platform-logs-index %s",
 				platformToken,
@@ -182,6 +170,141 @@ func TestCollectorPackageInstallWithSupervisor(t *testing.T) {
 				"SPLUNK_PLATFORM_TOKEN=" + platformToken,
 				"SPLUNK_PLATFORM_URL=" + platformURL,
 				"SPLUNK_PLATFORM_LOGS_INDEX=" + platformLogIndex,
+			},
+		},
+	}
+
+	for _, distro := range selectedDistros(t, packageType) {
+		for _, arch := range selectedArches(t) {
+			for _, testCase := range testCases {
+				t.Run(fmt.Sprintf("%s/%s/%s", distro, arch, testCase.name), func(t *testing.T) {
+					pkgPath := requirePackage(t, packageType, arch)
+					container := runDistroContainer(t, packageType, distro, arch)
+					defer logJournal(t, container)
+
+					installLibcap(t, container, packageType)
+					copyFileToContainer(t, container, pkgPath)
+					copyFileToContainer(t, container, filepath.Join(repoRoot(t), "packaging", "installer", "install.sh"))
+					installCommand := fmt.Sprintf(
+						"VERIFY_ACCESS_TOKEN=false sh /test/install.sh -- %s --realm %s --collector-version /test/%s --skip-collector-repo --with-supervisor %s",
+						accessToken,
+						realm,
+						filepath.Base(pkgPath),
+						testCase.extraArgs,
+					)
+					assertExec(t, container, 10*time.Minute, installCommand)
+
+					envLines := strings.Split(strings.TrimSpace(assertExec(t, container, time.Minute, "cat "+envPath)), "\n")
+					expectedEnv := append([]string{
+						"SPLUNK_ACCESS_TOKEN=" + accessToken,
+						"SPLUNK_REALM=" + realm,
+						"SPLUNK_OPAMP_SUPERVISOR_ENABLED=true",
+					}, testCase.expectedEnv...)
+					require.Subset(t, envLines, expectedEnv)
+
+					require.Eventually(t, func() bool {
+						return serviceIsRunning(t, container) &&
+							processIsRunningAs(t, container, serviceOwner, supervisorProcess)
+					}, 20*time.Second, time.Second)
+
+					assertExec(t, container, time.Minute, "test -f "+supervisorConfig)
+					assertExec(t, container, time.Minute, "test -d "+supervisorState)
+
+					assertExec(t, container, time.Minute, "systemctl restart "+serviceName)
+					require.Eventually(t, func() bool {
+						return serviceIsRunning(t, container) &&
+							processIsRunningAs(t, container, serviceOwner, supervisorProcess)
+					}, 20*time.Second, time.Second)
+
+					assertExec(t, container, time.Minute, "systemctl stop "+serviceName)
+					time.Sleep(5 * time.Second)
+					require.False(t, serviceIsRunning(t, container), "service should stop cleanly")
+					require.False(
+						t,
+						processIsRunningAs(t, container, serviceOwner, serviceProcess),
+						"collector should stop cleanly",
+					)
+					require.False(
+						t,
+						processIsRunningAs(t, container, serviceOwner, supervisorProcess),
+						"supervisor should stop cleanly",
+					)
+
+					uninstallPackage(t, container, packageType)
+				})
+			}
+		}
+	}
+}
+
+func TestCollectorPackageInstallWithSupervisorSplunkPlatform(t *testing.T) {
+	skipUnlessLinux(t)
+	packageType := skipUnlessPackageType(t, "deb", "rpm")
+
+	accessToken := "testing123"
+	realm := "test"
+	platformToken := "test-hec-token"
+	platformOpAMPToken := "test-opamp-token"
+	platformURL := "https://splunk.example.com:8088/services/collector"
+	platformLogIndex := "test-logs-index"
+	testCases := []struct {
+		name                   string
+		observability          bool
+		usePlatformOpAMP       bool
+		extraArgs              string
+		expectedEnv            []string
+		wantSupervisorEndpoint string
+	}{
+		{
+			name:                   "splunk-platform-only",
+			wantSupervisorEndpoint: "https://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel",
+			extraArgs: fmt.Sprintf(
+				"--splunk-platform-token %s --splunk-platform-url %s --splunk-platform-logs-index %s --splunk-platform-opamp-token %s",
+				platformToken,
+				platformURL,
+				platformLogIndex,
+				platformOpAMPToken,
+			),
+			expectedEnv: []string{
+				"SPLUNK_PLATFORM_TOKEN=" + platformToken,
+				"SPLUNK_PLATFORM_URL=" + platformURL,
+				"SPLUNK_PLATFORM_LOGS_INDEX=" + platformLogIndex,
+				"SPLUNK_OPAMP_SERVER_TOKEN=" + platformOpAMPToken,
+			},
+		},
+		{
+			name:                   "observability-cloud-and-splunk-platform",
+			observability:          true,
+			wantSupervisorEndpoint: "${SPLUNK_INGEST_URL}/v1/opamp",
+			extraArgs: fmt.Sprintf(
+				"--splunk-platform-token %s --splunk-platform-url %s --splunk-platform-logs-index %s",
+				platformToken,
+				platformURL,
+				platformLogIndex,
+			),
+			expectedEnv: []string{
+				"SPLUNK_PLATFORM_TOKEN=" + platformToken,
+				"SPLUNK_PLATFORM_URL=" + platformURL,
+				"SPLUNK_PLATFORM_LOGS_INDEX=" + platformLogIndex,
+			},
+		},
+		{
+			name:                   "observability-cloud-and-splunk-platform-with-platform-opamp-token",
+			observability:          true,
+			usePlatformOpAMP:       true,
+			wantSupervisorEndpoint: "https://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel",
+			extraArgs: fmt.Sprintf(
+				"--splunk-platform-token %s --splunk-platform-url %s --splunk-platform-logs-index %s --splunk-platform-opamp-token %s",
+				platformToken,
+				platformURL,
+				platformLogIndex,
+				platformOpAMPToken,
+			),
+			expectedEnv: []string{
+				"SPLUNK_PLATFORM_TOKEN=" + platformToken,
+				"SPLUNK_PLATFORM_URL=" + platformURL,
+				"SPLUNK_PLATFORM_LOGS_INDEX=" + platformLogIndex,
+				"SPLUNK_OPAMP_SERVER_TOKEN=" + platformOpAMPToken,
 			},
 		},
 	}
@@ -217,8 +340,9 @@ func TestCollectorPackageInstallWithSupervisor(t *testing.T) {
 							"SPLUNK_ACCESS_TOKEN="+accessToken,
 							"SPLUNK_REALM="+realm,
 						)
-						require.NotContains(t, envLines, "SPLUNK_OPAMP_SERVER_URL=https://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel")
-						require.NotContains(t, envLines, "SPLUNK_OPAMP_SERVER_TOKEN="+platformOpAMPToken)
+						if !testCase.usePlatformOpAMP {
+							require.NotContains(t, envLines, "SPLUNK_OPAMP_SERVER_TOKEN="+platformOpAMPToken)
+						}
 					}
 					require.Subset(t, envLines, expectedEnv)
 
@@ -227,7 +351,8 @@ func TestCollectorPackageInstallWithSupervisor(t *testing.T) {
 							processIsRunningAs(t, container, serviceOwner, supervisorProcess)
 					}, 20*time.Second, time.Second)
 
-					assertExec(t, container, time.Minute, "test -f "+supervisorConfig)
+					supervisorConfigContents := assertExec(t, container, time.Minute, "cat "+supervisorConfig)
+					require.Contains(t, supervisorConfigContents, testCase.wantSupervisorEndpoint)
 					assertExec(t, container, time.Minute, "test -d "+supervisorState)
 
 					assertExec(t, container, time.Minute, "systemctl restart "+serviceName)

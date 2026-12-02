@@ -24,8 +24,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -66,34 +66,15 @@ func (iam *IAMAuthentication) Token(ctx context.Context, client *api.Client) (st
 		mount = *iam.Mount
 	}
 
-	role := ""
-	if iam.Role != nil {
-		role = *iam.Role
-	}
-
-	headerValue := ""
-	if iam.HeaderValue != nil {
-		headerValue = *iam.HeaderValue
-	}
-
-	var accessKeyID, secretAccessKey, securityToken string
-	if iam.AWSAccessKeyID != nil {
-		accessKeyID = *iam.AWSAccessKeyID
-	}
-	if iam.AWSSecretAccessKey != nil {
-		secretAccessKey = *iam.AWSSecretAccessKey
-	}
-	if iam.AWSSecurityToken != nil {
-		securityToken = *iam.AWSSecurityToken
-	}
-
+	accessKeyID := aws.ToString(iam.AWSAccessKeyID)
+	secretAccessKey := aws.ToString(iam.AWSSecretAccessKey)
 	if (accessKeyID == "") != (secretAccessKey == "") {
 		return "", errors.New("both AWS access key ID and secret access key are required for static credentials")
 	}
 	creds := aws.Credentials{
 		AccessKeyID:     accessKeyID,
 		SecretAccessKey: secretAccessKey,
-		SessionToken:    securityToken,
+		SessionToken:    aws.ToString(iam.AWSSecurityToken),
 	}
 	if accessKeyID == "" {
 		var err error
@@ -103,7 +84,7 @@ func (iam *IAMAuthentication) Token(ctx context.Context, client *api.Client) (st
 		}
 	}
 
-	loginData, err := signedIAMLoginData(ctx, creds, headerValue, role)
+	loginData, err := signedIAMLoginData(ctx, creds, aws.ToString(iam.HeaderValue), aws.ToString(iam.Role))
 	if err != nil {
 		return "", err
 	}
@@ -148,13 +129,15 @@ func retrieveIAMCredentials(ctx context.Context) (aws.Credentials, error) {
 func signedIAMLoginData(ctx context.Context, creds aws.Credentials, headerValue, role string) (map[string]any, error) {
 	const body = "Action=GetCallerIdentity&Version=2011-06-15"
 	// Vault sends the signed request to STS. Prefer the historical global endpoint.
-	endpoint := "https://sts.amazonaws.com/"
+	host := "sts.amazonaws.com"
 	if os.Getenv("AWS_STS_REGIONAL_ENDPOINTS") == "regional" {
-		endpoint = "https://sts.us-east-1.amazonaws.com/"
+		host = "sts.us-east-1.amazonaws.com"
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(body))
-	if err != nil {
-		return nil, err
+	req := &http.Request{
+		Method:        http.MethodPost,
+		URL:           &url.URL{Scheme: "https", Host: host, Path: "/"},
+		Header:        make(http.Header),
+		ContentLength: int64(len(body)),
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
 	if headerValue != "" {
@@ -162,18 +145,15 @@ func signedIAMLoginData(ctx context.Context, creds aws.Credentials, headerValue,
 	}
 
 	payloadHash := sha256.Sum256([]byte(body))
-	if err = v4.NewSigner().SignHTTP(ctx, creds, req, hex.EncodeToString(payloadHash[:]), "sts", vaultIAMSigningRegion, time.Now()); err != nil {
+	if err := v4.NewSigner().SignHTTP(ctx, creds, req, hex.EncodeToString(payloadHash[:]), "sts", vaultIAMSigningRegion, time.Now()); err != nil {
 		return nil, fmt.Errorf("sign STS request: %w", err)
 	}
 	headers, err := json.Marshal(req.Header)
-	if err != nil {
-		return nil, fmt.Errorf("encode signed STS request headers: %w", err)
-	}
 	return map[string]any{
 		"role":                    role,
 		"iam_http_request_method": req.Method,
 		"iam_request_url":         base64.StdEncoding.EncodeToString([]byte(req.URL.String())),
 		"iam_request_headers":     base64.StdEncoding.EncodeToString(headers),
 		"iam_request_body":        base64.StdEncoding.EncodeToString([]byte(body)),
-	}, nil
+	}, err
 }

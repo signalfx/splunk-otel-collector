@@ -20,6 +20,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -206,6 +208,78 @@ func TestSignedIAMLoginDataRegionalEndpoint(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, base64.StdEncoding.EncodeToString([]byte("https://sts.us-east-1.amazonaws.com/")), loginData["iam_request_url"])
 	require.Contains(t, decodeIAMRequestHeaders(t, loginData).Get("Authorization"), "x-vault-aws-iam-server-id")
+}
+
+func TestSignedIAMLoginDataSharedSTSEndpoint(t *testing.T) {
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, "config")
+	require.NoError(t, os.WriteFile(configPath, []byte(`
+[default]
+sts_regional_endpoints = regional
+[profile vault]
+sts_regional_endpoints = Regional
+[profile global]
+sts_regional_endpoints = legacy
+[profile override]
+sts_regional_endpoints = legacy
+`), 0o600))
+	credentialsPath := filepath.Join(dir, "credentials")
+	require.NoError(t, os.WriteFile(credentialsPath, []byte(`
+[override]
+sts_regional_endpoints = regional
+`), 0o600))
+	t.Setenv("AWS_CONFIG_FILE", configPath)
+	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", credentialsPath)
+
+	const globalURL = "https://sts.amazonaws.com/"
+	const regionalURL = "https://sts.us-east-1.amazonaws.com/"
+	for _, tc := range []struct {
+		name           string
+		profile        string
+		defaultProfile string
+		loadConfig     string
+		envMode        string
+		wantURL        string
+	}{
+		{name: "default profile", loadConfig: "1", wantURL: regionalURL},
+		{name: "named profile", profile: "vault", defaultProfile: "global", loadConfig: "true", wantURL: regionalURL},
+		{name: "default profile environment fallback", defaultProfile: "global", loadConfig: "true", wantURL: globalURL},
+		{name: "credentials file overrides config", profile: "override", loadConfig: "true", wantURL: regionalURL},
+		{name: "environment overrides profile", profile: "vault", loadConfig: "true", envMode: "Legacy", wantURL: globalURL},
+		{name: "shared config disabled", profile: "vault", loadConfig: "false", wantURL: globalURL},
+		{name: "missing profile", profile: "missing", loadConfig: "true", wantURL: globalURL},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("AWS_PROFILE", tc.profile)
+			t.Setenv("AWS_DEFAULT_PROFILE", tc.defaultProfile)
+			t.Setenv("AWS_SDK_LOAD_CONFIG", tc.loadConfig)
+			t.Setenv("AWS_STS_REGIONAL_ENDPOINTS", tc.envMode)
+
+			creds := aws.Credentials{AccessKeyID: "AKIDEXAMPLE", SecretAccessKey: "fake-secret-key"} // #nosec G101 -- deliberately fake signing credential
+			loginData, err := signedIAMLoginData(t.Context(), creds, "", "")
+			require.NoError(t, err)
+			require.Equal(t, base64.StdEncoding.EncodeToString([]byte(tc.wantURL)), loginData["iam_request_url"])
+			require.Contains(t, decodeIAMRequestHeaders(t, loginData).Get("Authorization"), "/us-east-1/sts/aws4_request")
+		})
+	}
+}
+
+func TestVaultIAMSTSHostInvalidConfiguration(t *testing.T) {
+	t.Run("invalid mode", func(t *testing.T) {
+		t.Setenv("AWS_STS_REGIONAL_ENDPOINTS", "invalid")
+		_, err := vaultIAMSTSHost()
+		require.ErrorContains(t, err, "invalid AWS STS endpoint mode")
+	})
+
+	t.Run("invalid shared configuration", func(t *testing.T) {
+		configPath := filepath.Join(t.TempDir(), "config")
+		require.NoError(t, os.WriteFile(configPath, []byte("[broken\n"), 0o600))
+		t.Setenv("AWS_CONFIG_FILE", configPath)
+		t.Setenv("AWS_STS_REGIONAL_ENDPOINTS", "")
+		t.Setenv("AWS_SDK_LOAD_CONFIG", "true")
+		_, err := signedIAMLoginData(t.Context(), aws.Credentials{}, "", "")
+		require.ErrorContains(t, err, "load AWS shared profile")
+	})
 }
 
 func newTestVaultClient(t *testing.T) (*api.Client, *capturedIAMLogin) {

@@ -16,6 +16,7 @@
 package vaultconfigsource
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -26,6 +27,8 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -37,6 +40,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/hashicorp/vault/api"
 	"go.uber.org/zap"
+	"gopkg.in/ini.v1"
 )
 
 const vaultIAMSigningRegion = "us-east-1"
@@ -128,10 +132,9 @@ func retrieveIAMCredentials(ctx context.Context) (aws.Credentials, error) {
 
 func signedIAMLoginData(ctx context.Context, creds aws.Credentials, headerValue, role string) (map[string]any, error) {
 	const body = "Action=GetCallerIdentity&Version=2011-06-15"
-	// Vault sends the signed request to STS. Prefer the historical global endpoint.
-	host := "sts.amazonaws.com"
-	if os.Getenv("AWS_STS_REGIONAL_ENDPOINTS") == "regional" {
-		host = "sts.us-east-1.amazonaws.com"
+	host, err := vaultIAMSTSHost()
+	if err != nil {
+		return nil, err
 	}
 	req := &http.Request{
 		Method:        http.MethodPost,
@@ -145,7 +148,7 @@ func signedIAMLoginData(ctx context.Context, creds aws.Credentials, headerValue,
 	}
 
 	payloadHash := sha256.Sum256([]byte(body))
-	if err := v4.NewSigner().SignHTTP(ctx, creds, req, hex.EncodeToString(payloadHash[:]), "sts", vaultIAMSigningRegion, time.Now()); err != nil {
+	if err = v4.NewSigner().SignHTTP(ctx, creds, req, hex.EncodeToString(payloadHash[:]), "sts", vaultIAMSigningRegion, time.Now()); err != nil {
 		return nil, fmt.Errorf("sign STS request: %w", err)
 	}
 	headers, err := json.Marshal(req.Header)
@@ -156,4 +159,46 @@ func signedIAMLoginData(ctx context.Context, creds aws.Credentials, headerValue,
 		"iam_request_headers":     base64.StdEncoding.EncodeToString(headers),
 		"iam_request_body":        base64.StdEncoding.EncodeToString([]byte(body)),
 	}, err
+}
+
+func vaultIAMSTSHost() (string, error) {
+	mode, err := vaultIAMSTSEndpointMode()
+	if err != nil {
+		return "", err
+	}
+	switch strings.ToLower(mode) {
+	case "", "legacy":
+		return "sts.amazonaws.com", nil
+	case "regional":
+		return "sts." + vaultIAMSigningRegion + ".amazonaws.com", nil
+	default:
+		return "", fmt.Errorf("invalid AWS STS endpoint mode %q: expected legacy or regional", mode)
+	}
+}
+
+// The AWS SDK v2 no longer reads sts_regional_endpoints. Preserve the endpoint
+// precedence from the previous Vault IAM signer when shared config is enabled.
+func vaultIAMSTSEndpointMode() (string, error) {
+	mode := os.Getenv("AWS_STS_REGIONAL_ENDPOINTS")
+	loadSharedConfig, _ := strconv.ParseBool(os.Getenv("AWS_SDK_LOAD_CONFIG"))
+	if mode != "" || !loadSharedConfig {
+		return mode, nil
+	}
+
+	profile := cmp.Or(os.Getenv("AWS_PROFILE"), os.Getenv("AWS_DEFAULT_PROFILE"), config.DefaultSharedConfigProfile)
+	for _, path := range []string{
+		cmp.Or(os.Getenv("AWS_CONFIG_FILE"), config.DefaultSharedConfigFilename()),
+		cmp.Or(os.Getenv("AWS_SHARED_CREDENTIALS_FILE"), config.DefaultSharedCredentialsFilename()),
+	} {
+		file, err := ini.LoadSources(ini.LoadOptions{Loose: true, AllowNestedValues: true}, path)
+		if err != nil {
+			return "", fmt.Errorf("load AWS shared profile %q from %s: %w", profile, path, err)
+		}
+		section, err := file.GetSection(profile)
+		if err != nil {
+			section = file.Section("profile " + profile)
+		}
+		mode = cmp.Or(section.KeysHash()["sts_regional_endpoints"], mode)
+	}
+	return mode, nil
 }

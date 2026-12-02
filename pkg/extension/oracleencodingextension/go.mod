@@ -4,7 +4,7 @@ go 1.26.11
 
 require (
 	github.com/goccy/go-json v0.11.2
-	github.com/open-telemetry/opentelemetry-collector-contrib/extension/encoding v0.165.1
+	github.com/open-telemetry/opentelemetry-collector-contrib/extension/encoding v0.166.0
 	github.com/stretchr/testify v1.12.1
 	go.opentelemetry.io/collector/component v1.72.0
 	go.opentelemetry.io/collector/component/componenttest v0.166.0

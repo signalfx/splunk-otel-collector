@@ -133,7 +133,7 @@ and the [opentelemetry-collector-contrib v0.166.0](https://github.com/open-telem
 - (Contrib) `processor/resource_detection`: Add optional EC2 host metadata lookup through AWS APIs to the ECS detector when host attributes are enabled. ([#52549](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52549))
 - (Contrib) `processor/resource_detection`: Use the upstream OpenTelemetry Go SDK detector for the `azure` detector. ([#48159](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/48159))
   Azure IMDS requests now use api-version `2021-12-13` and bypass any configured HTTP proxy.
-- (Contrib) `processor/resource_detection`: Use the upstream `azureaks` SDK detector for the `aks` detector. ([#48159](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/48159))
+- (Contrib) `processor/resource_detection`: Use the upstream `azureaks` SDK detector for the `aks` detector. ([#48159](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/48159)) <!-- codespell:ignore aks -->
   Metadata requests no longer go through a proxy configured with `HTTP_PROXY`/`HTTPS_PROXY` and time out after 2 seconds.
   `k8s.cluster.name` is omitted instead of empty when the metadata response has no resource group name.
 - (Contrib) `processor/tail_sampling`: Take all traces due a decision from tail storage in one call when the storage supports it. ([#52890](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52890))

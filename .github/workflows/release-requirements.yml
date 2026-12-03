@@ -35,6 +35,10 @@ jobs:
       - name: Test Docker release and recovery
         run: bash .gitlab/tests/collector-docker-release-test.sh
 
+      - name: Test Quay login from PowerShell
+        shell: pwsh
+        run: ./.gitlab/tests/collector-windows-docker-test.ps1
+
       - name: Test release cleanup
         run: python -B .gitlab/tests/collector-cleanup-test.py
 

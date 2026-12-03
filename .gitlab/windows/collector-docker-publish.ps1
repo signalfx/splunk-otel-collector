@@ -2,6 +2,8 @@ function Connect-CollectorQuay {
     if (-not $env:CIRCLECI_QUAY_USERNAME -or -not $env:CIRCLECI_QUAY_PASSWORD) {
         throw 'CIRCLECI_QUAY_USERNAME and CIRCLECI_QUAY_PASSWORD are required for Quay login'
     }
+    # Docker treats a UTF-8 BOM from PowerShell's pipe as part of the password.
+    $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
     $env:CIRCLECI_QUAY_PASSWORD | docker login --username $env:CIRCLECI_QUAY_USERNAME --password-stdin quay.io
     if ($LASTEXITCODE -ne 0) { throw 'Quay login failed' }
 }

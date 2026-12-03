@@ -12,7 +12,7 @@ variables:
     description: "Version to release (must be in format v1.2.3)"
   DRY_RUN:
     value: ""
-    description: "Set to 'true' for a dry run. Docker publishing requires a protected branch and credentials scoped to the dev repositories."
+    description: "Set to 'true' for a dry run on a protected branch. Docker publishes to the dev repositories using the project's Quay and Docker Hub credentials."
   GO_VERSION: 1.26.11
   SPLUNKBASE_USERNAME: "srv-prod-gdi-otel"
   QUAY_COLLECTOR_REPO: quay.io/signalfx/splunk-otel-collector
@@ -184,13 +184,22 @@ sast-scan:
 
 .docker-publish-rules:
   rules:
-    - if: '$DRY_RUN == "true" && $CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_REF_PROTECTED == "true" && ($CI_COMMIT_BRANCH == "main" || ($CI_COMMIT_BRANCH && $RELEASE_VERSION == ""))'
+    - if: &docker-dry-run '$DRY_RUN == "true" && $CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_REF_PROTECTED == "true" && ($CI_COMMIT_BRANCH == "main" || ($CI_COMMIT_BRANCH && $RELEASE_VERSION == ""))'
     - if: '$DRY_RUN'
       when: never
     - if: '$CI_COMMIT_BRANCH == "main"'
 
 .collector-docker-functions: &collector-docker-functions |
   source .gitlab/collector-docker-common.sh
+
+check-docker-dry-run-credentials:
+  stage: .pre
+  rules:
+    - if: *docker-dry-run
+  needs: []
+  script:
+    - *collector-docker-functions
+    - check_docker_dry_run_credentials
 
 .set-docker-tags: &set-docker-tags |
   VERSION_TAG=""
@@ -923,6 +932,10 @@ verify-signed-packages:
 build-push-linux-image:
   extends: .docker-publish-rules
   needs:
+    - &require-docker-dry-run-credentials
+      job: check-docker-dry-run-credentials
+      artifacts: false
+      optional: true
     - job: compile
       artifacts: true
   retry: 2
@@ -977,6 +990,7 @@ build-push-linux-image:
 build-push-linux-fips-image:
   extends: .docker-publish-rules
   needs:
+    - *require-docker-dry-run-credentials
     - job: otelcol-fips
       artifacts: true
   retry: 2
@@ -998,6 +1012,7 @@ build-push-windows-image:
     matrix:
       - WIN_VERSION: ["2019", "2022"]
   needs:
+    - *require-docker-dry-run-credentials
     - job: sign-exe
       artifacts: true
   tags:
@@ -1069,6 +1084,7 @@ build-push-windows-fips-image:
     matrix:
       - WIN_VERSION: ["2019", "2022"]
   needs:
+    - *require-docker-dry-run-credentials
     - job: sign-exe
       artifacts: true
   tags:

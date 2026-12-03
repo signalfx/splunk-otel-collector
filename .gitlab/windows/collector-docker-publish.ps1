@@ -1,12 +1,8 @@
 function Connect-CollectorQuay {
-    if ($env:DRY_RUN) {
-        if (-not $env:QUAY_DEV_USERNAME -or -not $env:QUAY_DEV_PASSWORD) {
-            throw 'QUAY_DEV_USERNAME and QUAY_DEV_PASSWORD are required for a Docker dry run'
-        }
-        $env:QUAY_DEV_PASSWORD | docker login --username $env:QUAY_DEV_USERNAME --password-stdin quay.io
-    } else {
-        $env:CIRCLECI_QUAY_PASSWORD | docker login --username $env:CIRCLECI_QUAY_USERNAME --password-stdin quay.io
+    if (-not $env:CIRCLECI_QUAY_USERNAME -or -not $env:CIRCLECI_QUAY_PASSWORD) {
+        throw 'CIRCLECI_QUAY_USERNAME and CIRCLECI_QUAY_PASSWORD are required for Quay login'
     }
+    $env:CIRCLECI_QUAY_PASSWORD | docker login --username $env:CIRCLECI_QUAY_USERNAME --password-stdin quay.io
     if ($LASTEXITCODE -ne 0) { throw 'Quay login failed' }
 }
 

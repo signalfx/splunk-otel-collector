@@ -1,23 +1,30 @@
 #!/bin/bash
 
-login_to_quay() {
-    local username="${CIRCLECI_QUAY_USERNAME:-}" password="${CIRCLECI_QUAY_PASSWORD:-}"
-    if [[ -n "${DRY_RUN:-}" ]]; then
-        username="${QUAY_DEV_USERNAME:?QUAY_DEV_USERNAME is required for a Docker dry run}"
-        password="${QUAY_DEV_PASSWORD:?QUAY_DEV_PASSWORD is required for a Docker dry run}"
+check_docker_dry_run_credentials() {
+    local variable
+    local -a missing=()
+    for variable in CIRCLECI_QUAY_USERNAME CIRCLECI_QUAY_PASSWORD DOCKER_HUB_TOKEN; do
+        if [[ -z "${!variable:-}" ]]; then
+            missing+=("$variable")
+        fi
+    done
+    if (( ${#missing[@]} != 0 )); then
+        printf 'Missing Docker dry-run CI/CD variable: %s\n' "${missing[@]}" >&2
+        echo 'Set these protected variables in the GitLab project with credentials that can push to the dev repositories.' >&2
+        return 1
     fi
+}
+
+login_to_quay() {
+    local username="${CIRCLECI_QUAY_USERNAME:?CIRCLECI_QUAY_USERNAME is required for Quay login}"
+    local password="${CIRCLECI_QUAY_PASSWORD:?CIRCLECI_QUAY_PASSWORD is required for Quay login}"
     printf '%s\n' "$password" | docker login --username "$username" --password-stdin quay.io
 }
 
 login_to_docker_hub() {
     local path="${DOCKER_HUB_COLLECTOR_REPO#docker.io/}"
-    local username="${DOCKER_HUB_USERNAME:-${path%%/*}}" token
-    if [[ -n "${DRY_RUN:-}" ]]; then
-        username="${DOCKER_HUB_DEV_USERNAME:-${path%%/*}}"
-        token="${DOCKER_HUB_DEV_TOKEN:?DOCKER_HUB_DEV_TOKEN is required for a Docker dry run}"
-    else
-        token="${DOCKER_HUB_TOKEN:?DOCKER_HUB_TOKEN is required}"
-    fi
+    local username="${DOCKER_HUB_USERNAME:-${path%%/*}}"
+    local token="${DOCKER_HUB_TOKEN:?DOCKER_HUB_TOKEN is required for Docker Hub login}"
     printf '%s\n' "$token" | docker login --username "$username" --password-stdin
 }
 

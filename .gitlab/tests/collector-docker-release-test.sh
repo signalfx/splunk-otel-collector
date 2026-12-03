@@ -13,11 +13,39 @@ cp "$repo/packaging/release/gh-release-notes.sh" packaging/release/
 printf '## v1.2.3\nTest release\n' > CHANGELOG.md
 
 export QUAY_COLLECTOR_REPO=quay.io/splunk/collector DOCKER_HUB_COLLECTOR_REPO=docker.io/splunk/collector
-export CIRCLECI_QUAY_PASSWORD=test DOCKER_HUB_TOKEN=test GITHUB_TOKEN=test
+export CIRCLECI_QUAY_USERNAME=quay-fixture CIRCLECI_QUAY_PASSWORD=quay-password-fixture
+export DOCKER_HUB_TOKEN=hub-token-fixture GITHUB_TOKEN=test
 export CI_PIPELINE_ID=100 CI_PROJECT_ID=200 CI_JOB_TOKEN=fixture CI_API_V4_URL=https://gitlab.invalid/api/v4
 CI_COMMIT_SHA="$(printf '%040d' 100)"
 export CI_COMMIT_SHA
 unset DRY_RUN
+
+(
+    source "$repo/.gitlab/collector-docker-common.sh"
+    export DRY_RUN=true
+    if CIRCLECI_QUAY_USERNAME='' CIRCLECI_QUAY_PASSWORD='' DOCKER_HUB_TOKEN='' \
+        check_docker_dry_run_credentials > credentials.log 2>&1; then
+        echo "Dry-run credential check accepted missing credentials" >&2
+        exit 1
+    fi
+    for variable in CIRCLECI_QUAY_USERNAME CIRCLECI_QUAY_PASSWORD DOCKER_HUB_TOKEN; do
+        grep -Fxq "Missing Docker dry-run CI/CD variable: $variable" credentials.log
+    done
+    check_docker_dry_run_credentials > credentials.log 2>&1
+    test ! -s credentials.log
+
+    # Check that each login uses the existing credentials during a dry run.
+    docker() {
+        printf '%s\n' "$@"
+        cat
+    }
+    login_to_quay > quay-login.log
+    diff -u <(printf '%s\n' login --username quay-fixture --password-stdin quay.io quay-password-fixture) quay-login.log
+    DOCKER_HUB_USERNAME='' login_to_docker_hub > hub-login.log
+    diff -u <(printf '%s\n' login --username splunk --password-stdin hub-token-fixture) hub-login.log
+    DOCKER_HUB_USERNAME=hub-fixture login_to_docker_hub > hub-login.log
+    diff -u <(printf '%s\n' login --username hub-fixture --password-stdin hub-token-fixture) hub-login.log
+)
 
 # Exercise the shell blocks GitLab uses for tag selection and the Linux build.
 (

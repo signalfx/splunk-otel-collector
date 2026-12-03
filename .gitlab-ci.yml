@@ -4,7 +4,7 @@ variables:
     description: "Version to release (must be in format v1.2.3)"
   DRY_RUN:
     value: ""
-    description: "Set to 'true' for a dry run. Docker publishing requires a protected branch and credentials scoped to the dev repositories."
+    description: "Set to 'true' for a dry run on a protected branch. Docker publishes to the dev repositories using the project's Quay and Docker Hub credentials."
   RECOVER_RELEASE:
     value: ""
     description: "Set to 'true' with RELEASE_VERSION to recover a tagged stable release from a fresh pipeline on main."

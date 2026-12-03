@@ -35,12 +35,23 @@ jobs:
       - name: Test Docker release and recovery
         run: bash .gitlab/tests/collector-docker-release-test.sh
 
-      - name: Test Quay login from PowerShell
-        shell: pwsh
-        run: ./.gitlab/tests/collector-windows-docker-test.ps1
-
       - name: Test release cleanup
         run: python -B .gitlab/tests/collector-cleanup-test.py
 
       - name: Test MSI publication
         run: python -B -m unittest discover -s packaging/release -p test_msi_release.py
+
+  windows-quay-login:
+    runs-on: windows-2022
+    steps:
+      - name: Check out the codebase.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Test Quay login from Windows PowerShell
+        shell: powershell
+        run: ./.gitlab/tests/collector-windows-docker-test.ps1

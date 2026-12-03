@@ -2,10 +2,18 @@ function Connect-CollectorQuay {
     if (-not $env:CIRCLECI_QUAY_USERNAME -or -not $env:CIRCLECI_QUAY_PASSWORD) {
         throw 'CIRCLECI_QUAY_USERNAME and CIRCLECI_QUAY_PASSWORD are required for Quay login'
     }
-    # Docker treats a UTF-8 BOM from PowerShell's pipe as part of the password.
-    $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
-    $env:CIRCLECI_QUAY_PASSWORD | docker login --username $env:CIRCLECI_QUAY_USERNAME --password-stdin quay.io
-    if ($LASTEXITCODE -ne 0) { throw 'Quay login failed' }
+    # Redirect stdin directly to avoid re-encoding the password in a PowerShell pipe.
+    $passwordFile = [System.IO.Path]::GetTempFileName()
+    try {
+        [System.IO.File]::WriteAllBytes($passwordFile, [System.Text.Encoding]::UTF8.GetBytes($env:CIRCLECI_QUAY_PASSWORD))
+        $loginArguments = @('login', '--username', $env:CIRCLECI_QUAY_USERNAME, '--password-stdin', 'quay.io')
+        $login = Start-Process -FilePath 'docker.exe' -ArgumentList $loginArguments `
+            -RedirectStandardInput $passwordFile -NoNewWindow -Wait -PassThru -ErrorAction Stop
+        if ($login.ExitCode -ne 0) { throw 'Quay login failed' }
+    }
+    finally {
+        [System.IO.File]::Delete($passwordFile)
+    }
 }
 
 function Publish-CollectorWindowsManifest($Repository, $Tag, $OsVersion) {

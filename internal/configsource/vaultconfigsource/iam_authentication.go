@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -37,7 +38,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials/ec2rolecreds"
 	"github.com/aws/aws-sdk-go-v2/credentials/endpointcreds"
 	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
+	"github.com/aws/aws-sdk-go-v2/feature/ec2/imds"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
+	smithyendpoints "github.com/aws/smithy-go/endpoints"
 	"github.com/hashicorp/vault/api"
 	"go.uber.org/zap"
 	"gopkg.in/ini.v1"
@@ -104,9 +107,56 @@ func (iam *IAMAuthentication) Token(ctx context.Context, client *api.Client) (st
 }
 
 func retrieveIAMCredentials(ctx context.Context) (aws.Credentials, error) {
-	cfg, err := config.LoadDefaultConfig(ctx, config.WithDefaultRegion(vaultIAMSigningRegion))
+	settings, err := loadVaultIAMSTSSharedSettings()
 	if err != nil {
-		return aws.Credentials{}, fmt.Errorf("load AWS configuration: %w", err)
+		return aws.Credentials{}, err
+	}
+	legacy, err := vaultIAMLegacySTS(settings.mode)
+	if err != nil {
+		return aws.Credentials{}, err
+	}
+	resolver := vaultIAMSTSResolver{legacy: legacy}
+	env, err := config.NewEnvConfig()
+	if err != nil {
+		return aws.Credentials{}, errLoadAWSConfig
+	}
+
+	loadOptions := []func(*config.LoadOptions) error{
+		config.WithDefaultRegion(vaultIAMSigningRegion),
+		config.WithAssumeRoleCredentialOptions(func(opts *stscreds.AssumeRoleOptions) {
+			if client, ok := opts.Client.(*sts.Client); ok {
+				opts.Client = sts.New(client.Options(), resolver.configure)
+			}
+		}),
+		config.WithWebIdentityRoleCredentialOptions(func(opts *stscreds.WebIdentityRoleOptions) {
+			if client, ok := opts.Client.(*sts.Client); ok {
+				opts.Client = sts.New(client.Options(), resolver.configure)
+			}
+		}),
+	}
+	useEnvWebIdentity := !env.Credentials.HasKeys() && env.WebIdentityTokenFilePath != ""
+	if useEnvWebIdentity {
+		// The previous chain looked for static keys in the credentials file before
+		// trying an environment web identity token. Ignore the config file here.
+		profile := cmp.Or(os.Getenv("AWS_PROFILE"), config.DefaultSharedConfigProfile)
+		shared, sharedErr := config.LoadSharedConfigProfile(ctx, profile, func(opts *config.LoadSharedConfigOptions) {
+			opts.ConfigFiles = []string{}
+			opts.CredentialsFiles = []string{cmp.Or(env.SharedCredentialsFile, config.DefaultSharedCredentialsFilename())}
+		})
+		if sharedErr == nil && shared.Credentials.HasKeys() {
+			return shared.Credentials, nil
+		}
+		// Load transport and region settings, then run the web identity and
+		// metadata providers in order. The default chain stops at web identity.
+		loadOptions = append(loadOptions, config.WithCredentialsProvider(aws.AnonymousCredentials{}))
+	}
+
+	cfg, err := config.LoadDefaultConfig(ctx, loadOptions...)
+	if err != nil {
+		return aws.Credentials{}, errLoadAWSConfig
+	}
+	if useEnvWebIdentity {
+		return retrieveVaultIAMWebIdentity(ctx, cfg, env, resolver)
 	}
 	creds, err := cfg.Credentials.Retrieve(ctx)
 	if err != nil {
@@ -115,12 +165,12 @@ func retrieveIAMCredentials(ctx context.Context) (aws.Credentials, error) {
 
 	// Keep support for AWS_ROLE_ARN with instance or container credentials.
 	// The SDK already handles role profiles and web identity in its default chain.
-	roleARN := os.Getenv("AWS_ROLE_ARN")
+	roleARN := env.RoleARN
 	if roleARN == "" || (creds.Source != ec2rolecreds.ProviderName && creds.Source != endpointcreds.ProviderName) {
 		return creds, nil
 	}
-	provider := stscreds.NewAssumeRoleProvider(sts.NewFromConfig(cfg), roleARN, func(opts *stscreds.AssumeRoleOptions) {
-		opts.RoleSessionName = os.Getenv("AWS_ROLE_SESSION_NAME")
+	provider := stscreds.NewAssumeRoleProvider(sts.NewFromConfig(cfg, resolver.configure), roleARN, func(opts *stscreds.AssumeRoleOptions) {
+		opts.RoleSessionName = env.RoleSessionName
 	})
 	assumed, err := provider.Retrieve(ctx)
 	if err != nil {
@@ -128,6 +178,86 @@ func retrieveIAMCredentials(ctx context.Context) (aws.Credentials, error) {
 		return creds, nil
 	}
 	return assumed, nil
+}
+
+// The SDK can include raw shared configuration values in load errors.
+var errLoadAWSConfig = errors.New("load AWS configuration: check AWS environment variables and shared profile settings")
+
+func retrieveVaultIAMWebIdentity(ctx context.Context, cfg aws.Config, env config.EnvConfig, resolver vaultIAMSTSResolver) (aws.Credentials, error) {
+	if env.RoleARN != "" {
+		provider := stscreds.NewWebIdentityRoleProvider(sts.NewFromConfig(cfg, resolver.configure), env.RoleARN,
+			stscreds.IdentityTokenFile(env.WebIdentityTokenFilePath), func(opts *stscreds.WebIdentityRoleOptions) {
+				opts.RoleSessionName = env.RoleSessionName
+			})
+		creds, err := provider.Retrieve(ctx)
+		if err == nil {
+			return creds, nil
+		}
+		if ctx.Err() != nil {
+			return aws.Credentials{}, ctx.Err()
+		}
+		zap.L().Warn("Could not assume AWS role with web identity for Vault login, trying AWS metadata credentials")
+	}
+	// The environment role was for web identity only. Fall back directly to
+	// metadata credentials without attempting a second, ordinary AssumeRole.
+	creds, err := retrieveVaultIAMMetadata(ctx, cfg, env)
+	if err != nil {
+		return aws.Credentials{}, fmt.Errorf("retrieve AWS metadata credentials: %w", err)
+	}
+	return creds, nil
+}
+
+func retrieveVaultIAMMetadata(ctx context.Context, cfg aws.Config, env config.EnvConfig) (aws.Credentials, error) {
+	endpoint := env.ContainerCredentialsEndpoint
+	if path := env.ContainerCredentialsRelativePath; path != "" {
+		if !strings.HasPrefix(path, "/") {
+			return aws.Credentials{}, errors.New("invalid AWS container credentials relative URI: expected a leading slash")
+		}
+		endpoint = "http://169.254.170.2" + path
+	}
+	if endpoint == "" {
+		return ec2rolecreds.New(func(opts *ec2rolecreds.Options) {
+			opts.Client = imds.NewFromConfig(cfg)
+		}).Retrieve(ctx)
+	}
+	if err := validateVaultIAMContainerEndpoint(ctx, endpoint); err != nil {
+		return aws.Credentials{}, err
+	}
+	return endpointcreds.New(endpoint, func(opts *endpointcreds.Options) {
+		opts.HTTPClient = cfg.HTTPClient
+		opts.AuthorizationToken = env.ContainerAuthorizationToken
+		if path := os.Getenv("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE"); path != "" {
+			opts.AuthorizationTokenProvider = endpointcreds.TokenProviderFunc(func() (string, error) {
+				token, err := os.ReadFile(path)
+				return string(token), err
+			})
+		}
+		if cfg.Retryer != nil {
+			opts.Retryer = cfg.Retryer()
+		}
+	}).Retrieve(ctx)
+}
+
+func validateVaultIAMContainerEndpoint(ctx context.Context, endpoint string) error {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return errors.New("invalid AWS container credentials endpoint")
+	}
+	if u.Scheme == "https" {
+		return nil
+	}
+	// Match the SDK's plaintext endpoint restrictions for ECS and EKS.
+	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", u.Hostname())
+	if err != nil {
+		return fmt.Errorf("resolve AWS container credentials host: %w", err)
+	}
+	for _, ip := range ips {
+		ip = ip.Unmap()
+		if !ip.IsLoopback() && ip.String() != "169.254.170.2" && ip.String() != "169.254.170.23" && ip.String() != "fd00:ec2::23" {
+			return errors.New("plaintext AWS container credentials endpoints must use a loopback or ECS/EKS host")
+		}
+	}
+	return nil
 }
 
 func signedIAMLoginData(ctx context.Context, creds aws.Credentials, headerValue, role string) (map[string]any, error) {
@@ -166,11 +296,9 @@ func vaultIAMSTSHost(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	mode := strings.ToLower(cmp.Or(os.Getenv("AWS_STS_REGIONAL_ENDPOINTS"), settings.mode))
-	switch mode {
-	case "", "legacy", "regional":
-	default:
-		return "", fmt.Errorf("invalid AWS STS endpoint mode %q: expected legacy or regional", mode)
+	legacy, err := vaultIAMLegacySTS(settings.mode)
+	if err != nil {
+		return "", err
 	}
 
 	fips, err := vaultIAMSTSEndpointFlag("AWS_USE_FIPS_ENDPOINT", settings.fips)
@@ -182,13 +310,34 @@ func vaultIAMSTSHost(ctx context.Context) (string, error) {
 		return "", err
 	}
 
-	endpoint, err := sts.NewDefaultEndpointResolverV2().ResolveEndpoint(ctx, sts.EndpointParameters{
-		Region:            aws.String(vaultIAMSigningRegion),
-		UseFIPS:           aws.Bool(fips),
-		UseDualStack:      aws.Bool(dualStack),
-		UseGlobalEndpoint: aws.Bool(mode != "regional" && !fips && !dualStack),
+	endpoint, err := (vaultIAMSTSResolver{legacy: legacy}).ResolveEndpoint(ctx, sts.EndpointParameters{
+		Region:       aws.String(vaultIAMSigningRegion),
+		UseFIPS:      aws.Bool(fips),
+		UseDualStack: aws.Bool(dualStack),
 	})
 	return endpoint.URI.Host, err
+}
+
+func vaultIAMLegacySTS(profileMode string) (bool, error) {
+	switch strings.ToLower(cmp.Or(os.Getenv("AWS_STS_REGIONAL_ENDPOINTS"), profileMode)) {
+	case "", "legacy":
+		return true, nil
+	case "regional":
+		return false, nil
+	default:
+		return false, errors.New("invalid AWS STS endpoint mode: expected legacy or regional")
+	}
+}
+
+type vaultIAMSTSResolver struct{ legacy bool }
+
+func (r vaultIAMSTSResolver) configure(opts *sts.Options) {
+	opts.EndpointResolverV2 = r
+}
+
+func (r vaultIAMSTSResolver) ResolveEndpoint(ctx context.Context, params sts.EndpointParameters) (smithyendpoints.Endpoint, error) {
+	params.UseGlobalEndpoint = aws.Bool(r.legacy && params.Endpoint == nil && !aws.ToBool(params.UseFIPS) && !aws.ToBool(params.UseDualStack))
+	return sts.NewDefaultEndpointResolverV2().ResolveEndpoint(ctx, params)
 }
 
 func vaultIAMSTSEndpointFlag(envKey, profileValue string) (bool, error) {
@@ -199,7 +348,7 @@ func vaultIAMSTSEndpointFlag(envKey, profileValue string) (bool, error) {
 	case "false":
 		return false, nil
 	default:
-		return false, fmt.Errorf("invalid %s setting %q: expected true or false", envKey, value)
+		return false, fmt.Errorf("invalid %s setting: expected true or false", envKey)
 	}
 }
 
@@ -225,7 +374,8 @@ func loadVaultIAMSTSSharedSettings() (vaultIAMSTSSharedSettings, error) {
 	} {
 		file, err := ini.LoadSources(ini.LoadOptions{Loose: true, AllowNestedValues: true}, path)
 		if err != nil {
-			return vaultIAMSTSSharedSettings{}, fmt.Errorf("load AWS shared profile %q from %s: %w", profile, path, err)
+			// INI parse errors can include lines containing keys or tokens.
+			return vaultIAMSTSSharedSettings{}, fmt.Errorf("load AWS shared profile %q from %s: check file readability and INI syntax", profile, path)
 		}
 		section, err := file.GetSection(profile)
 		if err != nil {

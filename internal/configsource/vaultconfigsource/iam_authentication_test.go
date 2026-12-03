@@ -18,16 +18,22 @@ package vaultconfigsource
 import (
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/hashicorp/vault/api"
 	"github.com/stretchr/testify/require"
 )
+
+const assumeRoleResponse = `<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>ROLEKEY</AccessKeyId><SecretAccessKey>fake-role-key</SecretAccessKey><SessionToken>role-token</SessionToken><Expiration>2099-01-01T00:00:00Z</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>`
 
 type capturedIAMLogin struct {
 	decodeErr   error
@@ -158,7 +164,7 @@ func TestRetrieveIAMCredentialsFromContainer(t *testing.T) {
 		stsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			signed <- r.Header.Get("Authorization")
 			w.Header().Set("Content-Type", "text/xml")
-			_, _ = w.Write([]byte(`<AssumeRoleResponse><AssumeRoleResult><Credentials><AccessKeyId>ROLEKEY</AccessKeyId><SecretAccessKey>fake-role-key</SecretAccessKey><SessionToken>role-token</SessionToken><Expiration>2099-01-01T00:00:00Z</Expiration></Credentials></AssumeRoleResult></AssumeRoleResponse>`))
+			_, _ = w.Write([]byte(assumeRoleResponse))
 		}))
 		t.Cleanup(stsServer.Close)
 		t.Setenv("AWS_ENDPOINT_URL_STS", stsServer.URL)
@@ -167,6 +173,16 @@ func TestRetrieveIAMCredentialsFromContainer(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "ROLEKEY", creds.AccessKeyID)
 		require.Equal(t, "role-token", creds.SessionToken)
+		require.Contains(t, <-signed, "Credential=BASEKEY/")
+
+		path := filepath.Join(t.TempDir(), "config")
+		profile := "[profile vault]\nrole_arn = " + os.Getenv("AWS_ROLE_ARN") + "\ncredential_source = EcsContainer\n"
+		require.NoError(t, os.WriteFile(path, []byte(profile), 0o600))
+		t.Setenv("AWS_CONFIG_FILE", path)
+		t.Setenv("AWS_PROFILE", "vault")
+		creds, err = retrieveIAMCredentials(t.Context())
+		require.NoError(t, err)
+		require.Equal(t, "ROLEKEY", creds.AccessKeyID)
 		require.Contains(t, <-signed, "Credential=BASEKEY/")
 	})
 
@@ -199,6 +215,186 @@ func TestRetrieveIAMCredentialsFromContainer(t *testing.T) {
 		_, err := (&IAMAuthentication{}).Token(t.Context(), nil)
 		require.ErrorContains(t, err, "retrieve AWS credentials")
 	})
+
+	t.Run("environment web identity", func(t *testing.T) {
+		tokenPath := filepath.Join(dir, "identity-token")
+		require.NoError(t, os.WriteFile(tokenPath, []byte("fake-web-identity-token"), 0o600))
+		t.Setenv("AWS_WEB_IDENTITY_TOKEN_FILE", tokenPath)
+		t.Setenv("AWS_STS_REGIONAL_ENDPOINTS", "legacy")
+		actions := make(chan string, 4)
+		stsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			action := r.FormValue("Action")
+			actions <- action
+			if action != "AssumeRoleWithWebIdentity" || r.FormValue("WebIdentityToken") != "fake-web-identity-token" {
+				http.Error(w, "unexpected request", http.StatusBadRequest)
+				return
+			}
+			w.Header().Set("Content-Type", "text/xml")
+			_, _ = w.Write([]byte(`<AssumeRoleWithWebIdentityResponse><AssumeRoleWithWebIdentityResult><Credentials><AccessKeyId>WEBKEY</AccessKeyId><SecretAccessKey>fake-web-key</SecretAccessKey><SessionToken>web-token</SessionToken><Expiration>2099-01-01T00:00:00Z</Expiration></Credentials></AssumeRoleWithWebIdentityResult></AssumeRoleWithWebIdentityResponse>`))
+		}))
+		t.Cleanup(stsServer.Close)
+		t.Setenv("AWS_ENDPOINT_URL_STS", stsServer.URL)
+
+		t.Run("shared credentials take precedence", func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "credentials")
+			require.NoError(t, os.WriteFile(path, []byte("[selected]\naws_access_key_id = SHAREDKEY\naws_secret_access_key = fake-shared-key\n"), 0o600))
+			t.Setenv("AWS_SHARED_CREDENTIALS_FILE", path)
+			t.Setenv("AWS_PROFILE", "selected")
+			creds, err := retrieveIAMCredentials(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, "SHAREDKEY", creds.AccessKeyID)
+			require.Empty(t, actions)
+
+			t.Setenv("AWS_ACCESS_KEY_ID", "ENVKEY")
+			t.Setenv("AWS_SECRET_ACCESS_KEY", "fake-env-key")
+			creds, err = retrieveIAMCredentials(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, "ENVKEY", creds.AccessKeyID)
+			require.Empty(t, actions)
+		})
+
+		t.Run("web identity succeeds", func(t *testing.T) {
+			creds, err := retrieveIAMCredentials(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, "WEBKEY", creds.AccessKeyID)
+			require.Len(t, actions, 1)
+			require.Equal(t, "AssumeRoleWithWebIdentity", <-actions)
+		})
+
+		t.Run("web identity from an AWS profile", func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config")
+			profile := "[profile vault]\nrole_arn = " + os.Getenv("AWS_ROLE_ARN") + "\nweb_identity_token_file = " + tokenPath + "\n"
+			require.NoError(t, os.WriteFile(path, []byte(profile), 0o600))
+			t.Setenv("AWS_CONFIG_FILE", path)
+			t.Setenv("AWS_PROFILE", "vault")
+			t.Setenv("AWS_WEB_IDENTITY_TOKEN_FILE", "")
+			creds, err := retrieveIAMCredentials(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, "WEBKEY", creds.AccessKeyID)
+			require.Len(t, actions, 1)
+			require.Equal(t, "AssumeRoleWithWebIdentity", <-actions)
+		})
+
+		t.Run("failed web identity falls back to container credentials", func(t *testing.T) {
+			rejectedActions := make(chan string, 4)
+			rejected := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				rejectedActions <- r.FormValue("Action")
+				http.Error(w, "role rejected", http.StatusForbidden)
+			}))
+			t.Cleanup(rejected.Close)
+			t.Setenv("AWS_ENDPOINT_URL_STS", rejected.URL)
+			creds, err := retrieveIAMCredentials(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, "BASEKEY", creds.AccessKeyID)
+			require.Len(t, rejectedActions, 1)
+			require.Equal(t, "AssumeRoleWithWebIdentity", <-rejectedActions)
+		})
+
+		t.Run("missing token and unavailable metadata", func(t *testing.T) {
+			t.Setenv("AWS_WEB_IDENTITY_TOKEN_FILE", filepath.Join(dir, "missing-token"))
+			t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", "http://192.0.2.1/credentials")
+			_, err := retrieveIAMCredentials(t.Context())
+			require.ErrorContains(t, err, "retrieve AWS metadata credentials")
+			require.ErrorContains(t, err, "must use a loopback or ECS/EKS host")
+			require.Empty(t, actions)
+		})
+
+		t.Run("missing role uses authenticated container metadata", func(t *testing.T) {
+			authPath := filepath.Join(t.TempDir(), "container-auth")
+			require.NoError(t, os.WriteFile(authPath, []byte("fake-container-token"), 0o600))
+			t.Setenv("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE", authPath)
+			t.Setenv("AWS_ROLE_ARN", "")
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") != "fake-container-token" {
+					http.Error(w, "missing authorization", http.StatusUnauthorized)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"AccessKeyId":"CONTAINERKEY","SecretAccessKey":"fake-container-key"}`))
+			}))
+			t.Cleanup(server.Close)
+			t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", server.URL)
+			creds, err := retrieveIAMCredentials(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, "CONTAINERKEY", creds.AccessKeyID)
+			require.Empty(t, actions)
+		})
+
+		t.Run("missing token falls back to EC2 metadata", func(t *testing.T) {
+			t.Setenv("AWS_WEB_IDENTITY_TOKEN_FILE", filepath.Join(dir, "missing-token"))
+			t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", "")
+			t.Setenv("AWS_EC2_METADATA_DISABLED", "false")
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/latest/api/token":
+					w.Header().Set("X-Aws-Ec2-Metadata-Token-Ttl-Seconds", "300")
+					_, _ = w.Write([]byte("fake-imds-token"))
+				case "/latest/meta-data/iam/security-credentials/":
+					_, _ = w.Write([]byte("instance-role"))
+				case "/latest/meta-data/iam/security-credentials/instance-role":
+					_, _ = w.Write([]byte(`{"Code":"Success","AccessKeyId":"INSTANCEKEY","SecretAccessKey":"fake-instance-key","Token":"instance-token","Expiration":"2099-01-01T00:00:00Z"}`))
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			t.Cleanup(server.Close)
+			t.Setenv("AWS_EC2_METADATA_SERVICE_ENDPOINT", server.URL)
+			creds, err := retrieveIAMCredentials(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, "INSTANCEKEY", creds.AccessKeyID)
+			require.Empty(t, actions)
+		})
+	})
+}
+
+type vaultIAMTestHTTPClient func(*http.Request) (*http.Response, error)
+
+func (c vaultIAMTestHTTPClient) Do(req *http.Request) (*http.Response, error) { return c(req) }
+
+func TestVaultIAMAssumeRoleEndpoint(t *testing.T) {
+	for _, tt := range []struct {
+		name, region, endpoint, host, signingRegion string
+		legacy, fips, dualStack                     bool
+	}{
+		{name: "legacy", region: "us-west-2", host: "sts.amazonaws.com", signingRegion: "us-east-1", legacy: true},
+		{name: "regional", region: "us-west-2", host: "sts.us-west-2.amazonaws.com", signingRegion: "us-west-2"},
+		{name: "opt-in region", region: "af-south-1", host: "sts.af-south-1.amazonaws.com", signingRegion: "af-south-1", legacy: true},
+		{name: "FIPS", region: "us-east-1", host: "sts-fips.us-east-1.amazonaws.com", signingRegion: "us-east-1", legacy: true, fips: true},
+		{name: "dual-stack", region: "us-east-1", host: "sts.us-east-1.api.aws", signingRegion: "us-east-1", legacy: true, dualStack: true},
+		{name: "custom", region: "us-west-2", endpoint: "https://sts.example.com", host: "sts.example.com", signingRegion: "us-west-2", legacy: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			resolver := vaultIAMSTSResolver{legacy: tt.legacy}
+			options := sts.Options{
+				Region:      tt.region,
+				Credentials: credentials.NewStaticCredentialsProvider("BASEKEY", "fake-base-key", ""),
+				HTTPClient: vaultIAMTestHTTPClient(func(req *http.Request) (*http.Response, error) {
+					require.Equal(t, tt.host, req.URL.Host)
+					require.Contains(t, req.Header.Get("Authorization"), "/"+tt.signingRegion+"/sts/aws4_request")
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Header:     http.Header{"Content-Type": {"text/xml"}},
+						Body:       io.NopCloser(strings.NewReader(assumeRoleResponse)),
+					}, nil
+				}),
+			}
+			if tt.endpoint != "" {
+				options.BaseEndpoint = aws.String(tt.endpoint)
+			}
+			if tt.fips {
+				options.EndpointOptions.UseFIPSEndpoint = aws.FIPSEndpointStateEnabled
+			}
+			if tt.dualStack {
+				options.EndpointOptions.UseDualStackEndpoint = aws.DualStackEndpointStateEnabled
+			}
+			client := sts.New(options, resolver.configure)
+			_, err := client.AssumeRole(t.Context(), &sts.AssumeRoleInput{
+				RoleArn:         aws.String("arn:aws:iam::123456789012:role/vault"),
+				RoleSessionName: aws.String("vault-test"),
+			})
+			require.NoError(t, err)
+		})
+	}
 }
 
 func TestSignedIAMLoginDataRegionalEndpoint(t *testing.T) {
@@ -312,15 +508,33 @@ func TestVaultIAMSTSHostInvalidConfiguration(t *testing.T) {
 		})
 	}
 
-	t.Run("invalid shared configuration", func(t *testing.T) {
-		configPath := filepath.Join(t.TempDir(), "config")
-		require.NoError(t, os.WriteFile(configPath, []byte("[broken\n"), 0o600))
-		t.Setenv("AWS_CONFIG_FILE", configPath)
-		t.Setenv("AWS_STS_REGIONAL_ENDPOINTS", "")
-		t.Setenv("AWS_SDK_LOAD_CONFIG", "true")
-		_, err := signedIAMLoginData(t.Context(), aws.Credentials{}, "", "")
-		require.ErrorContains(t, err, "load AWS shared profile")
-	})
+	for _, envKey := range []string{"AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE"} {
+		t.Run(envKey, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("AWS_CONFIG_FILE", filepath.Join(dir, "config"))
+			t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(dir, "credentials"))
+			t.Setenv("AWS_PROFILE", "redaction-test")
+			t.Setenv("AWS_STS_REGIONAL_ENDPOINTS", "")
+			t.Setenv("AWS_SDK_LOAD_CONFIG", "true")
+			const secret = "fake-secret-that-must-not-appear"
+			path := os.Getenv(envKey)
+			require.NoError(t, os.WriteFile(path, []byte("[aws_session_token="+secret+"\n"), 0o600))
+
+			_, err := signedIAMLoginData(t.Context(), aws.Credentials{}, "", "")
+			require.ErrorContains(t, err, "load AWS shared profile")
+			require.ErrorContains(t, err, "redaction-test")
+			require.ErrorContains(t, err, path)
+			require.NotContains(t, err.Error(), secret)
+			_, err = retrieveIAMCredentials(t.Context())
+			require.ErrorContains(t, err, "load AWS shared profile")
+			require.NotContains(t, err.Error(), secret)
+
+			t.Setenv("AWS_SDK_LOAD_CONFIG", "false")
+			_, err = retrieveIAMCredentials(t.Context())
+			require.ErrorContains(t, err, "load AWS configuration")
+			require.NotContains(t, err.Error(), secret)
+		})
+	}
 }
 
 func newTestVaultClient(t *testing.T) (*api.Client, *capturedIAMLogin) {

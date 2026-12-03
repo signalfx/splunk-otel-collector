@@ -16,6 +16,7 @@
 package vaultconfigsource
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -27,6 +28,7 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/hashicorp/vault/api"
@@ -351,6 +353,65 @@ type vaultIAMTestHTTPClient func(*http.Request) (*http.Response, error)
 
 func (c vaultIAMTestHTTPClient) Do(req *http.Request) (*http.Response, error) { return c(req) }
 
+func TestRetrieveVaultIAMContainerMetadata(t *testing.T) {
+	t.Setenv("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE", "")
+	for _, tt := range []struct {
+		name, relativeURI, fullURI, wantURL, wantError string
+	}{
+		{name: "ECS relative URI takes precedence", relativeURI: "/v2/credentials/test", fullURI: "https://metadata.example.com", wantURL: "http://169.254.170.2/v2/credentials/test"},
+		{name: "invalid relative URI", relativeURI: "v2/credentials/test", wantError: "expected a leading slash"},
+		{name: "HTTPS endpoint", fullURI: "https://metadata.example.com/credentials", wantURL: "https://metadata.example.com/credentials"},
+		{name: "unsupported scheme", fullURI: "file:///credentials", wantError: "invalid AWS container credentials endpoint"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := aws.Config{
+				Retryer: func() aws.Retryer { return aws.NopRetryer{} },
+				HTTPClient: vaultIAMTestHTTPClient(func(req *http.Request) (*http.Response, error) {
+					require.NotEmpty(t, tt.wantURL, "unexpected metadata request")
+					require.Equal(t, tt.wantURL, req.URL.String())
+					require.Equal(t, "fake-container-token", req.Header.Get("Authorization"))
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Header:     http.Header{"Content-Type": {"application/json"}},
+						Body:       io.NopCloser(strings.NewReader(`{"AccessKeyId":"CONTAINERKEY","SecretAccessKey":"fake-container-key"}`)),
+					}, nil
+				}),
+			}
+			creds, err := retrieveVaultIAMMetadata(t.Context(), cfg, config.EnvConfig{
+				ContainerCredentialsEndpoint:     tt.fullURI,
+				ContainerCredentialsRelativePath: tt.relativeURI,
+				ContainerAuthorizationToken:      "fake-container-token",
+			})
+			if tt.wantError != "" {
+				require.ErrorContains(t, err, tt.wantError)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, "CONTAINERKEY", creds.AccessKeyID)
+		})
+	}
+}
+
+func TestVaultIAMContextCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	t.Run("web identity does not fall back", func(t *testing.T) {
+		_, err := retrieveVaultIAMWebIdentity(ctx, aws.Config{}, config.EnvConfig{
+			RoleARN:                  "arn:aws:iam::123456789012:role/vault",
+			WebIdentityTokenFilePath: filepath.Join(t.TempDir(), "missing-token"),
+		}, vaultIAMSTSResolver{})
+		require.ErrorIs(t, err, context.Canceled)
+	})
+
+	t.Run("container endpoint hostname lookup", func(t *testing.T) {
+		// A canceled lookup must stop credential endpoint validation.
+		err := validateVaultIAMContainerEndpoint(ctx, "http://metadata.invalid/credentials")
+		require.ErrorContains(t, err, "resolve AWS container credentials host")
+		require.ErrorIs(t, err, context.Canceled)
+	})
+}
+
 func TestVaultIAMAssumeRoleEndpoint(t *testing.T) {
 	for _, tt := range []struct {
 		name, region, endpoint, host, signingRegion string
@@ -493,6 +554,14 @@ func TestVaultIAMSTSHostInvalidConfiguration(t *testing.T) {
 		t.Setenv("AWS_STS_REGIONAL_ENDPOINTS", "invalid")
 		t.Setenv("AWS_SDK_LOAD_CONFIG", "false")
 		_, err := vaultIAMSTSHost(t.Context())
+		require.ErrorContains(t, err, "invalid AWS STS endpoint mode")
+		_, err = retrieveIAMCredentials(t.Context())
+		require.ErrorContains(t, err, "invalid AWS STS endpoint mode")
+		iam := IAMAuthentication{
+			AWSAccessKeyID:     aws.String("FAKEKEY"),
+			AWSSecretAccessKey: aws.String("fake-secret-key"),
+		}
+		_, err = iam.Token(t.Context(), nil)
 		require.ErrorContains(t, err, "invalid AWS STS endpoint mode")
 	})
 

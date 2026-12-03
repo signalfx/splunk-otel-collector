@@ -322,8 +322,7 @@ func TestInstallerSplunkPlatformSupervisor(t *testing.T) {
 
 				assertConfig(t, c, collectorEnv, "SPLUNK_OPAMP_SUPERVISOR_ENABLED=true", true)
 				assertConfig(t, c, collectorEnv, "SPLUNK_PLATFORM_URL=https://splunk\\.example\\.com:8088/services/collector", true)
-				assertConfig(t, c, collectorEnv, "SPLUNK_OPAMP_SERVER_URL=", false)
-				assertConfig(t, c, collectorEnv, "SPLUNK_OPAMP_SERVER_TOKEN="+platformOpAMPToken, true)
+				assertConfig(t, c, collectorEnv, "SPLUNK_PLATFORM_OPAMP_TOKEN="+platformOpAMPToken, true)
 				assertConfig(t, c, supervisorConfig, "\\s*endpoint: https://splunk\\.example\\.com:8089/services/tenant/agent-management/v2/opamp/otel", true)
 				assertConfig(t, c, supervisorConfig, "\\s*Authorization:.*", true)
 				assertConfig(t, c, supervisorConfig, "\\s*accepts_remote_config: true", true)

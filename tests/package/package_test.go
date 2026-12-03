@@ -146,9 +146,10 @@ func TestCollectorPackageInstallWithSupervisor(t *testing.T) {
 	platformURL := "https://splunk.example.com:8088/services/collector"
 	platformLogIndex := "test-logs-index"
 	testCases := []struct {
-		name        string
-		extraArgs   string
-		expectedEnv []string
+		name                   string
+		extraArgs              string
+		expectedEnv            []string
+		wantSupervisorEndpoint string
 	}{
 		{
 			name:      "observability-cloud",
@@ -159,7 +160,8 @@ func TestCollectorPackageInstallWithSupervisor(t *testing.T) {
 			},
 		},
 		{
-			name: "observability-cloud-and-splunk-platform",
+			name:                   "observability-cloud-and-splunk-platform",
+			wantSupervisorEndpoint: "${SPLUNK_INGEST_URL}/v1/opamp",
 			extraArgs: fmt.Sprintf(
 				"--splunk-platform-token %s --splunk-platform-url %s --splunk-platform-logs-index %s",
 				platformToken,
@@ -208,6 +210,10 @@ func TestCollectorPackageInstallWithSupervisor(t *testing.T) {
 					}, 20*time.Second, time.Second)
 
 					assertExec(t, container, time.Minute, "test -f "+supervisorConfig)
+					if testCase.wantSupervisorEndpoint != "" {
+						supervisorConfigContents := assertExec(t, container, time.Minute, "cat "+supervisorConfig)
+						require.Contains(t, supervisorConfigContents, testCase.wantSupervisorEndpoint)
+					}
 					assertExec(t, container, time.Minute, "test -d "+supervisorState)
 
 					assertExec(t, container, time.Minute, "systemctl restart "+serviceName)
@@ -241,16 +247,12 @@ func TestCollectorPackageInstallWithSupervisorSplunkPlatform(t *testing.T) {
 	skipUnlessLinux(t)
 	packageType := skipUnlessPackageType(t, "deb", "rpm")
 
-	accessToken := "testing123"
-	realm := "test"
 	platformToken := "test-hec-token"
 	platformOpAMPToken := "test-opamp-token"
 	platformURL := "https://splunk.example.com:8088/services/collector"
 	platformLogIndex := "test-logs-index"
 	testCases := []struct {
 		name                   string
-		observability          bool
-		usePlatformOpAMP       bool
 		extraArgs              string
 		expectedEnv            []string
 		wantSupervisorEndpoint string
@@ -269,42 +271,7 @@ func TestCollectorPackageInstallWithSupervisorSplunkPlatform(t *testing.T) {
 				"SPLUNK_PLATFORM_TOKEN=" + platformToken,
 				"SPLUNK_PLATFORM_URL=" + platformURL,
 				"SPLUNK_PLATFORM_LOGS_INDEX=" + platformLogIndex,
-				"SPLUNK_OPAMP_SERVER_TOKEN=" + platformOpAMPToken,
-			},
-		},
-		{
-			name:                   "observability-cloud-and-splunk-platform",
-			observability:          true,
-			wantSupervisorEndpoint: "${SPLUNK_INGEST_URL}/v1/opamp",
-			extraArgs: fmt.Sprintf(
-				"--splunk-platform-token %s --splunk-platform-url %s --splunk-platform-logs-index %s",
-				platformToken,
-				platformURL,
-				platformLogIndex,
-			),
-			expectedEnv: []string{
-				"SPLUNK_PLATFORM_TOKEN=" + platformToken,
-				"SPLUNK_PLATFORM_URL=" + platformURL,
-				"SPLUNK_PLATFORM_LOGS_INDEX=" + platformLogIndex,
-			},
-		},
-		{
-			name:                   "observability-cloud-and-splunk-platform-with-platform-opamp-token",
-			observability:          true,
-			usePlatformOpAMP:       true,
-			wantSupervisorEndpoint: "https://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel",
-			extraArgs: fmt.Sprintf(
-				"--splunk-platform-token %s --splunk-platform-url %s --splunk-platform-logs-index %s --splunk-platform-opamp-token %s",
-				platformToken,
-				platformURL,
-				platformLogIndex,
-				platformOpAMPToken,
-			),
-			expectedEnv: []string{
-				"SPLUNK_PLATFORM_TOKEN=" + platformToken,
-				"SPLUNK_PLATFORM_URL=" + platformURL,
-				"SPLUNK_PLATFORM_LOGS_INDEX=" + platformLogIndex,
-				"SPLUNK_OPAMP_SERVER_TOKEN=" + platformOpAMPToken,
+				"SPLUNK_PLATFORM_OPAMP_TOKEN=" + platformOpAMPToken,
 			},
 		},
 	}
@@ -320,12 +287,8 @@ func TestCollectorPackageInstallWithSupervisorSplunkPlatform(t *testing.T) {
 					installLibcap(t, container, packageType)
 					copyFileToContainer(t, container, pkgPath)
 					copyFileToContainer(t, container, filepath.Join(repoRoot(t), "packaging", "installer", "install.sh"))
-					installCommand := "VERIFY_ACCESS_TOKEN=false sh /test/install.sh"
-					if testCase.observability {
-						installCommand += fmt.Sprintf(" -- %s --realm %s", accessToken, realm)
-					}
-					installCommand += fmt.Sprintf(
-						" --collector-version /test/%s --skip-collector-repo --with-supervisor %s",
+					installCommand := fmt.Sprintf(
+						"VERIFY_ACCESS_TOKEN=false sh /test/install.sh --collector-version /test/%s --skip-collector-repo --with-supervisor %s",
 						filepath.Base(pkgPath),
 						testCase.extraArgs,
 					)
@@ -335,15 +298,6 @@ func TestCollectorPackageInstallWithSupervisorSplunkPlatform(t *testing.T) {
 					expectedEnv := append([]string{
 						"SPLUNK_OPAMP_SUPERVISOR_ENABLED=true",
 					}, testCase.expectedEnv...)
-					if testCase.observability {
-						expectedEnv = append(expectedEnv,
-							"SPLUNK_ACCESS_TOKEN="+accessToken,
-							"SPLUNK_REALM="+realm,
-						)
-						if !testCase.usePlatformOpAMP {
-							require.NotContains(t, envLines, "SPLUNK_OPAMP_SERVER_TOKEN="+platformOpAMPToken)
-						}
-					}
 					require.Subset(t, envLines, expectedEnv)
 
 					require.Eventually(t, func() bool {

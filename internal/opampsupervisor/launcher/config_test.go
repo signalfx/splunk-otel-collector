@@ -858,8 +858,8 @@ service:
 `), 0o600))
 
 	env := map[string]string{
-		PlatformURLEnvVar:      "https://splunk.example.com:8088/services/collector",
-		OpAMPServerTokenEnvVar: "opamp-token",
+		PlatformURLEnvVar:        "https://splunk.example.com:8088/services/collector",
+		PlatformOpAMPTokenEnvVar: "opamp-token",
 	}
 
 	paths := testPaths(dir)
@@ -870,16 +870,16 @@ service:
 	readYAML(t, paths.SupervisorConfig, &supervisorConfig)
 	assert.Equal(t, endpoint, supervisorConfig.Server.Endpoint)
 	assert.Equal(t, map[string]any{
-		"Authorization": "Bearer ${" + OpAMPServerTokenEnvVar + "}",
+		"Authorization": "Bearer ${" + PlatformOpAMPTokenEnvVar + "}",
 	}, supervisorConfig.Server.Headers)
 	assert.Nil(t, supervisorConfig.Server.TLS)
 }
 
-func TestSupervisorServerFromEnvRequiresPlatformURL(t *testing.T) {
-	_, err := supervisorServerFromEnv(map[string]string{
-		OpAMPServerTokenEnvVar: "opamp-token",
+func TestPlatformSupervisorServerFromEnvRequiresPlatformURL(t *testing.T) {
+	_, err := platformSupervisorServerFromEnv(map[string]string{
+		PlatformOpAMPTokenEnvVar: "opamp-token",
 	})
-	require.EqualError(t, err, OpAMPServerTokenEnvVar+" requires "+PlatformURLEnvVar)
+	require.EqualError(t, err, PlatformOpAMPTokenEnvVar+" requires "+PlatformURLEnvVar)
 }
 
 func TestPlatformOpAMPEndpoint(t *testing.T) {

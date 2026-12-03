@@ -52,7 +52,7 @@ const (
 )
 
 const (
-	OpAMPServerTokenEnvVar = "SPLUNK_OPAMP_SERVER_TOKEN" //nolint:gosec // G101: an environment variable name, not a credential
+	PlatformOpAMPTokenEnvVar = "SPLUNK_PLATFORM_OPAMP_TOKEN" //nolint:gosec // G101: an environment variable name, not a credential
 )
 
 var initialSupervisorConfigTemplate = template.Must(template.New("initial-supervisor-config").Funcs(template.FuncMap{
@@ -507,8 +507,8 @@ func managedCollectorConfigPath(dir, sourcePath string, usedNames map[string]str
 }
 
 func supervisorServerFromConfigs(configs []collectorConfigInput, env map[string]string) (supervisorServer, error) {
-	if strings.TrimSpace(env[OpAMPServerTokenEnvVar]) != "" {
-		return supervisorServerFromEnv(env)
+	if strings.TrimSpace(env[PlatformOpAMPTokenEnvVar]) != "" {
+		return platformSupervisorServerFromEnv(env)
 	}
 
 	for i := len(configs) - 1; i >= 0; i-- {
@@ -521,24 +521,6 @@ func supervisorServerFromConfigs(configs []collectorConfigInput, env map[string]
 }
 
 func supervisorServerFromEnv(env map[string]string) (supervisorServer, error) {
-	if token := strings.TrimSpace(env[OpAMPServerTokenEnvVar]); token != "" {
-		platformURL := strings.TrimSpace(env[PlatformURLEnvVar])
-		if platformURL == "" {
-			return supervisorServer{}, fmt.Errorf("%s requires %s", OpAMPServerTokenEnvVar, PlatformURLEnvVar)
-		}
-		endpoint, err := platformOpAMPEndpoint(platformURL)
-		if err != nil {
-			return supervisorServer{}, err
-		}
-		server := supervisorServer{
-			Endpoint: endpoint,
-			Headers: map[string]any{
-				"Authorization": "Bearer ${" + OpAMPServerTokenEnvVar + "}",
-			},
-		}
-		return server, nil
-	}
-
 	endpoint := derivedOpAMPEndpoint(env)
 	if endpoint == "" {
 		return supervisorServer{},
@@ -548,6 +530,23 @@ func supervisorServerFromEnv(env map[string]string) (supervisorServer, error) {
 		Endpoint: endpoint,
 		Headers: map[string]any{
 			"X-SF-Token": "${SPLUNK_ACCESS_TOKEN}",
+		},
+	}, nil
+}
+
+func platformSupervisorServerFromEnv(env map[string]string) (supervisorServer, error) {
+	platformURL := strings.TrimSpace(env[PlatformURLEnvVar])
+	if platformURL == "" {
+		return supervisorServer{}, fmt.Errorf("%s requires %s", PlatformOpAMPTokenEnvVar, PlatformURLEnvVar)
+	}
+	endpoint, err := platformOpAMPEndpoint(platformURL)
+	if err != nil {
+		return supervisorServer{}, err
+	}
+	return supervisorServer{
+		Endpoint: endpoint,
+		Headers: map[string]any{
+			"Authorization": "Bearer ${" + PlatformOpAMPTokenEnvVar + "}",
 		},
 	}, nil
 }

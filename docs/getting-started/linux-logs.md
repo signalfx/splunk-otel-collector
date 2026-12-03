@@ -34,12 +34,13 @@ TLS certificate verification is enabled by default. Prefer installing the certif
 OpAMP server certificate into the host's trusted CA store, and ensure the certificate is valid for the agent-management
 hostname.
 
-For an existing Platform-only installation, enable the Supervisor without reinstalling the Collector. Add these lines to
-`/etc/otel/collector/splunk-otel-collector.conf`, using your agent-management bearer token:
+After upgrading an existing Platform-only installation to a Collector version that includes the OpAMP Supervisor,
+enable it without reinstalling the Collector. Add these lines to `/etc/otel/collector/splunk-otel-collector.conf`,
+using your agent-management bearer token:
 
 ```ini
 SPLUNK_OPAMP_SUPERVISOR_ENABLED=true
-SPLUNK_OPAMP_SERVER_TOKEN=<your-opamp-bearer-token>
+SPLUNK_PLATFORM_OPAMP_TOKEN=<your-opamp-bearer-token>
 ```
 
 The existing `SPLUNK_PLATFORM_URL` value supplies the host for the HTTPS OpAMP endpoint. Configure the host to trust
@@ -71,7 +72,7 @@ sudo sh /tmp/splunk-otel-collector.sh --realm <realm> \
 | `--splunk-platform-url <url>`          | Required. HEC endpoint URL, e.g. `https://splunk.example.com:8088/services/collector`.                                                                                                                |
 | `--splunk-platform-logs-index <index>` | Recommended. Index to send logs to. If omitted, logs are routed to the default index configured on the HEC token. If no default index is configured on the token, events are silently dropped.        |
 | `--with-supervisor`                    | Manage the Collector with the OpAMP Supervisor. For Platform-only installs, use with `--splunk-platform-opamp-token`.                                                                                 |
-| `--splunk-platform-opamp-token <token>` | Bearer token for Splunk Platform agent management. Separate from the HEC token; required with `--with-supervisor` for a new Platform-only setup. For existing installs, set `SPLUNK_OPAMP_SERVER_TOKEN` in the service environment. |
+| `--splunk-platform-opamp-token <token>` | Bearer token for Splunk Platform agent management. Separate from the HEC token; required with `--with-supervisor` for a new Platform-only setup. For existing installs, set `SPLUNK_PLATFORM_OPAMP_TOKEN` in the service environment. |
 
 > **Note:** If you omit `--splunk-platform-logs-index`, the `SPLUNK_PLATFORM_LOGS_INDEX` environment variable is not set in the collector's env file. The collector then resolves the index to an empty string and omits it from the HEC payload, leaving Splunk to route events to the HEC token's default index. If the token has no default index configured, events are rejected silently with no error visible in the collector logs. To avoid data loss, always specify `--splunk-platform-logs-index` or ensure the HEC token has a default index set in Splunk.
 

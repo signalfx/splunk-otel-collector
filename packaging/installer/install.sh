@@ -1963,7 +1963,7 @@ parse_args_and_install() {
     configure_env_file "SPLUNK_OPAMP_SUPERVISOR_ENABLED" "true" "$collector_env_path"
   fi
   if [ -n "$splunk_platform_opamp_token" ]; then
-    configure_env_file "SPLUNK_OPAMP_SERVER_TOKEN" "$splunk_platform_opamp_token" "$collector_env_path"
+    configure_env_file "SPLUNK_PLATFORM_OPAMP_TOKEN" "$splunk_platform_opamp_token" "$collector_env_path"
   fi
 
   mkdir -p "$state_dir"

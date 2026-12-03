@@ -52,7 +52,7 @@ const (
 )
 
 const (
-	PlatformOpAMPTokenEnvVar = "SPLUNK_PLATFORM_OPAMP_TOKEN" //nolint:gosec // G101: an environment variable name, not a credential
+	PlatformOpAMPTokenEnvVar = "SPLUNK_PLATFORM_OPAMP_TOKEN"
 )
 
 var initialSupervisorConfigTemplate = template.Must(template.New("initial-supervisor-config").Funcs(template.FuncMap{

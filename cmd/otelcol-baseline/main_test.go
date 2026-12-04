@@ -12,13 +12,13 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"go.opentelemetry.io/collector/otelcol"
 )
 
 func TestValidateConfig(t *testing.T) {
@@ -41,16 +41,14 @@ service:
 		configFile := filepath.Join(t.TempDir(), "config.yaml")
 		require.NoError(t, os.WriteFile(configFile, []byte(config), 0o600))
 
-		cmd := otelcol.NewCommand(collectorSettings())
-		cmd.SetArgs([]string{"validate", "--config=" + configFile})
-
-		require.NoError(t, cmd.Execute())
+		var stderr bytes.Buffer
+		require.Zero(t, run([]string{"validate", "--config=" + configFile}, &stderr), stderr.String())
 	})
 
 	t.Run("Splunk-specific component", func(t *testing.T) {
-		cmd := otelcol.NewCommand(collectorSettings())
-		cmd.SetArgs([]string{"validate", "--config=yaml:" + strings.ReplaceAll(config, "debug", "splunk_modinput")})
-
-		require.ErrorContains(t, cmd.Execute(), `unknown type: "splunk_modinput"`)
+		var stderr bytes.Buffer
+		args := []string{"validate", "--config=yaml:" + strings.ReplaceAll(config, "debug", "splunk_modinput")}
+		require.Equal(t, 1, run(args, &stderr))
+		require.Contains(t, stderr.String(), `unknown type: "splunk_modinput"`)
 	})
 }

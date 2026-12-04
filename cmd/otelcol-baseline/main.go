@@ -13,6 +13,7 @@
 package main
 
 import (
+	"io"
 	"os"
 
 	"go.opentelemetry.io/collector/component"
@@ -27,9 +28,17 @@ import (
 )
 
 func main() {
-	if err := otelcol.NewCommand(collectorSettings()).Execute(); err != nil {
-		os.Exit(1)
+	os.Exit(run(os.Args[1:], os.Stderr))
+}
+
+func run(args []string, stderr io.Writer) int {
+	cmd := otelcol.NewCommand(collectorSettings())
+	cmd.SetArgs(args)
+	cmd.SetErr(stderr)
+	if err := cmd.Execute(); err != nil {
+		return 1
 	}
+	return 0
 }
 
 func collectorSettings() otelcol.CollectorSettings {

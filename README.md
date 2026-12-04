@@ -161,6 +161,18 @@ manually before the backward compatibility is dropped. For every configuration u
 [the default agent config](https://github.com/signalfx/splunk-otel-collector/blob/main/cmd/otelcol/config/collector/agent_config.yaml)
 as a reference.
 
+### Upgrading to 0.167.0
+
+Platform-only Linux log installations can now be managed with the OpAMP Supervisor. For a new installation, pass
+`--with-supervisor` and `--splunk-platform-opamp-token <token>` to the installer. The OpAMP bearer token is separate
+from the HEC token, and the installer derives the Platform OpAMP endpoint from `--splunk-platform-url`.
+
+To enable the Supervisor on an existing Platform-only installation, first upgrade the Collector to 0.167.0 or later.
+Then set `SPLUNK_OPAMP_SUPERVISOR_ENABLED=true` and `SPLUNK_PLATFORM_OPAMP_TOKEN=<token>` in
+`/etc/otel/collector/splunk-otel-collector.conf` and restart the service. The existing `SPLUNK_PLATFORM_URL` supplies
+the host for the HTTPS OpAMP endpoint. See the [Linux log collection guide](docs/getting-started/linux-logs.md) for
+details.
+
 ### Upgrading to 0.160.0
 
 The Linux DEB/RPM `splunk-otel-auto-instrumentation` package now installs the official [OpenTelemetry

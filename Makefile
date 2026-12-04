@@ -471,9 +471,8 @@ prepare-release:
 		rm -f versions.yaml.tmp; \
 		echo "versions.yaml already targets $(VERSION); continuing preparation."; \
 	fi
-# If there's a new commit that didn't change any file contents, revert
-# This is to allow re-running the make target without creating empty
-# commits on following runs
+# multimod allows empty commits. Remove its commit when it leaves the tracked
+# tree unchanged, so rerunning this make target doesn't add empty commits.
 	@before=$$(git rev-parse HEAD); \
 		$(MAKE) multimod-prerelease || exit $$?; \
 		after=$$(git rev-parse HEAD); \

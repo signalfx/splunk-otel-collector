@@ -1,5 +1,0 @@
-change_type: enhancement
-component: packaging
-note: Update Splunk OpenTelemetry .NET agent to v1.18.0
-issues: [8502]
-subtext: This agent version drops support for applications running on .NET 8 and .NET 9.

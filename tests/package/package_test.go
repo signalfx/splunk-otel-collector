@@ -367,6 +367,63 @@ func TestCollectorPackageUpgrade(t *testing.T) {
 	}
 }
 
+func TestCollectorPackageUpgradeSplunkPlatformSupervisorMode(t *testing.T) {
+	skipUnlessLinux(t)
+	packageType := skipUnlessPackageType(t, "deb", "rpm")
+
+	const (
+		platformToken         = "test-hec-token"
+		platformURL           = "https://splunk.example.com:8088/services/collector"
+		platformLogIndex      = "test-logs-index"
+		platformOpAMPToken    = "test-opamp-token"
+		platformOpAMPEndpoint = "https://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel"
+	)
+
+	for _, distro := range selectedDistros(t, packageType) {
+		for _, arch := range selectedArches(t) {
+			t.Run(fmt.Sprintf("%s/%s", distro, arch), func(t *testing.T) {
+				pkgPath := requirePackage(t, packageType, arch)
+				container := runDistroContainer(t, packageType, distro, arch)
+				defer logJournal(t, container)
+
+				// Install a Platform-only version before Platform OpAMP support, without Supervisor mode.
+				copyFileToContainer(t, container, filepath.Join(repoRoot(t), "packaging", "installer", "install.sh"))
+				assertExec(t, container, 10*time.Minute, fmt.Sprintf(
+					"VERIFY_ACCESS_TOKEN=false sh /test/install.sh --collector-version 0.166.0 --splunk-platform-token %s --splunk-platform-url %s --splunk-platform-logs-index %s",
+					platformToken,
+					platformURL,
+					platformLogIndex,
+				))
+
+				require.Eventually(t, func() bool {
+					return serviceIsRunning(t, container) &&
+						processIsRunningAs(t, container, serviceOwner, serviceProcess)
+				}, 20*time.Second, time.Second)
+				require.False(t, processIsRunningAs(t, container, serviceOwner, supervisorProcess))
+
+				// Upgrade the existing Platform-only install, then enable its Supervisor.
+				copyFileToContainer(t, container, pkgPath)
+				upgradePackage(t, container, packageType, "/test/"+filepath.Base(pkgPath), true)
+				assertExec(t, container, time.Minute, "echo SPLUNK_OPAMP_SUPERVISOR_ENABLED=true >> "+envPath)
+				assertExec(t, container, time.Minute, "echo SPLUNK_PLATFORM_OPAMP_TOKEN="+platformOpAMPToken+" >> "+envPath)
+				assertExec(t, container, time.Minute, "systemctl restart "+serviceName)
+
+				assertPackagedBinaries(t, container)
+				require.Eventually(t, func() bool {
+					return serviceIsRunning(t, container) &&
+						processIsRunningAs(t, container, serviceOwner, supervisorProcess) &&
+						processIsRunningAs(t, container, serviceOwner, serviceProcess)
+				}, 20*time.Second, time.Second)
+				assertConfig(t, container, envPath, "SPLUNK_OPAMP_SUPERVISOR_ENABLED=true", true)
+				assertConfig(t, container, envPath, "SPLUNK_PLATFORM_OPAMP_TOKEN="+platformOpAMPToken, true)
+				supervisorConfigContents := assertExec(t, container, time.Minute, "cat "+supervisorConfig)
+				require.Contains(t, supervisorConfigContents, platformOpAMPEndpoint)
+				assertExec(t, container, time.Minute, "test -d "+supervisorState)
+			})
+		}
+	}
+}
+
 func TestCollectorPackageRollbackSupervisorMode(t *testing.T) {
 	skipUnlessLinux(t)
 	packageType := skipUnlessPackageType(t, "deb", "rpm")

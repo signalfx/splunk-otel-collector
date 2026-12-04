@@ -1,0 +1,134 @@
+name: otelcol-baseline
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: otelcol-baseline-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: 1.26.11
+  MAX_SIZE_DELTA_BYTES: 1048576
+
+jobs:
+  baseline:
+    name: baseline-${{ matrix.platform }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # Match the collector cross-compile targets in build-and-test.yml.
+        platform:
+          - aix_ppc64
+          - darwin_amd64
+          - darwin_arm64
+          - freebsd_amd64
+          - linux_amd64
+          - linux_arm64
+          - linux_ppc64le
+          - linux_s390x
+          - solaris_amd64
+          - windows_386
+          - windows_amd64
+          - windows_arm64
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      ARTIFACT_NAME: otelcol_baseline_${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-environment
+        with:
+          install_tools: 'false'
+
+      - name: Build baseline collector
+        run: GOOS="${PLATFORM%_*}" GOARCH="${PLATFORM#*_}" make otelcol BASELINE=true
+
+      - name: Record binary size and build information
+        shell: bash
+        run: |
+          binary="bin/$ARTIFACT_NAME"
+          if [[ "$PLATFORM" == windows_* ]]; then
+            binary+=.exe
+          fi
+          wc -c < "$binary" | tr -d '[:space:]' > baseline-size.txt
+          echo "$PLATFORM baseline size: $(cat baseline-size.txt) bytes"
+          file "$binary"
+          if ! size -A "$binary"; then
+            echo "::warning::Could not list executable sections for $PLATFORM"
+          fi
+          echo "::group::Go build information"
+          go version -m "$binary"
+          echo "::endgroup::"
+
+      - name: Upload baseline executable
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          retention-days: 7
+          path: bin/${{ env.ARTIFACT_NAME }}${{ startsWith(matrix.platform, 'windows_') && '.exe' || '' }}
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Upload baseline size
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.ARTIFACT_NAME }}-size
+          path: baseline-size.txt
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Find latest main reference
+        id: main
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Resolve the workflow ID from the current run so the first PR can
+          # bootstrap even before this workflow file exists on main.
+          runs="repos/$GITHUB_REPOSITORY/actions/runs"
+          workflow_id=$(gh api "$runs/$GITHUB_RUN_ID" --jq '.workflow_id')
+          workflow_runs="repos/$GITHUB_REPOSITORY/actions/workflows/$workflow_id/runs"
+          main_run=$(gh api "$workflow_runs?branch=main&event=push&status=success&per_page=1" \
+            --jq '.workflow_runs[0].id // empty')
+          if [[ -z "$main_run" ]]; then
+            echo "::notice::No successful main run yet. Recorded the PR size without a comparison."
+            exit 0
+          fi
+
+          artifact_id=$(gh api "$runs/$main_run/artifacts?name=$ARTIFACT_NAME-size" \
+            --jq '.artifacts[] | select(.expired == false) | .id')
+          if [[ -z "$artifact_id" ]]; then
+            echo "::notice::Main run $main_run has no retained size for $PLATFORM. Recorded the PR size without a comparison."
+            exit 0
+          fi
+          echo "Comparing against main run $main_run"
+          echo "run_id=$main_run" >> "$GITHUB_OUTPUT"
+
+      - name: Download main size
+        if: steps.main.outputs.run_id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.ARTIFACT_NAME }}-size
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.main.outputs.run_id }}
+          path: main-size
+
+      - name: Compare baseline size with main
+        if: steps.main.outputs.run_id != ''
+        shell: bash
+        run: |
+          bash .github/workflows/scripts/compare-baseline-size.sh \
+            "$(cat main-size/baseline-size.txt)" "$(cat baseline-size.txt)" "$MAX_SIZE_DELTA_BYTES"

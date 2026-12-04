@@ -146,6 +146,39 @@ extract_section() {
     ' <<< "$content"
 }
 
+extract_splunk_entries() {
+    local content="$1"
+
+    awk '
+        function flush_entry(position) {
+            if (category != "" && entry ~ /^- / && entry !~ /^- \([^)]*\) /) {
+                sub(/^- /, "- (Splunk) ", entry)
+            }
+            if (entry ~ /^- \(Splunk\) / && category != "") {
+                if (!(category in category_positions)) {
+                    category_order[++category_count] = category
+                    category_positions[category] = category_count
+                }
+                position = category_positions[category]
+                category_entries[position] = category_entries[position] entry "\n"
+            }
+            entry = ""
+        }
+        /^### / { flush_entry(); category = $0; next }
+        /^- / { flush_entry(); entry = $0; next }
+        entry != "" { entry = entry "\n" $0 }
+        END {
+            flush_entry()
+            for (position = 1; position <= category_count; position++) {
+                print category_order[position]
+                print ""
+                printf "%s", category_entries[position]
+                print ""
+            }
+        }
+    ' <<< "$content"
+}
+
 # Function to parse entries into categories
 parse_entries_by_category() {
     local content="$1"
@@ -240,6 +273,41 @@ merge_entries_by_category() {
     rm -rf "$splunk_dir" "$core_dir" "$contrib_dir"
 
     echo "$result"
+}
+
+merge_splunk_entries() {
+    local categories=(
+        "$HEADER_BREAKING"
+        "$HEADER_DEPRECATIONS"
+        "$HEADER_NEW_COMPONENTS"
+        "$HEADER_ENHANCEMENTS"
+        "$HEADER_BUG_FIXES"
+    )
+    local category
+    local existing_entries
+    local merged_entries=""
+    local new_entries
+
+    for category in "${categories[@]}"; do
+        existing_entries=$(extract_section "$1" "$category")
+        new_entries=$(extract_section "$2" "$category")
+        if [ -n "$existing_entries" ] || [ -n "$new_entries" ]; then
+            [ -n "$merged_entries" ] && merged_entries+=$'\n'
+            merged_entries+="$category"$'\n\n'
+            if [ -n "$existing_entries" ]; then
+                merged_entries+="$existing_entries"
+            fi
+            if [ -n "$existing_entries" ] && [ -n "$new_entries" ]; then
+                merged_entries+=$'\n'
+            fi
+            if [ -n "$new_entries" ]; then
+                merged_entries+="$new_entries"
+            fi
+            merged_entries+=$'\n'
+        fi
+    done
+
+    printf '%s' "$merged_entries"
 }
 
 # Function to replace version section in changelog
@@ -515,6 +583,15 @@ main() {
         insert_local_entries "$VERSION" "$new_local_entries"
         echo "Added new local changelog entries for version $VERSION"
         return
+    fi
+
+    local existing_splunk_entries
+    existing_splunk_entries=$(extract_splunk_entries "$existing_section")
+    if [ -n "$existing_splunk_entries" ]; then
+        existing_splunk_entries=$(convert_pr_issue_links "$existing_splunk_entries" "https://github.com/signalfx/splunk-otel-collector")
+        local unprepared_new_local_entries
+        unprepared_new_local_entries=$(filter_new_local_entries "$existing_splunk_entries" "$splunk_entries")
+        splunk_entries=$(merge_splunk_entries "$existing_splunk_entries" "$unprepared_new_local_entries")
     fi
 
     local core_entries

@@ -1,6 +1,6 @@
 #!/bin/bash
 
-set -e
+set -eo pipefail
 
 # Script to prepare changelog for a new release
 # Usage: ./prepare-changelog.sh <version>
@@ -21,6 +21,7 @@ HEADER_DEPRECATIONS="### 🚩 Deprecations 🚩"
 HEADER_NEW_COMPONENTS="### 🚀 New components 🚀"
 HEADER_ENHANCEMENTS="### 💡 Enhancements 💡"
 HEADER_BUG_FIXES="### 🧰 Bug fixes 🧰"
+PREPARED_INTRO="This Splunk OpenTelemetry Collector release includes changes from the [opentelemetry-collector"
 
 # Function to check if a number is a PR or issue using redirect behavior
 check_pr_or_issue() {
@@ -112,18 +113,70 @@ fetch_upstream_entries() {
     echo "$prefixed_entries"
 }
 
+fetch_local_entries() {
+    local generated_entries
+    local version="$1"
+
+    if ! command -v chloggen >/dev/null 2>&1; then
+        echo "Error: chloggen is required to prepare local changelog entries" >&2
+        return 1
+    fi
+
+    generated_entries=$(chloggen update --dry --version "$version") || return $?
+    awk -v section="## $version" '
+        $0 == section { in_section = 1; next }
+        in_section && /^## / { exit }
+        in_section { print }
+    ' <<< "$generated_entries"
+}
+
 # Helper function to extract section content
 extract_section() {
     local content="$1"
     local header="$2"
 
     # Use awk to handle special characters in headers properly
-    echo "$content" | awk -v header="$header" '
+    awk -v header="$header" '
     BEGIN { in_section = 0 }
-    $0 == header { in_section = 1; next }
+    $0 == header { in_section = 1; found = 1; next }
     /^### / && in_section { exit }
-    in_section && NF > 0 { print }
-    '
+    in_section && NF > 0 { found_content = 1; print; next }
+    in_section && found_content && $0 == "" { print }
+    END { if (found && !found_content) print "" }
+    ' <<< "$content"
+}
+
+extract_splunk_entries() {
+    local content="$1"
+
+    awk '
+        function flush_entry(position) {
+            if (category != "" && entry ~ /^- / && entry !~ /^- \([^)]*\) /) {
+                sub(/^- /, "- (Splunk) ", entry)
+            }
+            if (entry ~ /^- \(Splunk\) / && category != "") {
+                if (!(category in category_positions)) {
+                    category_order[++category_count] = category
+                    category_positions[category] = category_count
+                }
+                position = category_positions[category]
+                category_entries[position] = category_entries[position] entry "\n"
+            }
+            entry = ""
+        }
+        /^### / { flush_entry(); category = $0; next }
+        /^- / { flush_entry(); entry = $0; next }
+        entry != "" { entry = entry "\n" $0 }
+        END {
+            flush_entry()
+            for (position = 1; position <= category_count; position++) {
+                print category_order[position]
+                print ""
+                printf "%s", category_entries[position]
+                print ""
+            }
+        }
+    ' <<< "$content"
 }
 
 # Function to parse entries into categories
@@ -173,27 +226,27 @@ merge_entries_by_category() {
         local has_entries=false
 
         # Add Splunk entries for this category
-        if [ -f "$splunk_dir/$category" ]; then
+        if [ -s "$splunk_dir/$category" ]; then
             category_content+="$(cat "$splunk_dir/$category")"
             has_entries=true
         fi
 
         # Add Core entries for this category
-        if [ -f "$core_dir/$category" ]; then
-            [ -n "$category_content" ] && category_content+=$'\n'
+        if [ -s "$core_dir/$category" ]; then
+            [ -n "$category_content" ] && category_content+=$'\n\n'
             category_content+="$(cat "$core_dir/$category")"
             has_entries=true
         fi
 
         # Add Contrib entries for this category
-        if [ -f "$contrib_dir/$category" ]; then
-            [ -n "$category_content" ] && category_content+=$'\n'
+        if [ -s "$contrib_dir/$category" ]; then
+            [ -n "$category_content" ] && category_content+=$'\n\n'
             category_content+="$(cat "$contrib_dir/$category")"
             has_entries=true
         fi
 
         # If we have entries for this category, add the header and content
-        if [ "$has_entries" = true ]; then
+        if [ "$has_entries" = true ] || [ "$category" = "new_components" ]; then
             [ -n "$result" ] && result+=$'\n'
             case "$category" in
                 "breaking")
@@ -222,32 +275,281 @@ merge_entries_by_category() {
     echo "$result"
 }
 
+merge_splunk_entries() {
+    local categories=(
+        "$HEADER_BREAKING"
+        "$HEADER_DEPRECATIONS"
+        "$HEADER_NEW_COMPONENTS"
+        "$HEADER_ENHANCEMENTS"
+        "$HEADER_BUG_FIXES"
+    )
+    local category
+    local existing_entries
+    local merged_entries=""
+    local new_entries
+
+    for category in "${categories[@]}"; do
+        existing_entries=$(extract_section "$1" "$category")
+        new_entries=$(extract_section "$2" "$category")
+        if [ -n "$existing_entries" ] || [ -n "$new_entries" ]; then
+            [ -n "$merged_entries" ] && merged_entries+=$'\n'
+            merged_entries+="$category"$'\n\n'
+            if [ -n "$existing_entries" ]; then
+                merged_entries+="$existing_entries"
+            fi
+            if [ -n "$existing_entries" ] && [ -n "$new_entries" ]; then
+                merged_entries+=$'\n'
+            fi
+            if [ -n "$new_entries" ]; then
+                merged_entries+="$new_entries"
+            fi
+            merged_entries+=$'\n'
+        fi
+    done
+
+    printf '%s' "$merged_entries"
+}
+
 # Function to replace version section in changelog
 replace_version_section() {
     local current_changelog="$1"
-    local version="$2"
     local replacement_content="$3"
-
-    local temp_file
-    temp_file=$(mktemp)
-
-    # Part 1: Everything before our version
-    echo "$current_changelog" | sed "/^## $version/,\$d" > "$temp_file"
-
-    # Part 2: Our version section
+    local replacement_file
+    local status
+    local target_exists=0
+    local version="$2"
+    replacement_file=$(mktemp)
+    if awk -v target="## $version" '$0 == target { found = 1 } END { exit !found }' <<< "$current_changelog"; then
+        target_exists=1
+    fi
     {
-      echo "## $version"
-      echo
-      echo "$replacement_content"
-      echo
-    } >> "$temp_file"
+        echo "## $version"
+        echo
+        echo "$replacement_content"
+    } > "$replacement_file"
 
+    awk \
+        -v target="## $version" \
+        -v target_exists="$target_exists" \
+        -v replacement="$replacement_file" '
+        function insert_replacement() {
+            while ((getline line < replacement) > 0) print line
+            close(replacement)
+        }
+        $0 == target {
+            found = 1
+            skip_old_section = 1
+            insert_replacement()
+            next
+        }
+        skip_old_section && /^## / {
+            printf "%s", section_spacing
+            section_spacing = ""
+            skip_old_section = 0
+        }
+        skip_old_section {
+            if ($0 == "") section_spacing = section_spacing "\n"
+            else section_spacing = ""
+            next
+        }
+        !target_exists && $0 == "<!-- next version -->" {
+            print
+            print ""
+            insert_replacement()
+            inserted = 1
+            next
+        }
+        !skip_old_section { print }
+        END {
+            if (!found && !inserted) {
+                print "Error: could not find the next-version marker in CHANGELOG.md" > "/dev/stderr"
+                exit 1
+            }
+        }
+    ' <<< "$current_changelog" || {
+        status=$?
+        rm -f "$replacement_file"
+        return "$status"
+    }
+    rm -f "$replacement_file"
+}
 
-    # Part 3: Everything from next version onwards
-    echo "$current_changelog" | awk '/^## / && $0 != "## '"$version"'" {found=1} found' >> "$temp_file"
+filter_new_local_entries() {
+    local candidate_content="$2"
+    local candidate_file
+    local existing_content="$1"
+    local existing_file
+    local filtered_file
+    existing_file=$(mktemp)
+    candidate_file=$(mktemp)
+    filtered_file=$(mktemp)
 
-    cat "$temp_file"
-    rm -f "$temp_file"
+    printf '%s\n' "$existing_content" > "$existing_file"
+    printf '%s\n' "$candidate_content" > "$candidate_file"
+
+    awk '
+        function normalized_entry(text) {
+            sub(/^- \(Splunk\) /, "", text)
+            gsub(/[[:space:]]+/, " ", text)
+            sub(/^ /, "", text)
+            sub(/ $/, "", text)
+            return text
+        }
+        function flush_existing_entry(key) {
+            if (existing_entry ~ /^- \(Splunk\) /) {
+                key = existing_category SUBSEP normalized_entry(existing_entry)
+                existing_entries[key] = 1
+            }
+            existing_entry = ""
+        }
+        function flush_candidate_entry(key) {
+            if (candidate_entry == "") return
+            key = candidate_category SUBSEP normalized_entry(candidate_entry)
+            if (!existing_entries[key]) {
+                if (!emitted_categories[candidate_category]) {
+                    printf "%s\n", candidate_category
+                    emitted_categories[candidate_category] = 1
+                }
+                printf "%s\n\n", candidate_entry
+                existing_entries[key] = 1
+            }
+            candidate_entry = ""
+        }
+        FILENAME == ARGV[2] && FNR == 1 { flush_existing_entry() }
+        FILENAME == ARGV[1] {
+            if (/^### /) {
+                flush_existing_entry()
+                existing_category = $0
+                next
+            }
+            if (/^- /) {
+                flush_existing_entry()
+                existing_entry = $0
+                next
+            }
+            if (existing_entry != "") existing_entry = existing_entry "\n" $0
+            next
+        }
+        /^### / { flush_candidate_entry(); candidate_category = $0; next }
+        /^- / {
+            flush_candidate_entry()
+            candidate_entry = $0
+            next
+        }
+        candidate_entry != "" { candidate_entry = candidate_entry "\n" $0 }
+        END {
+            flush_existing_entry()
+            flush_candidate_entry()
+        }
+    ' "$existing_file" "$candidate_file" > "$filtered_file"
+
+    cat "$filtered_file"
+    rm -f "$existing_file" "$candidate_file" "$filtered_file"
+}
+
+insert_local_entries() {
+    local candidate_content="$2"
+    local candidate_file
+    local output_file
+    local version="$1"
+    candidate_file=$(mktemp)
+    output_file=$(mktemp)
+    printf '%s\n' "$candidate_content" > "$candidate_file"
+
+    awk \
+        -v target="## $version" \
+        -v breaking="$HEADER_BREAKING" \
+        -v deprecations="$HEADER_DEPRECATIONS" \
+        -v new_components="$HEADER_NEW_COMPONENTS" \
+        -v enhancements="$HEADER_ENHANCEMENTS" \
+        -v bug_fixes="$HEADER_BUG_FIXES" '
+        BEGIN {
+            headers[1] = breaking
+            headers[2] = deprecations
+            headers[3] = new_components
+            headers[4] = enhancements
+            headers[5] = bug_fixes
+        }
+        FILENAME == ARGV[1] {
+            if (/^### /) {
+                candidate_header = $0
+                candidate_order[++candidate_count] = candidate_header
+                next
+            }
+            if (candidate_header != "") candidate_entries[candidate_header] = candidate_entries[candidate_header] $0 "\n"
+            next
+        }
+        function category_rank(header, item_number) {
+            for (item_number = 1; item_number <= 5; item_number++) if (headers[item_number] == header) return item_number
+            return 6
+        }
+        function emit_candidate(header, block, line_count, line_number) {
+            if (candidate_entries[header] == "") return
+            block = candidate_entries[header]
+            line_count = split(block, block_lines, "\n")
+            while (line_count > 0 && block_lines[line_count] == "") line_count--
+            for (line_number = 1; line_number <= line_count; line_number++) print block_lines[line_number]
+            delete candidate_entries[header]
+        }
+        function emit_new_category(header) {
+            if (candidate_entries[header] == "") return
+            print ""
+            print header
+            print ""
+            emit_candidate(header)
+            print ""
+        }
+        function flush_before(rank, item_number, header) {
+            for (item_number = 1; item_number <= 5; item_number++) {
+                header = headers[item_number]
+                if (item_number < rank && candidate_entries[header] != "") emit_new_category(header)
+            }
+        }
+        function flush_remaining(item_number, header) {
+            for (item_number = 1; item_number <= candidate_count; item_number++) {
+                header = candidate_order[item_number]
+                emit_new_category(header)
+            }
+        }
+        $0 == target { in_target = 1; found = 1; print; next }
+        in_target && pending_header != "" {
+            if ($0 == "") {
+                print
+                emit_candidate(pending_header)
+                pending_header = ""
+                next
+            }
+            print ""
+            emit_candidate(pending_header)
+            pending_header = ""
+        }
+        in_target && /^## / {
+            flush_remaining()
+            in_target = 0
+            print
+            next
+        }
+        in_target && /^### / {
+            flush_before(category_rank($0))
+            print
+            if (candidate_entries[$0] != "") pending_header = $0
+            next
+        }
+        { print }
+        END {
+            if (!found) {
+                print "Error: could not find the prepared version section in CHANGELOG.md" > "/dev/stderr"
+                exit 1
+            }
+            if (in_target) {
+                if (pending_header != "") emit_candidate(pending_header)
+                flush_remaining()
+            }
+        }
+    ' "$candidate_file" "$CHANGELOG_FILE" > "$output_file"
+
+    cat "$output_file" > "$CHANGELOG_FILE"
+    rm -f "$candidate_file" "$output_file"
 }
 
 main() {
@@ -258,10 +560,39 @@ main() {
     local current_changelog
     current_changelog=$(cat "$CHANGELOG_FILE")
 
-    # Take entries added by .chloggen, add (Splunk) prefix and make PR/issue links
+    local existing_section
+    local local_entries
     local splunk_entries
-    splunk_entries=$(echo "$current_changelog" | sed -E -n "/^## $VERSION/,/^(## |<!-- previous-version -->)/p" | sed '$d' | tail -n +3 | sed 's/^- \([^(]\)/- (Splunk) \1/')
+    existing_section=$(awk -v section="## $VERSION" '
+        $0 == section { in_section = 1; next }
+        in_section && /^## / { exit }
+        in_section { print }
+    ' <<< "$current_changelog")
+    local_entries=$(fetch_local_entries "$VERSION")
+    splunk_entries=$(printf '%s\n' "$local_entries" | sed 's/^- /- (Splunk) /')
     splunk_entries=$(convert_pr_issue_links "$splunk_entries" "https://github.com/signalfx/splunk-otel-collector")
+
+    if [[ "$existing_section" == *"$PREPARED_INTRO"* ]]; then
+        local new_local_entries
+        new_local_entries=$(filter_new_local_entries "$existing_section" "$splunk_entries")
+        if [ -z "$(printf '%s' "$new_local_entries" | tr -d '[:space:]')" ]; then
+            echo "No new local changelog entries for version $VERSION"
+            return
+        fi
+
+        insert_local_entries "$VERSION" "$new_local_entries"
+        echo "Added new local changelog entries for version $VERSION"
+        return
+    fi
+
+    local existing_splunk_entries
+    existing_splunk_entries=$(extract_splunk_entries "$existing_section")
+    if [ -n "$existing_splunk_entries" ]; then
+        existing_splunk_entries=$(convert_pr_issue_links "$existing_splunk_entries" "https://github.com/signalfx/splunk-otel-collector")
+        local unprepared_new_local_entries
+        unprepared_new_local_entries=$(filter_new_local_entries "$existing_splunk_entries" "$splunk_entries")
+        splunk_entries=$(merge_splunk_entries "$existing_splunk_entries" "$unprepared_new_local_entries")
+    fi
 
     local core_entries
     core_entries=$(fetch_upstream_entries "https://github.com/open-telemetry/opentelemetry-collector" "Core" "$VERSION")

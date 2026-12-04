@@ -117,7 +117,6 @@ func TestDefaultComponents(t *testing.T) {
 		"smartagent",
 		"snmp",
 		"snowflake",
-		"solace",
 		"splunk_enterprise",
 		"splunk_hec",
 		"sql_query",

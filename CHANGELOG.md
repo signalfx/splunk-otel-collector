@@ -94,7 +94,6 @@ and the [opentelemetry-collector-contrib v0.166.0](https://github.com/open-telem
   `traces.span.metrics.duration_self_time`, which is the duration of a span minus the merged duration of its
   direct children. The metric uses the same unit, buckets, and dimensions as the duration metric, and
   `calls`, `duration`, and `events` are unchanged.
-
   Self time is computed from the parent-child tree of each consumed batch, so a batch must hold
   complete traces. Place `groupbytrace` before the connector in the traces pipeline. Traces that are
   only partially present in a batch produce no self-time value.

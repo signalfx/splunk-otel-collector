@@ -246,10 +246,10 @@ merge_entries_by_category() {
 replace_version_section() {
     local current_changelog="$1"
     local replacement_content="$3"
-    local version="$2"
-
-    local target_exists=0
     local replacement_file
+    local status
+    local target_exists=0
+    local version="$2"
     replacement_file=$(mktemp)
     if awk -v target="## $version" '$0 == target { found = 1 } END { exit !found }' <<< "$current_changelog"; then
         target_exists=1
@@ -298,7 +298,11 @@ replace_version_section() {
                 exit 1
             }
         }
-    ' <<< "$current_changelog"
+    ' <<< "$current_changelog" || {
+        status=$?
+        rm -f "$replacement_file"
+        return "$status"
+    }
     rm -f "$replacement_file"
 }
 

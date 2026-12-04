@@ -122,7 +122,7 @@ fetch_local_entries() {
         return 1
     fi
 
-    generated_entries=$(chloggen update --dry --version "$version")
+    generated_entries=$(chloggen update --dry --version "$version") || return $?
     awk -v section="## $version" '
         $0 == section { in_section = 1; next }
         in_section && /^## / { exit }
@@ -306,66 +306,73 @@ filter_new_local_entries() {
     local candidate_content="$2"
     local candidate_file
     local existing_content="$1"
-    local existing_ids
+    local existing_file
     local filtered_file
-    existing_ids=$(mktemp)
+    existing_file=$(mktemp)
     candidate_file=$(mktemp)
     filtered_file=$(mktemp)
 
-    {
-        printf '%s\n' "$existing_content" | grep -oE '\((\[#|#)[0-9]+' | tr -cd '0-9\n' | sort -u | sed 's/^/id:/' || true
-        printf '%s\n' "$existing_content" | sed -n 's/^- (Splunk) //p' | awk '
-            $0 !~ /\((\[#|#)[0-9]+/ {
-                command = "cksum"
-                print $0 | command
-                command | getline checksum
-                close(command)
-                split(checksum, values, " ")
-                print "text:" values[1] ":" values[2]
-            }
-        '
-    } > "$existing_ids"
+    printf '%s\n' "$existing_content" > "$existing_file"
     printf '%s\n' "$candidate_content" > "$candidate_file"
 
     awk '
-        FILENAME == ARGV[1] {
-            if (substr($0, 1, 3) == "id:") existing_ids[substr($0, 4)] = 1
-            if (substr($0, 1, 5) == "text:") existing_text[substr($0, 6)] = 1
-            next
+        function normalized_entry(text) {
+            sub(/^- \(Splunk\) /, "", text)
+            gsub(/[[:space:]]+/, " ", text)
+            sub(/^ /, "", text)
+            sub(/ $/, "", text)
+            return text
         }
-        function flush_entry() {
-            if (entry != "" && !skip_entry) printf "%s", entry
-            entry = ""
-            skip_entry = 0
-        }
-        /^### / { flush_entry(); category = $0 "\n"; next }
-        /^- / {
-            flush_entry()
-            entry = category $0 "\n"
-            category = ""
-            if (match($0, /\((\[#|#)[0-9]+/)) {
-                id = substr($0, RSTART, RLENGTH)
-                gsub(/[^0-9]/, "", id)
-                if (existing_ids[id]) skip_entry = 1
-            } else {
-                text = $0
-                sub(/^- \(Splunk\) /, "", text)
-                command = "cksum"
-                print text | command
-                command | getline checksum
-                close(command)
-                split(checksum, values, " ")
-                key = "text:" values[1] ":" values[2]
-                if (existing_text[key]) skip_entry = 1
+        function flush_existing_entry(key) {
+            if (existing_entry ~ /^- \(Splunk\) /) {
+                key = existing_category SUBSEP normalized_entry(existing_entry)
+                existing_entries[key] = 1
             }
+            existing_entry = ""
+        }
+        function flush_candidate_entry(key) {
+            if (candidate_entry == "") return
+            key = candidate_category SUBSEP normalized_entry(candidate_entry)
+            if (!existing_entries[key]) {
+                if (!emitted_categories[candidate_category]) {
+                    printf "%s\n\n", candidate_category
+                    emitted_categories[candidate_category] = 1
+                }
+                printf "%s\n\n", candidate_entry
+                existing_entries[key] = 1
+            }
+            candidate_entry = ""
+        }
+        FILENAME == ARGV[2] && FNR == 1 { flush_existing_entry() }
+        FILENAME == ARGV[1] {
+            if (/^### /) {
+                flush_existing_entry()
+                existing_category = $0
+                next
+            }
+            if (/^- /) {
+                flush_existing_entry()
+                existing_entry = $0
+                next
+            }
+            if (existing_entry != "") existing_entry = existing_entry "\n" $0
             next
         }
-        entry != "" { entry = entry $0 "\n" }
-        END { flush_entry() }
-    ' "$existing_ids" "$candidate_file" > "$filtered_file"
+        /^### / { flush_candidate_entry(); candidate_category = $0; next }
+        /^- / {
+            flush_candidate_entry()
+            candidate_entry = $0
+            next
+        }
+        candidate_entry != "" { candidate_entry = candidate_entry "\n" $0 }
+        END {
+            flush_existing_entry()
+            flush_candidate_entry()
+        }
+    ' "$existing_file" "$candidate_file" > "$filtered_file"
 
     cat "$filtered_file"
-    rm -f "$existing_ids" "$candidate_file" "$filtered_file"
+    rm -f "$existing_file" "$candidate_file" "$filtered_file"
 }
 
 insert_local_entries() {

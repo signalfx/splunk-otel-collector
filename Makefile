@@ -279,50 +279,6 @@ else
 endif
 endif
 
-PACKED_BASELINE_DIR=./internal/tools/packedbaseline
-PACKED_BASELINE=./bin/otelcol_baseline_packed_darwin_arm64
-MEMORY_BASELINE=./bin/otelcol_baseline_memory_darwin_arm64
-SINGLEFILE_BASELINE=./bin/otelcol_baseline_singlefile_$(GOOS)_$(GOARCH)
-STRIPPED_BASELINE=./bin/otelcol_baseline_stripped_$(GOOS)_$(GOARCH)
-
-.PHONY: otelcol-baseline-stripped
-otelcol-baseline-stripped:
-ifneq ($(filter darwin_arm64 linux_amd64,$(GOOS)_$(GOARCH)),)
-	GO111MODULE=on CGO_ENABLED=0 go build -trimpath -ldflags "-s -w ${BUILD_X1} ${BUILD_X2}" -o $(STRIPPED_BASELINE) ./cmd/otelcol-baseline
-else
-	@echo "The stripped baseline target requires macOS arm64 or Linux amd64." >&2
-	@exit 1
-endif
-
-.PHONY: otelcol-packed-baseline
-otelcol-packed-baseline: otelcol-baseline-stripped
-	python3 $(PACKED_BASELINE_DIR)/pack.py $(STRIPPED_BASELINE) $(PACKED_BASELINE)
-
-.PHONY: test-otelcol-packed-baseline
-test-otelcol-packed-baseline: otelcol-packed-baseline
-	bash $(PACKED_BASELINE_DIR)/smoke-test.sh $(STRIPPED_BASELINE) $(PACKED_BASELINE)
-
-.PHONY: otelcol-memory-baseline
-otelcol-memory-baseline: otelcol-baseline-stripped
-	python3 -B $(PACKED_BASELINE_DIR)/memory_pack.py $(STRIPPED_BASELINE) $(MEMORY_BASELINE)
-
-.PHONY: test-otelcol-memory-baseline
-test-otelcol-memory-baseline: otelcol-memory-baseline
-	bash $(PACKED_BASELINE_DIR)/smoke-test.sh $(STRIPPED_BASELINE) $(MEMORY_BASELINE)/otelcol $(MEMORY_BASELINE)/libotelcol_metadata.dylib
-
-.PHONY: otelcol-singlefile-baseline
-otelcol-singlefile-baseline:
-ifneq ($(filter darwin_arm64 linux_amd64,$(GOOS)_$(GOARCH)),)
-	python3 -B $(PACKED_BASELINE_DIR)/singlefile_pack.py $(SINGLEFILE_BASELINE) --version-flags="${BUILD_X1} ${BUILD_X2}"
-else
-	@echo "The single-file baseline prototype requires macOS arm64 or Linux amd64." >&2
-	@exit 1
-endif
-
-.PHONY: test-otelcol-singlefile-baseline
-test-otelcol-singlefile-baseline: otelcol-singlefile-baseline otelcol-baseline-stripped
-	bash $(PACKED_BASELINE_DIR)/smoke-test.sh $(STRIPPED_BASELINE) $(SINGLEFILE_BASELINE) --single-file
-
 .PHONY: otelcollauncher
 otelcollauncher:
 	GO111MODULE=on CGO_ENABLED=$(CGO_ENABLED) go build -trimpath -o ./bin/otelcollauncher_$(GOOS)_$(GOARCH)$(EXTENSION) $(BUILD_INFO) ./cmd/otelcollauncher

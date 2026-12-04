@@ -335,7 +335,7 @@ filter_new_local_entries() {
             key = candidate_category SUBSEP normalized_entry(candidate_entry)
             if (!existing_entries[key]) {
                 if (!emitted_categories[candidate_category]) {
-                    printf "%s\n\n", candidate_category
+                    printf "%s\n", candidate_category
                     emitted_categories[candidate_category] = 1
                 }
                 printf "%s\n\n", candidate_entry

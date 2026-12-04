@@ -414,8 +414,9 @@ func TestCollectorPackageUpgradeSplunkPlatformSupervisorMode(t *testing.T) {
 						processIsRunningAs(t, container, serviceOwner, supervisorProcess) &&
 						processIsRunningAs(t, container, serviceOwner, serviceProcess)
 				}, 20*time.Second, time.Second)
-				assertConfig(t, container, envPath, "SPLUNK_OPAMP_SUPERVISOR_ENABLED=true", true)
-				assertConfig(t, container, envPath, "SPLUNK_PLATFORM_OPAMP_TOKEN="+platformOpAMPToken, true)
+				envContents := assertExec(t, container, time.Minute, "cat "+envPath)
+				require.Contains(t, envContents, "SPLUNK_OPAMP_SUPERVISOR_ENABLED=true")
+				require.Contains(t, envContents, "SPLUNK_PLATFORM_OPAMP_TOKEN="+platformOpAMPToken)
 				supervisorConfigContents := assertExec(t, container, time.Minute, "cat "+supervisorConfig)
 				require.Contains(t, supervisorConfigContents, platformOpAMPEndpoint)
 				assertExec(t, container, time.Minute, "test -d "+supervisorState)

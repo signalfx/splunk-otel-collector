@@ -471,6 +471,16 @@ prepare-release:
 		rm -f versions.yaml.tmp; \
 		echo "versions.yaml already targets $(VERSION); continuing preparation."; \
 	fi
-	@$(MAKE) multimod-prerelease
+	@before=$$(git rev-parse HEAD); \
+		$(MAKE) multimod-prerelease || exit $$?; \
+		after=$$(git rev-parse HEAD); \
+		# If there's a new commit that didn't change any file contents, revert
+		# This is to allow re-running the make target without creating empty
+		# commits on following runs
+		if [ "$$before" != "$$after" ] && \
+			[ "$$(git rev-parse "$$before^{tree}")" = "$$(git rev-parse "$$after^{tree}")" ]; then \
+			git reset --mixed "$$before" || exit $$?; \
+			echo "No module version changes; removed empty multimod commit."; \
+		fi
 	@./.github/workflows/scripts/prepare-changelog.sh $(VERSION)
 	@find .chloggen -maxdepth 1 -type f -name '*.yaml' ! -name 'TEMPLATE.yaml' -delete

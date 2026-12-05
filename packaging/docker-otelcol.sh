@@ -6,7 +6,7 @@ export DOCKER_BUILDKIT=1
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 REPO_DIR="$( cd ${SCRIPT_DIR}/../ && pwd )"
-OTELCOL_DIR="${REPO_DIR}/cmd/otelcol"
+OTELCOL_DIR="${REPO_DIR}/pkg/otelcol"
 DIST_DIR="${OTELCOL_DIR}/dist"
 
 FIPS="${FIPS:-false}"

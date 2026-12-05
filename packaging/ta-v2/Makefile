@@ -28,14 +28,14 @@ PKG_NAME := $(MOD_INPUT_NAME)$(TA_PLATFORM_SUFFIX)
 sync-configs:
 	@echo "Syncing configuration files ..."
 	@if [ ! -d ./assets/configs/ ]; then mkdir -p ./assets/configs/; fi
-	$(CP) $(SRC_ROOT)/cmd/otelcol/config/collector/agent_config.yaml ./assets/configs/agent_config.yaml
-	$(CP) $(SRC_ROOT)/cmd/otelcol/config/collector/gateway_config.yaml ./assets/configs/gateway_config.yaml
+	$(CP) $(SRC_ROOT)/pkg/otelcol/config/collector/agent_config.yaml ./assets/configs/agent_config.yaml
+	$(CP) $(SRC_ROOT)/pkg/otelcol/config/collector/gateway_config.yaml ./assets/configs/gateway_config.yaml
 
 .PHONY: ta-inputs-conf
 ta-inputs-conf:
 	@echo "Generating inputs.conf and inputs.conf.spec ..."
 	cd $(SRC_ROOT) && go run ./cmd/ta-inputs-from-schema \
-		-scheme cmd/otelcol/ta_scheme.xml \
+		-scheme pkg/otelcol/ta_scheme.xml \
 		-global-settings packaging/ta-v2/inputs_conf_global_settings.txt \
 		-name $(MOD_INPUT_NAME) \
 		-assets packaging/ta-v2/assets

@@ -35,7 +35,7 @@ func TestDefaultLogConfig(t *testing.T) {
 	defer tc.PrintLogsOnFailure()
 	defer tc.ShutdownHECReceiverSink()
 
-	path, err := filepath.Abs("../../cmd/otelcol/config/collector/splunk_logs_config_windows.yaml")
+	path, err := filepath.Abs("../../pkg/otelcol/config/collector/splunk_logs_config_windows.yaml")
 	require.NoError(t, err)
 
 	testMessage := fmt.Sprintf("otelcol-fips-default-log-config-%s", tc.ID)

@@ -209,7 +209,7 @@ func TestSplunkPlatformMetricsConfig(t *testing.T) {
 	defer tc.PrintLogsOnFailure()
 	defer tc.ShutdownHECReceiverSink()
 
-	path, err := filepath.Abs("../../cmd/otelcol/config/collector/splunk_metrics_config_linux.yaml")
+	path, err := filepath.Abs("../../pkg/otelcol/config/collector/splunk_metrics_config_linux.yaml")
 	require.NoError(t, err)
 
 	_, shutdown := tc.SplunkOtelCollectorProcess(path,
@@ -243,9 +243,9 @@ func TestSplunkPlatformMetricsWithO11yDataFlow(t *testing.T) {
 	defer func() { require.NoError(t, hecSink.Shutdown()) }()
 	hecEndpointForCollector := "http://127.0.0.1:" + strings.Split(hecSink.Endpoint, ":")[1]
 
-	agentPath, err := filepath.Abs("../../cmd/otelcol/config/collector/agent_config.yaml")
+	agentPath, err := filepath.Abs("../../pkg/otelcol/config/collector/agent_config.yaml")
 	require.NoError(t, err)
-	metricsPath, err := filepath.Abs("../../cmd/otelcol/config/collector/splunk_metrics_config_linux.yaml")
+	metricsPath, err := filepath.Abs("../../pkg/otelcol/config/collector/splunk_metrics_config_linux.yaml")
 	require.NoError(t, err)
 
 	// Write an override config that points otlp_grpc/gateway at the test OTLP sink.

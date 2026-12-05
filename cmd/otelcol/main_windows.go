@@ -25,6 +25,7 @@ import (
 	"syscall"
 
 	"github.com/shirou/gopsutil/v4/process"
+	splunkotelcol "github.com/signalfx/splunk-otel-collector/pkg/otelcol"
 	"go.opentelemetry.io/collector/otelcol"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
@@ -50,7 +51,7 @@ func run(params otelcol.CollectorSettings) error {
 	// BenchmarkSvcRunFail-16           8232412              4369 ns/op
 	//
 	if value, present := os.LookupEnv("NO_WINDOWS_SERVICE"); present && value != "0" {
-		return runInteractive(params)
+		return splunkotelcol.RunInteractive(params)
 	}
 
 	// No need to supply service name when startup is invoked through
@@ -61,9 +62,9 @@ func run(params otelcol.CollectorSettings) error {
 			// Per https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-startservicectrldispatchera#return-value
 			// this means that the process is not running as a service, so run interactively.
 			if isParentProcessOtelcolLauncher() {
-				return runInteractiveWithWindowsEventLog(params)
+				return splunkotelcol.RunInteractiveWithWindowsEventLog(params)
 			}
-			return runInteractive(params)
+			return splunkotelcol.RunInteractive(params)
 		}
 
 		return fmt.Errorf("failed to start service: %w", err)

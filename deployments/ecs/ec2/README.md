@@ -23,8 +23,8 @@ The supplied task definition is a minimal definition. More options for configura
 [AWS task definition parameters](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html) documentation.
 
 The Collector is configured to use the default configuration file `/etc/otel/collector/ecs_ec2_config.yaml`.
-The Collector image Dockerfile is available [here](../../../cmd/otelcol/Dockerfile) and the contents of the default
-configuration file can be seen [here](../../../cmd/otelcol/config/collector/ecs_ec2_config.yaml).
+The Collector image Dockerfile is available [here](../../../pkg/otelcol/Dockerfile) and the contents of the default
+configuration file can be seen [here](../../../pkg/otelcol/config/collector/ecs_ec2_config.yaml).
 
 See
 [here](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task-metadata-endpoint.html)

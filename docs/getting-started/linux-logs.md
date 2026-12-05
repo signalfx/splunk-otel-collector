@@ -42,7 +42,7 @@ sudo sh /tmp/splunk-otel-collector.sh --realm <realm> \
 
 By default, the Collector tails files under `/var/log` matching common log patterns (`*.log`, `*log`, `*auth*`, `*secure*`, `*messages*`, and others). This mirrors the behavior of the Splunk Add-on for Unix and Linux.
 
-The full configuration is installed at `/etc/otel/collector/splunk_logs_config_linux.yaml`. For the full list of included paths and all available receivers, see the [default configuration](https://github.com/signalfx/splunk-otel-collector/blob/main/cmd/otelcol/config/collector/splunk_logs_config_linux.yaml).
+The full configuration is installed at `/etc/otel/collector/splunk_logs_config_linux.yaml`. For the full list of included paths and all available receivers, see the [default configuration](https://github.com/signalfx/splunk-otel-collector/blob/main/pkg/otelcol/config/collector/splunk_logs_config_linux.yaml).
 
 Additional receivers are defined in the config but disabled by default:
 
@@ -139,7 +139,7 @@ After the filename fallback, the `transform/nix_sourcetype` processor overrides 
 | `*.conf`, `*.cfg`, `*.ini`, etc. | `config_file`   |
 | `/etc/passwd*`, `/etc/shadow*`   | `ignored_type`  |
 
-Path patterns support log-rotation suffixes (e.g. `secure.1`, `secure.2`). For the full list of mappings, see the `transform/nix_sourcetype` processor in the [default configuration](https://github.com/signalfx/splunk-otel-collector/blob/main/cmd/otelcol/config/collector/splunk_logs_config_linux.yaml).
+Path patterns support log-rotation suffixes (e.g. `secure.1`, `secure.2`). For the full list of mappings, see the `transform/nix_sourcetype` processor in the [default configuration](https://github.com/signalfx/splunk-otel-collector/blob/main/pkg/otelcol/config/collector/splunk_logs_config_linux.yaml).
 
 > **Note:** The sourcetype mappings mirror the full scope of Splunk's `props.conf` FILE MATCH CONDITIONS from the Splunk Add-on for Unix and Linux — which is broader than what the TA monitors by default. Paths like `/var/log/audit/audit.log` or `/var/log/cups/access_log` are not collected by default but will be assigned the correct sourcetype automatically if you add them to the `file_log/varlog` include list.
 

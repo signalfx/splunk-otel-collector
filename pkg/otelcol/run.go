@@ -54,6 +54,15 @@ var (
 
 // RunFromCmdLine parses command-line arguments and starts the configured Collector.
 func RunFromCmdLine(args []string, runFunc func(otelcol.CollectorSettings) error) {
+	RunFromCmdLineWithFactories(args, components.Get, runFunc)
+}
+
+// RunFromCmdLineWithFactories starts the Collector using the supplied component factories.
+func RunFromCmdLineWithFactories(
+	args []string,
+	factoriesFunc func() (otelcol.Factories, error),
+	runFunc func(otelcol.CollectorSettings) error,
+) {
 	// TODO: Use same format as the collector
 	log.SetFlags(log.Ldate | log.Ltime | log.Lshortfile)
 
@@ -115,7 +124,17 @@ func RunFromCmdLine(args []string, runFunc func(otelcol.CollectorSettings) error
 
 	serviceSettings := otelcol.CollectorSettings{
 		BuildInfo: info,
-		Factories: components.Get,
+		Factories: func() (otelcol.Factories, error) {
+			var factoryErr error
+			var factorySet otelcol.Factories
+
+			factorySet, factoryErr = factoriesFunc()
+			if factoryErr != nil {
+				return otelcol.Factories{}, factoryErr
+			}
+
+			return components.ApplyTARunnerFeatureGate(factorySet), nil
+		},
 		ConfigProviderSettings: otelcol.ConfigProviderSettings{
 			ResolverSettings: confmap.ResolverSettings{
 				URIs:               collectorSettings.ResolverURIs(),

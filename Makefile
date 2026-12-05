@@ -64,6 +64,17 @@ GOTESPLIT_INDEX?=0
 all-modules:
 	@echo $(ALL_MODS) | tr ' ' '\n' | sort
 
+.PHONY: generate-otelcol-components
+generate-otelcol-components:
+	@set -e; \
+		builder_bin=$$(mktemp -d); \
+		trap 'rm -rf "$$builder_bin"' EXIT; \
+		GOBIN="$$builder_bin" $(GOCMD) install go.opentelemetry.io/collector/cmd/builder@v0.166.0; \
+		rm -rf _build/otelcol; \
+		mkdir -p _build; \
+		"$$builder_bin/builder$(EXTENSION)" --skip-compilation --skip-get-modules --config cmd/otelcol/builder-config.yaml; \
+		cp _build/otelcol/components.go cmd/otelcol/components.go
+
 .PHONY: all
 all: checklicense lint misspell test otelcol
 

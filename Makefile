@@ -33,6 +33,7 @@ BUILD_X2=-X $(BUILD_INFO_IMPORT_PATH_CORE).Version=$(VERSION)
 BUILD_INFO=-ldflags "${BUILD_X1} ${BUILD_X2}"
 BUILD_INFO_TESTS=-ldflags "-X $(BUILD_INFO_IMPORT_PATH_TESTS).Version=$(VERSION)"
 CGO_ENABLED?=0
+BASELINE?=false
 
 # This directory is used in tests hold code coverage results.
 # It's mounted on docker containers which then write code coverage
@@ -262,6 +263,9 @@ generate-metrics:
 
 .PHONY: otelcol
 otelcol:
+ifeq ($(BASELINE), true)
+	GO111MODULE=on CGO_ENABLED=$(CGO_ENABLED) go build -trimpath -o ./bin/otelcol_baseline_$(GOOS)_$(GOARCH)$(if $(filter windows,$(GOOS)),.exe) $(BUILD_INFO) ./cmd/otelcol-baseline
+else
 	go generate ./...
 ifeq ($(COVER_TESTING), true)
 	GO111MODULE=on CGO_ENABLED=$(CGO_ENABLED) go build $(COVER_OPTS) -trimpath -o ./bin/otelcol_$(GOOS)_$(GOARCH)$(EXTENSION) $(BUILD_INFO) ./cmd/otelcol
@@ -272,6 +276,7 @@ ifeq ($(OS), Windows_NT)
 	$(LINK_CMD) .\bin\otelcol$(EXTENSION) .\bin\otelcol_$(GOOS)_$(GOARCH)$(EXTENSION)
 else
 	$(LINK_CMD) otelcol_$(GOOS)_$(GOARCH)$(EXTENSION) ./bin/otelcol$(EXTENSION)
+endif
 endif
 
 .PHONY: otelcollauncher

@@ -135,6 +135,9 @@ make install-tools # only need to do this once
 make otelcol
 ```
 
+See [baseline collector size checks](docs/baseline-collector.md) for the
+diagnostic build and manual verification steps.
+
 Some people make be interested in adding and/or removing components. This can
 be accomplished by:
 

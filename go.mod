@@ -39,7 +39,7 @@ require (
 	github.com/signalfx/splunk-otel-collector/pkg/splunkconf v0.166.0
 	github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0
 	github.com/spf13/cast v1.10.0
-	github.com/spf13/pflag v1.0.10
+	github.com/spf13/pflag v1.1.0
 	github.com/stretchr/testify v1.12.1
 	go.etcd.io/etcd/client/v2 v2.305.34
 	go.opentelemetry.io/collector/component/componentstatus v0.166.0

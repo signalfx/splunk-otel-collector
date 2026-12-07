@@ -1,5 +1,5 @@
 dist:
-  module: github.com/signalfx/splunk-otel-collector/cmd/otelcol
+  module: github.com/signalfx/splunk-otel-collector/ocb
   name: splunk-otel-collector
   description: Splunk Distribution of the OpenTelemetry Collector
   output_path: ./_build/otelcol

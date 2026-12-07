@@ -5,7 +5,7 @@ go 1.26.11
 require (
 	github.com/open-telemetry/opentelemetry-collector-contrib/exporter/splunkhecexporter v0.166.0
 	github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza v0.166.0
-	github.com/signalfx/splunk-otel-collector/pkg/splunkconf v0.165.0
+	github.com/signalfx/splunk-otel-collector/pkg/splunkconf v0.166.0
 	github.com/stretchr/testify v1.12.1
 	go.opentelemetry.io/collector/component v1.72.0
 	go.opentelemetry.io/collector/component/componenttest v0.166.0

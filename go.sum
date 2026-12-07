@@ -1390,8 +1390,6 @@ github.com/open-telemetry/opentelemetry-collector-contrib/receiver/snmpreceiver 
 github.com/open-telemetry/opentelemetry-collector-contrib/receiver/snmpreceiver v0.166.0/go.mod h1:rw+tfc46Dlsm9N+zd/ifgq/V78UuoMrQuuXgv8Yktxg=
 github.com/open-telemetry/opentelemetry-collector-contrib/receiver/snowflakereceiver v0.166.0 h1:o+AyghmSvNzgtsqpJvh58LSNrO4ZWK4SJ//CfKz1y5g=
 github.com/open-telemetry/opentelemetry-collector-contrib/receiver/snowflakereceiver v0.166.0/go.mod h1:JxTck/6aN9ywIV/AV9nGPNvcora9r4VS5pj0cpI+ZKA=
-github.com/open-telemetry/opentelemetry-collector-contrib/receiver/solacereceiver v0.166.0 h1:+zMhNethBWKaP9U1y6r4YRv7Up6iTFLqASOgkBQ+umw=
-github.com/open-telemetry/opentelemetry-collector-contrib/receiver/solacereceiver v0.166.0/go.mod h1:E/CEQY4SL7p4eUEDXlBbX9dsX1aZ0wcVhApc7y/EMOU=
 github.com/open-telemetry/opentelemetry-collector-contrib/receiver/splunkenterprisereceiver v0.166.0 h1:i0mbRep9L4Gj4ikuP7sq/lpGVkeWystPgLat55NRk7o=
 github.com/open-telemetry/opentelemetry-collector-contrib/receiver/splunkenterprisereceiver v0.166.0/go.mod h1:mgNRI4ryYziuq/ZwQf/Vw2z8m1vYOaQfa0F4Om/lsbo=
 github.com/open-telemetry/opentelemetry-collector-contrib/receiver/splunkhecreceiver v0.166.0 h1:P1XT9u0+BfdZnnLRbzNAVucTYOaTTRbV420jyEPQfDg=

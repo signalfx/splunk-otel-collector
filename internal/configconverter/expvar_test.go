@@ -21,11 +21,13 @@ import (
 	"expvar"
 	"testing"
 
+	"github.com/open-telemetry/opentelemetry-collector-contrib/extension/headerssetterextension"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/collector/confmap"
 	"go.opentelemetry.io/collector/exporter"
 	"go.opentelemetry.io/collector/exporter/otlpexporter"
+	"go.opentelemetry.io/collector/extension"
 	"go.opentelemetry.io/collector/otelcol"
 	"go.opentelemetry.io/collector/receiver"
 	"go.opentelemetry.io/collector/receiver/otlpreceiver"
@@ -298,6 +300,33 @@ func TestRedactedYAML_InvalidFactories(t *testing.T) {
 	assert.Empty(t, out)
 }
 
+func TestRedactedYAML_HeadersSetterRedacted(t *testing.T) {
+	getComponentFactories := testFactories(t)
+	config := map[string]any{
+		"extensions": map[string]any{
+			"headers_setter": map[string]any{
+				"headers": []any{
+					map[string]any{
+						"action":        "upsert",
+						"key":           "X-SF-TOKEN",
+						"from_context":  "X-SF-TOKEN",
+						"default_value": "SHOULD_NOT_BE_VISIBLE",
+					},
+				},
+			},
+		},
+		"service": map[string]any{
+			"extensions": []any{"headers_setter"},
+		},
+	}
+
+	out, err := redactedYAML(context.Background(), getComponentFactories, config)
+	require.NoError(t, err)
+	assert.NotContains(t, out, "SHOULD_NOT_BE_VISIBLE")
+	assert.Contains(t, out, "X-SF-TOKEN")
+	assert.Contains(t, out, "[REDACTED]")
+}
+
 func publishedEffectiveConfig(t *testing.T) string {
 	t.Helper()
 	var out string
@@ -311,12 +340,15 @@ func testFactories(t *testing.T) func() (otelcol.Factories, error) {
 	require.NoError(t, err)
 	receivers, err := otelcol.MakeFactoryMap[receiver.Factory](otlpreceiver.NewFactory())
 	require.NoError(t, err)
+	extensions, err := otelcol.MakeFactoryMap[extension.Factory](headerssetterextension.NewFactory())
+	require.NoError(t, err)
 
 	return func() (otelcol.Factories, error) {
 		return otelcol.Factories{
-			Exporters: exporters,
-			Receivers: receivers,
-			Telemetry: otelconftelemetry.NewFactory(),
+			Exporters:  exporters,
+			Receivers:  receivers,
+			Extensions: extensions,
+			Telemetry:  otelconftelemetry.NewFactory(),
 		}, nil
 	}
 }

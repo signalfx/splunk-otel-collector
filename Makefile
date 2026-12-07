@@ -70,7 +70,7 @@ generate-otelcol-components:
 	@set -e; \
 		builder_bin=$$(mktemp -d); \
 		trap 'rm -rf "$$builder_bin"' EXIT; \
-		GOBIN="$$builder_bin" $(GOCMD) install $(OTELCOL_BUILDER_MODULE); \
+		env GOOS=$$($(GOCMD) env GOHOSTOS) GOARCH=$$($(GOCMD) env GOHOSTARCH) GOBIN="$$builder_bin" $(GOCMD) install $(OTELCOL_BUILDER_MODULE); \
 		rm -rf _build/otelcol; \
 		mkdir -p _build; \
 		"$$builder_bin/builder$(EXTENSION)" --skip-compilation --skip-get-modules --config cmd/otelcol/builder-config.yaml; \
@@ -278,7 +278,7 @@ otelcol:
 	@set -e; \
 		builder_bin=$$(mktemp -d); \
 		trap 'rm -rf "$$builder_bin"' EXIT; \
-		GOBIN="$$builder_bin" $(GOCMD) install $(OTELCOL_BUILDER_MODULE); \
+		env GOOS=$$($(GOCMD) env GOHOSTOS) GOARCH=$$($(GOCMD) env GOHOSTARCH) GOBIN="$$builder_bin" $(GOCMD) install $(OTELCOL_BUILDER_MODULE); \
 		rm -rf _build/otelcol; \
 		mkdir -p _build ./bin; \
 		env "dist.cgo_enabled=$(if $(filter 1,$(CGO_ENABLED)),true,false)" "$$builder_bin/builder$(EXTENSION)" --skip-compilation --config cmd/otelcol/builder-config.yaml; \

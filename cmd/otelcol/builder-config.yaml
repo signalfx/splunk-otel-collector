@@ -210,7 +210,7 @@ telemetry:
   import: go.opentelemetry.io/collector/service/telemetry/otelconftelemetry
 
 replaces:
-  - code.cloudfoundry.org/go-loggregator => github.com/signalfx/go-loggregator v1.0.1-0.20200205155641-5ba5ca92118d
+  - code.cloudfoundry.org/go-loggregator => github.com/signalfx/go-loggregator v1.0.1-0.20200205155641-5ba5ca92118d # codespell:ignore
   - github.com/hashicorp/go-metrics v0.7.0 => github.com/hashicorp/go-metrics v0.6.0
   - github.com/influxdata/telegraf => github.com/signalfx/telegraf v0.10.2-0.20250228233359-931557f78bed
   - github.com/signalfx/signalfx-agent => ../../internal/signalfx-agent

@@ -17,20 +17,15 @@ package configconverter
 import (
 	"context"
 	"expvar"
-	"strings"
+	"fmt"
 	"sync"
 
-	"github.com/spf13/cast"
 	"go.opentelemetry.io/collector/confmap"
+	"go.opentelemetry.io/collector/otelcol"
 	"gopkg.in/yaml.v2"
-
-	"github.com/signalfx/splunk-otel-collector/internal/confmapprovider/configsource"
 )
 
-var (
-	_ confmap.Converter = (*ExpvarConverter)(nil)
-	_ configsource.Hook = (*ExpvarConverter)(nil)
-)
+var _ confmap.Converter = (*ExpvarConverter)(nil)
 
 var (
 	expvarConverterInstance *ExpvarConverter
@@ -38,104 +33,102 @@ var (
 )
 
 type ExpvarConverter struct {
-	initial        map[string]any
-	effective      map[string]any
-	initialMutex   sync.RWMutex
-	effectiveMutex sync.RWMutex
+	effective          string
+	effectiveMutex     sync.RWMutex
+	componentFactories func() (otelcol.Factories, error)
 }
 
 // GetExpvarConverter returns the singleton instance of expvarConverter that publishes
-// two entries to the `expvar` JSON map:
-//   - "splunk.config.effective": a map with the effective configuration being used by the collector.
-//   - "splunk.config.initial": a map with the initial configuration being used by the collector.
-func GetExpvarConverter() *ExpvarConverter {
+// "splunk.config.effective": a string with the effective configuration being used by the collector.
+// All the sensitive values are redacted.
+// A componentFactories function is used only on the first call.
+func GetExpvarConverter(componentFactories func() (otelcol.Factories, error)) *ExpvarConverter {
 	expvarConverterOnce.Do(func() {
 		expvarConverterInstance = &ExpvarConverter{
-			initial:        make(map[string]any),
-			effective:      make(map[string]any),
-			initialMutex:   sync.RWMutex{},
-			effectiveMutex: sync.RWMutex{},
+			componentFactories: componentFactories,
 		}
 
 		expvar.Publish("splunk.config.effective", expvar.Func(func() any {
 			instance := expvarConverterInstance
 			instance.effectiveMutex.RLock()
 			defer instance.effectiveMutex.RUnlock()
-			configYAML, _ := yaml.Marshal(simpleRedact(instance.effective))
-			return string(configYAML)
-		}))
-		expvar.Publish("splunk.config.initial", expvar.Func(func() any {
-			instance := expvarConverterInstance
-			instance.initialMutex.RLock()
-			defer instance.initialMutex.RUnlock()
-			configYAML, _ := yaml.Marshal(simpleRedact(instance.initial))
-			return string(configYAML)
+			return instance.effective
 		}))
 	})
 
 	return expvarConverterInstance
 }
 
-func (e *ExpvarConverter) OnNew() {}
-
-func (e *ExpvarConverter) OnRetrieve(scheme string, retrieved map[string]any) {
-	e.initialMutex.Lock()
-	defer e.initialMutex.Unlock()
-	e.initial[scheme] = retrieved
-}
-
-func (e *ExpvarConverter) OnShutdown() {}
-
-func (e *ExpvarConverter) Convert(_ context.Context, conf *confmap.Conf) error {
+func (e *ExpvarConverter) Convert(ctx context.Context, conf *confmap.Conf) error {
+	cfg, err := redactedYAML(ctx, e.componentFactories, conf.ToStringMap())
+	if err != nil {
+		return err
+	}
 	e.effectiveMutex.Lock()
 	defer e.effectiveMutex.Unlock()
-	e.effective = conf.ToStringMap()
+	e.effective = cfg
 	return nil
 }
 
-func simpleRedact(config map[string]any) map[string]any {
-	redactedConfig := make(map[string]any)
-	for k, v := range config {
-		switch value := v.(type) {
-		case string:
-			if shouldRedactKey(k) {
-				v = "<redacted>"
-			}
-		case map[string]any:
-			v = simpleRedact(value)
-		case map[any]any:
-			v = simpleRedact(cast.ToStringMap(value))
-		}
+const staticScheme = "static"
 
-		redactedConfig[k] = v
-	}
-
-	return redactedConfig
+type staticConfigProvider struct {
+	data map[string]any
 }
 
-// shouldRedactKey applies a simple check to see if the contents of the given key
-// should be redacted or not.
-func shouldRedactKey(k string) bool {
-	keyFragments := []string{
-		"access",
-		"api_key",
-		"apikey",
-		"auth",
-		"credential",
-		"creds",
-		"login",
-		"password",
-		"pwd",
-		"token", // Any key containing "token" will be redacted
-		"user",
+func (e staticConfigProvider) Retrieve(_ context.Context, _ string, _ confmap.WatcherFunc) (*confmap.Retrieved, error) {
+	return confmap.NewRetrieved(e.data)
+}
+
+func (e staticConfigProvider) Scheme() string {
+	return staticScheme
+}
+
+func (e staticConfigProvider) Shutdown(_ context.Context) error {
+	return nil
+}
+
+func newStaticConfigFactory(data map[string]any) confmap.ProviderFactory {
+	return confmap.NewProviderFactory(func(_ confmap.ProviderSettings) confmap.Provider {
+		return staticConfigProvider{data: data}
+	})
+}
+
+func redactedYAML(ctx context.Context, factories func() (otelcol.Factories, error), config map[string]any) (string, error) {
+	components, err := factories()
+	if err != nil {
+		return "", fmt.Errorf("failed to create component factories: %w", err)
 	}
 
-	lowerCaseKey := strings.ToLower(k)
-	for _, fragment := range keyFragments {
-		if strings.Contains(lowerCaseKey, fragment) {
-			return true
-		}
+	provider, err := otelcol.NewConfigProvider(otelcol.ConfigProviderSettings{
+		ResolverSettings: confmap.ResolverSettings{
+			URIs:              []string{staticScheme + ":effective"},
+			ProviderFactories: []confmap.ProviderFactory{newStaticConfigFactory(config)},
+		},
+	})
+	if err != nil {
+		return "", fmt.Errorf("failed to create config: %w", err)
 	}
 
-	return false
+	defer func() {
+		_ = provider.Shutdown(ctx)
+	}()
+
+	cfg, err := provider.Get(ctx, components)
+	if err != nil {
+		return "", fmt.Errorf("failed to get config: %w", err)
+	}
+
+	redacted := confmap.New()
+	err = redacted.Marshal(cfg)
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal redacted config: %w", err)
+	}
+
+	out, err := yaml.Marshal(redacted.ToStringMap())
+	if err != nil {
+		return "", fmt.Errorf("failed to encode config as yaml: %w", err)
+	}
+
+	return string(out), nil
 }

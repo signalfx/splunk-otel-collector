@@ -18,68 +18,40 @@ import (
 	"context"
 	"encoding/json"
 	"expvar"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/collector/confmap"
-	"gopkg.in/yaml.v2"
+	"go.opentelemetry.io/collector/exporter"
+	"go.opentelemetry.io/collector/exporter/otlpexporter"
+	"go.opentelemetry.io/collector/otelcol"
+	"go.opentelemetry.io/collector/receiver"
+	"go.opentelemetry.io/collector/receiver/otlpreceiver"
+	"go.opentelemetry.io/collector/service/telemetry/otelconftelemetry"
 )
 
 func TestGetExpvarConverter(t *testing.T) {
-	converter1 := GetExpvarConverter()
-	converter2 := GetExpvarConverter()
+	converter1 := GetExpvarConverter(testFactories(t))
+	converter2 := GetExpvarConverter(testFactories(t))
 
 	// Verify both calls return the same instance (singleton)
 	assert.Same(t, converter1, converter2)
 
 	// Verify the converter is properly initialized
 	assert.NotNil(t, converter1)
-	assert.NotNil(t, converter1.initial)
 	assert.NotNil(t, converter1.effective)
-	assert.Empty(t, converter1.initial)
-	assert.Empty(t, converter1.effective)
+	assert.Nil(t, expvar.Get("splunk.config.initial"))
 
 	// Verify expvar variables are published
-	initialVar := expvar.Get("splunk.config.initial")
 	effectiveVar := expvar.Get("splunk.config.effective")
-	assert.NotNil(t, initialVar)
 	assert.NotNil(t, effectiveVar)
 }
 
-func TestExpvarConverter_OnRetrieve(t *testing.T) {
-	converter := GetExpvarConverter()
-
-	// Test retrieving configuration for different schemes
-	testData := map[string]any{
-		"key1": "value1",
-		"key2": map[string]any{
-			"nested": "value2",
-		},
-	}
-
-	converter.OnRetrieve("file", testData)
-
-	// Verify data is stored in initial map
-	assert.Contains(t, converter.initial, "file")
-	assert.Equal(t, testData, converter.initial["file"])
-
-	// Test multiple schemes
-	envData := map[string]any{
-		"env_key": "env_value",
-	}
-	converter.OnRetrieve("env", envData)
-
-	assert.Contains(t, converter.initial, "file")
-	assert.Contains(t, converter.initial, "env")
-	assert.Equal(t, testData, converter.initial["file"])
-	assert.Equal(t, envData, converter.initial["env"])
-}
-
 func TestExpvarConverter_Convert(t *testing.T) {
-	converter := GetExpvarConverter()
+	converter := GetExpvarConverter(testFactories(t))
 
-	// Test converting configuration
 	configData := map[string]any{
 		"receivers": map[string]any{
 			"otlp": map[string]any{
@@ -90,6 +62,53 @@ func TestExpvarConverter_Convert(t *testing.T) {
 			},
 		},
 		"exporters": map[string]any{
+			"otlp": map[string]any{
+				"headers": map[string]any{
+					"secret": "top_secret",
+				},
+				"endpoint": "localhost:4137",
+			},
+		},
+		"service": map[string]any{
+			"pipelines": map[string]any{
+				"traces": map[string]any{
+					"receivers": []any{"otlp"},
+					"exporters": []any{"otlp"},
+				},
+			},
+		},
+	}
+
+	conf := confmap.NewFromStringMap(configData)
+	err := converter.Convert(context.Background(), conf)
+
+	require.NoError(t, err)
+
+	given := publishedEffectiveConfig(t)
+	assert.NotContains(t, given, "top_secret")
+	assert.Contains(t, given, "[REDACTED]")
+	assert.Contains(t, given, "localhost:4137")
+}
+
+func TestExpvarConverter_ConvertInvalidConfig(t *testing.T) {
+	converter := GetExpvarConverter(testFactories(t))
+
+	configData := map[string]any{
+		"receivers": map[string]any{
+			"otlp": map[string]any{
+				"protocols": map[string]any{
+					"grpc": nil,
+					"http": nil,
+				},
+			},
+		},
+		"exporters": map[string]any{
+			"otlp": map[string]any{
+				"headers": map[string]any{
+					"secret": "top_secret",
+				},
+				"endpoint": "localhost:4137",
+			},
 			"debug": nil,
 		},
 		"service": map[string]any{
@@ -105,108 +124,199 @@ func TestExpvarConverter_Convert(t *testing.T) {
 	conf := confmap.NewFromStringMap(configData)
 	err := converter.Convert(context.Background(), conf)
 
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "top_secret")
+	assert.ErrorContains(t, err, "debug")
+}
+
+func TestExpvarConverter_ConvertKeepsLastSuccessful(t *testing.T) {
+	converter := GetExpvarConverter(testFactories(t))
+
+	configData := map[string]any{
+		"receivers": map[string]any{
+			"otlp": map[string]any{
+				"protocols": map[string]any{
+					"grpc": nil,
+					"http": nil,
+				},
+			},
+		},
+		"exporters": map[string]any{
+			"otlp": map[string]any{
+				"headers": map[string]any{
+					"secret": "top_secret",
+				},
+				"endpoint": "localhost:4137",
+			},
+		},
+		"service": map[string]any{
+			"pipelines": map[string]any{
+				"traces": map[string]any{
+					"receivers": []any{"otlp"},
+					"exporters": []any{"otlp"},
+				},
+			},
+		},
+	}
+
+	conf := confmap.NewFromStringMap(configData)
+	err := converter.Convert(context.Background(), conf)
+
 	require.NoError(t, err)
-	assert.Equal(t, configData, converter.effective)
+
+	before := publishedEffectiveConfig(t)
+
+	conf = confmap.NewFromStringMap(map[string]any{
+		"error": true,
+	})
+	err = converter.Convert(context.Background(), conf)
+	require.Error(t, err)
+	assert.Equal(t, before, publishedEffectiveConfig(t))
 }
 
 func TestExpvarConverter_Convert_EmptyConfig(t *testing.T) {
-	converter := GetExpvarConverter()
+	converter := GetExpvarConverter(testFactories(t))
 
 	conf := confmap.NewFromStringMap(map[string]any{})
 	err := converter.Convert(context.Background(), conf)
 
 	require.NoError(t, err)
-	assert.Empty(t, converter.effective)
-}
-
-func TestExpvarConverter_OnNew(t *testing.T) {
-	converter := GetExpvarConverter()
-
-	converter.initial = map[string]any{}
-	converter.effective = map[string]any{}
-
-	// OnNew should be a no-op
-	converter.OnNew()
-
-	// State should remain unchanged
-	assert.Empty(t, converter.initial)
-	assert.Empty(t, converter.effective)
-}
-
-func TestExpvarConverter_OnShutdown(t *testing.T) {
-	converter := GetExpvarConverter()
-
-	// Add some data first
-	converter.OnRetrieve("test", map[string]any{"key": "value"})
-	conf := confmap.NewFromStringMap(map[string]any{"test": "config"})
-	err := converter.Convert(context.Background(), conf)
-	require.NoError(t, err)
-
-	// OnShutdown should be a no-op
-	converter.OnShutdown()
-
-	// State should remain unchanged
-	assert.NotEmpty(t, converter.initial)
 	assert.NotEmpty(t, converter.effective)
 }
 
 func TestExpvarConverter_SingletonPersistence(t *testing.T) {
 	// First access creates the singleton
-	converter1 := GetExpvarConverter()
-	converter1.OnRetrieve("test", map[string]any{"initial": "data"})
+	converter1 := GetExpvarConverter(testFactories(t))
 
-	conf := confmap.NewFromStringMap(map[string]any{"effective": "data"})
+	conf := confmap.NewFromStringMap(map[string]any{
+		"exporters": map[string]any{
+			"otlp": map[string]any{
+				"endpoint": "localhost:8888",
+			},
+		},
+	})
 	err := converter1.Convert(context.Background(), conf)
 	require.NoError(t, err)
 
 	// Second access should return the same instance with preserved state
-	converter2 := GetExpvarConverter()
+	converter2 := GetExpvarConverter(testFactories(t))
 	assert.Same(t, converter1, converter2)
-	assert.Contains(t, converter2.initial, "test")
-	assert.Contains(t, converter2.effective, "effective")
+	assert.Contains(t, converter2.effective, "localhost:8888")
 }
 
-func TestExpvarConverter_SimpleRedaction(t *testing.T) {
-	// Test that simpleRedact correctly redacts sensitive information
-	// uses all expected keys from the redactKeys map
-	anchorsToBeRedacted := []string{
-		"access",
-		"api_key",
-		"apikey",
-		"auth",
-		"credential",
-		"creds",
-		"login",
-		"password",
-		"pwd",
-		"token",
-		"user",
-		"X-SF-Token",
+func TestRedactedYAML_OpaqueValuesRedacted(t *testing.T) {
+	getComponentFactories := testFactories(t)
+
+	config := map[string]any{
+		"receivers": map[string]any{
+			"otlp": map[string]any{},
+		},
+		"exporters": map[string]any{
+			"otlp": map[string]any{
+				"endpoint": "localhost:4317",
+				"headers": map[string]any{
+					"token": "top_secret",
+				},
+			},
+		},
+		"service": map[string]any{
+			"pipelines": map[string]any{
+				"traces": map[string]any{
+					"receivers": []any{"otlp"},
+					"exporters": []any{"otlp"},
+				},
+			},
+		},
 	}
 
-	unredacted := make(map[string]any)
-	for _, anchor := range anchorsToBeRedacted {
-		unredacted[anchor] = "unredacted_value"
+	out, err := redactedYAML(context.Background(), getComponentFactories, config)
+	assert.NoError(t, err)
+	assert.NotContains(t, out, "top_secret")
+	assert.Contains(t, out, "[REDACTED]")
+	assert.Contains(t, out, "localhost:4317")
+}
+
+func TestRedactedYAML_InvalidConfig(t *testing.T) {
+	getComponentFactories := testFactories(t)
+
+	config := map[string]any{
+		"receivers": map[string]any{
+			"otlp": map[string]any{},
+		},
+		"exporters": map[string]any{
+			"signalfx": map[string]any{
+				"secret": "top_secret",
+			},
+		},
+		"service": map[string]any{
+			"pipelines": map[string]any{
+				"traces": map[string]any{
+					"receivers": []any{"otlp"},
+					"exporters": []any{"signalfx"},
+				},
+			},
+		},
 	}
-	unredacted["unrelated_key"] = "safe_value"
 
-	converter := GetExpvarConverter()
-	converter.initial = unredacted
-	converter.effective = unredacted
+	out, err := redactedYAML(context.Background(), getComponentFactories, config)
+	assert.Error(t, err)
+	assert.ErrorContains(t, err, "unknown type: \"signalfx\"")
+	assert.NotContains(t, err.Error(), "top_secret")
+	assert.Empty(t, out)
+}
 
-	redacted := simpleRedact(unredacted)
+func TestRedactedYAML_InvalidFactories(t *testing.T) {
+	getComponentFactories := func() (otelcol.Factories, error) {
+		return otelcol.Factories{}, fmt.Errorf("factories error")
+	}
 
-	initialConfigJSONStr := expvar.Get("splunk.config.initial")
-	var initialConfigYAMLStr string
-	require.NoError(t, json.Unmarshal([]byte(initialConfigJSONStr.String()), &initialConfigYAMLStr))
-	var initialConfigMap map[string]any
-	require.NoError(t, yaml.Unmarshal([]byte(initialConfigYAMLStr), &initialConfigMap))
-	assert.Equal(t, redacted, initialConfigMap)
+	config := map[string]any{
+		"receivers": map[string]any{
+			"otlp": map[string]any{},
+		},
+		"exporters": map[string]any{
+			"otlp": map[string]any{
+				"endpoint": "localhost:4317",
+				"headers": map[string]any{
+					"token": "top_secret",
+				},
+			},
+		},
+		"service": map[string]any{
+			"pipelines": map[string]any{
+				"traces": map[string]any{
+					"receivers": []any{"otlp"},
+					"exporters": []any{"otlp"},
+				},
+			},
+		},
+	}
 
-	effectiveConfigJSONStr := expvar.Get("splunk.config.effective")
-	var effectiveConfigYAMLStr string
-	require.NoError(t, json.Unmarshal([]byte(effectiveConfigJSONStr.String()), &effectiveConfigYAMLStr))
-	var effectiveConfigMap map[string]any
-	require.NoError(t, yaml.Unmarshal([]byte(effectiveConfigYAMLStr), &effectiveConfigMap))
-	assert.Equal(t, redacted, effectiveConfigMap)
+	out, err := redactedYAML(context.Background(), getComponentFactories, config)
+	assert.Error(t, err)
+	assert.ErrorContains(t, err, "factories error")
+	assert.Empty(t, out)
+}
+
+func publishedEffectiveConfig(t *testing.T) string {
+	t.Helper()
+	var out string
+	require.NoError(t, json.Unmarshal([]byte(expvar.Get("splunk.config.effective").String()), &out))
+	return out
+}
+
+func testFactories(t *testing.T) func() (otelcol.Factories, error) {
+	t.Helper()
+	exporters, err := otelcol.MakeFactoryMap[exporter.Factory](otlpexporter.NewFactory())
+	require.NoError(t, err)
+	receivers, err := otelcol.MakeFactoryMap[receiver.Factory](otlpreceiver.NewFactory())
+	require.NoError(t, err)
+
+	return func() (otelcol.Factories, error) {
+		return otelcol.Factories{
+			Exporters: exporters,
+			Receivers: receivers,
+			Telemetry: otelconftelemetry.NewFactory(),
+		}, nil
+	}
 }

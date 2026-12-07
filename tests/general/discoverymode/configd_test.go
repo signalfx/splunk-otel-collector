@@ -30,7 +30,7 @@ import (
 	"github.com/signalfx/splunk-otel-collector/tests/testutils"
 )
 
-func TestConfigDInitialAndEffectiveConfig(t *testing.T) {
+func TestEffectiveConfig(t *testing.T) {
 	tc := testutils.NewTestcase(t)
 	defer tc.PrintLogsOnFailure()
 	defer tc.ShutdownOTLPReceiverSink()
@@ -55,85 +55,6 @@ func TestConfigDInitialAndEffectiveConfig(t *testing.T) {
 	)
 
 	defer shutdown()
-
-	expectedInitial := map[string]any{
-		"file": map[string]any{
-			"exporters": map[string]any{
-				"otlp_grpc/from-config-file": map[string]any{
-					"endpoint": "0.0.0.0:${CONFIG_FILE_PORT_FROM_ENV_VAR}",
-				},
-			},
-			"extensions": map[string]any{
-				"health_check/from-config-file": map[string]any{
-					"endpoint": "0.0.0.0:23456",
-				},
-				"zpages": map[string]any{
-					"endpoint": "0.0.0.0:55679",
-					"expvar": map[string]any{
-						"enabled": true,
-					},
-				},
-			},
-			"processors": map[string]any{
-				"batch/from-config-file": nil,
-			},
-			"receivers": map[string]any{
-				"otlp/from-config-file": map[string]any{
-					"protocols": map[string]any{
-						"http": nil,
-					},
-				},
-			},
-			"service": map[string]any{
-				"extensions": []any{"health_check/from-config-file"},
-				"pipelines": map[string]any{
-					"metrics/from-config-file": map[string]any{
-						"exporters":  []any{"otlp_grpc/from-config-file"},
-						"processors": []any{"batch/from-config-file"},
-						"receivers":  []any{"otlp/from-config-file"},
-					},
-				},
-			},
-		},
-		"splunk.configd": map[string]any{
-			"exporters": map[string]any{
-				"otlp_grpc/from-configd": map[string]any{
-					"endpoint": "0.0.0.0:${CONFIGD_PORT_FROM_ENV_VAR}",
-				},
-			},
-			"extensions": map[string]any{
-				"health_check/from-configd": map[string]any{
-					"endpoint": "0.0.0.0:45678",
-				},
-			},
-			"processors": map[string]any{
-				"batch/from-configd": map[string]any{},
-			},
-			"receivers": map[string]any{
-				"otlp/from-configd": map[string]any{
-					"protocols": map[string]any{
-						"grpc": nil,
-					},
-				},
-			},
-			"service": map[string]any{
-				"extensions": []any{"health_check/from-configd", "zpages"},
-				"pipelines": map[string]any{
-					"metrics/from-configd": map[string]any{
-						"exporters":  []any{"otlp_grpc/from-configd"},
-						"processors": []any{"batch/from-configd"},
-						"receivers":  []any{"otlp/from-configd"},
-					},
-				},
-				"telemetry": map[string]any{
-					"logs": map[string]any{
-						"level": "debug",
-					},
-				},
-			},
-		},
-	}
-	assert.Equal(t, expectedInitial, cc.InitialConfig(t))
 
 	expectedEffective := map[string]any{
 		"exporters": map[string]any{

@@ -25,7 +25,7 @@ import (
 
 func expvarzPageToMap(tb testing.TB, body []byte, configType string) map[string]any {
 	// Convert the full expvar with the equivalent of
-	// cat <expvarz_page> | jq -r '.["splunk.config.initial"]'
+	// cat <expvarz_page> | jq -r '.["splunk.config.effective"]'
 	var expvarMap map[string]any
 	err := json.Unmarshal(body, &expvarMap)
 	require.NoError(tb, err)

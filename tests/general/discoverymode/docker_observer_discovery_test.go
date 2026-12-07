@@ -109,12 +109,6 @@ func TestDockerObserver(t *testing.T) {
 		assert.NoError(tt, err)
 	}, 30*time.Second, 1*time.Second)
 
-	expectedInitialFile := filepath.Join("testdata", "expected", "docker-observer-initial-config-expected.yaml")
-	expectedInitial := readConfigFromYamlTmplFile(t, expectedInitialFile, nil)
-	gotInitial := cc.InitialConfig(t)
-	assert.NotZero(t, removeBundledReceivers(gotInitial["splunk.discovery"].(map[string]any)["receivers"].(map[string]any)["discovery/docker_observer"]))
-	assert.Equal(t, expectedInitial, gotInitial)
-
 	expectedEffectiveFile := filepath.Join("testdata", "expected", "docker-observer-actual-config-expected.yaml")
 	expectedEffective := readConfigFromYamlTmplFile(t, expectedEffectiveFile, map[string]any{
 		"OTLPEndpoint":   tc.OTLPEndpointForCollector,

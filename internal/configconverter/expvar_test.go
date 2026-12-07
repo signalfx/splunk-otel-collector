@@ -17,8 +17,8 @@ package configconverter
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"expvar"
-	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -230,7 +230,7 @@ func TestRedactedYAML_OpaqueValuesRedacted(t *testing.T) {
 	}
 
 	out, err := redactedYAML(context.Background(), getComponentFactories, config)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assert.NotContains(t, out, "top_secret")
 	assert.Contains(t, out, "[REDACTED]")
 	assert.Contains(t, out, "localhost:4317")
@@ -259,15 +259,15 @@ func TestRedactedYAML_InvalidConfig(t *testing.T) {
 	}
 
 	out, err := redactedYAML(context.Background(), getComponentFactories, config)
-	assert.Error(t, err)
-	assert.ErrorContains(t, err, "unknown type: \"signalfx\"")
+	require.Error(t, err)
+	require.ErrorContains(t, err, "unknown type: \"signalfx\"")
 	assert.NotContains(t, err.Error(), "top_secret")
 	assert.Empty(t, out)
 }
 
 func TestRedactedYAML_InvalidFactories(t *testing.T) {
 	getComponentFactories := func() (otelcol.Factories, error) {
-		return otelcol.Factories{}, fmt.Errorf("factories error")
+		return otelcol.Factories{}, errors.New("factories error")
 	}
 
 	config := map[string]any{
@@ -293,8 +293,8 @@ func TestRedactedYAML_InvalidFactories(t *testing.T) {
 	}
 
 	out, err := redactedYAML(context.Background(), getComponentFactories, config)
-	assert.Error(t, err)
-	assert.ErrorContains(t, err, "factories error")
+	require.Error(t, err)
+	require.ErrorContains(t, err, "factories error")
 	assert.Empty(t, out)
 }
 

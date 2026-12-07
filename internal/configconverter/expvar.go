@@ -33,9 +33,9 @@ var (
 )
 
 type ExpvarConverter struct {
+	componentFactories func() (otelcol.Factories, error)
 	effective          string
 	effectiveMutex     sync.RWMutex
-	componentFactories func() (otelcol.Factories, error)
 }
 
 // GetExpvarConverter returns the singleton instance of expvarConverter that publishes

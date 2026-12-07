@@ -52,15 +52,32 @@ var (
 	exitFn                 = os.Exit
 )
 
+// RunOptions configures Collector settings that can vary across distributions.
+type RunOptions struct {
+	ProviderFactories       []confmap.ProviderFactory // Factories appended after the Collector's default providers.
+	ReplaceDefaultProviders bool                      // Replaces the default providers with ProviderFactories.
+	BuildInfo               *component.BuildInfo      // Overrides the default Collector build information when non-nil.
+}
+
 // RunFromCmdLine parses command-line arguments and starts the configured Collector.
 func RunFromCmdLine(args []string, runFunc func(otelcol.CollectorSettings) error) {
-	RunFromCmdLineWithFactories(args, components.Get, runFunc)
+	RunFromCmdLineWithOptions(args, components.Get, RunOptions{}, runFunc)
 }
 
 // RunFromCmdLineWithFactories starts the Collector using the supplied component factories.
 func RunFromCmdLineWithFactories(
 	args []string,
 	factoriesFunc func() (otelcol.Factories, error),
+	runFunc func(otelcol.CollectorSettings) error,
+) {
+	RunFromCmdLineWithOptions(args, factoriesFunc, RunOptions{}, runFunc)
+}
+
+// RunFromCmdLineWithOptions starts the Collector with distribution-specific component and provider factories.
+func RunFromCmdLineWithOptions(
+	args []string,
+	factoriesFunc func() (otelcol.Factories, error),
+	options RunOptions,
 	runFunc func(otelcol.CollectorSettings) error,
 ) {
 	// TODO: Use same format as the collector
@@ -100,11 +117,6 @@ func RunFromCmdLineWithFactories(
 		log.Fatalf(`invalid settings detected: %v. Use "--help" to show valid usage`, err)
 	}
 
-	info := component.BuildInfo{
-		Command: "otelcol",
-		Version: version.Version,
-	}
-
 	telemetryHook := configsource.NewTelemetryHook()
 	confMapConverterFactories := collectorSettings.ConfMapConverterFactories()
 	dryRun := configconverter.NewDryRun(collectorSettings.IsDryRun(), confMapConverterFactories)
@@ -118,12 +130,16 @@ func RunFromCmdLineWithFactories(
 	configSourceProvider := configsource.New(zap.NewNop(), []configsource.Hook{expvarConverter, dryRun, telemetryHook})
 
 	var providerFactories []confmap.ProviderFactory
-	for _, pf := range collectorSettings.ConfMapProviderFactories() {
-		providerFactories = append(providerFactories, configSourceProvider.Wrap(pf))
+	if !options.ReplaceDefaultProviders {
+		providerFactories = append(providerFactories, collectorSettings.ConfMapProviderFactories()...)
+	}
+	providerFactories = append(providerFactories, options.ProviderFactories...)
+	for i, pf := range providerFactories {
+		providerFactories[i] = configSourceProvider.Wrap(pf)
 	}
 
 	serviceSettings := otelcol.CollectorSettings{
-		BuildInfo: info,
+		BuildInfo: buildInfo(options),
 		Factories: func() (otelcol.Factories, error) {
 			var factoryErr error
 			var factorySet otelcol.Factories
@@ -156,6 +172,17 @@ func RunFromCmdLineWithFactories(
 			return
 		}
 		log.Fatal(err)
+	}
+}
+
+func buildInfo(options RunOptions) component.BuildInfo {
+	if options.BuildInfo != nil {
+		return *options.BuildInfo
+	}
+
+	return component.BuildInfo{
+		Command: "otelcol",
+		Version: version.Version,
 	}
 }
 

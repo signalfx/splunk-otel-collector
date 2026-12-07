@@ -54,9 +54,9 @@ var (
 
 // RunOptions configures Collector settings that can vary across distributions.
 type RunOptions struct {
-	ProviderFactories       []confmap.ProviderFactory // Factories appended after the Collector's default providers.
-	ReplaceDefaultProviders bool                      // Replaces the default providers with ProviderFactories.
-	BuildInfo               *component.BuildInfo      // Overrides the default Collector build information when non-nil.
+	BuildInfo               *component.BuildInfo
+	ProviderFactories       []confmap.ProviderFactory
+	ReplaceDefaultProviders bool
 }
 
 // RunFromCmdLine parses command-line arguments and starts the configured Collector.

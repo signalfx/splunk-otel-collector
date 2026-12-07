@@ -25,10 +25,11 @@ import (
 	"syscall"
 
 	"github.com/shirou/gopsutil/v4/process"
-	splunkotelcol "github.com/signalfx/splunk-otel-collector/pkg/otelcol"
 	"go.opentelemetry.io/collector/otelcol"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
+
+	splunkotelcol "github.com/signalfx/splunk-otel-collector/pkg/otelcol"
 )
 
 const otelcolLauncherProcessName = "otelcollauncher.exe"

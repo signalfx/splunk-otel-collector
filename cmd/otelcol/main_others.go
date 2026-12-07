@@ -18,8 +18,9 @@
 package main
 
 import (
-	splunkotelcol "github.com/signalfx/splunk-otel-collector/pkg/otelcol"
 	"go.opentelemetry.io/collector/otelcol"
+
+	splunkotelcol "github.com/signalfx/splunk-otel-collector/pkg/otelcol"
 )
 
 func run(params otelcol.CollectorSettings) error {

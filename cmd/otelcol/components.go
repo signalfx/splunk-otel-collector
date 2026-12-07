@@ -3,68 +3,45 @@
 package main
 
 import (
-	"go.opentelemetry.io/collector/component"
-	"go.opentelemetry.io/collector/connector"
-	"go.opentelemetry.io/collector/exporter"
-	"go.opentelemetry.io/collector/extension"
-	"go.opentelemetry.io/collector/otelcol"
-	"go.opentelemetry.io/collector/processor"
-	"go.opentelemetry.io/collector/receiver"
-	otelconftelemetry "go.opentelemetry.io/collector/service/telemetry/otelconftelemetry"
 	countconnector "github.com/open-telemetry/opentelemetry-collector-contrib/connector/countconnector"
-	forwardconnector "go.opentelemetry.io/collector/connector/forwardconnector"
 	routingconnector "github.com/open-telemetry/opentelemetry-collector-contrib/connector/routingconnector"
 	spanmetricsconnector "github.com/open-telemetry/opentelemetry-collector-contrib/connector/spanmetricsconnector"
 	sumconnector "github.com/open-telemetry/opentelemetry-collector-contrib/connector/sumconnector"
 	awskinesisexporter "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/awskinesisexporter"
 	awss3exporter "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/awss3exporter"
-	debugexporter "go.opentelemetry.io/collector/exporter/debugexporter"
 	fileexporter "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/fileexporter"
 	googlecloudstorageexporter "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/googlecloudstorageexporter"
 	kafkaexporter "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/kafkaexporter"
 	loadbalancingexporter "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/loadbalancingexporter"
-	nopexporter "go.opentelemetry.io/collector/exporter/nopexporter"
-	otlpexporter "go.opentelemetry.io/collector/exporter/otlpexporter"
-	otlphttpexporter "go.opentelemetry.io/collector/exporter/otlphttpexporter"
 	prometheusremotewriteexporter "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/prometheusremotewriteexporter"
 	signalfxexporter "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/signalfxexporter"
 	splunkhecexporter "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/splunkhecexporter"
-	splunkmodinputexporter "github.com/signalfx/splunk-otel-collector/internal/exporter/splunkmodinputexporter"
-	splunkhecout "github.com/signalfx/splunk-otel-collector/pkg/splunkta/exporter/splunkhecout"
 	ackextension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/ackextension"
 	basicauthextension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/basicauthextension"
 	bearertokenauthextension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/bearertokenauthextension"
 	awsiamdbauthextension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/dbauth/awsiamdbauthextension"
-	dockerobserver "github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer/dockerobserver"
-	ecsobserver "github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer/ecsobserver"
-	filestorage "github.com/open-telemetry/opentelemetry-collector-contrib/extension/storage/filestorage"
 	googlecloudlogentryencodingextension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/encoding/googlecloudlogentryencodingextension"
+	textencodingextension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/encoding/textencodingextension"
 	headerssetterextension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/headerssetterextension"
 	healthcheckextension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/healthcheckextension"
 	healthcheckv2extension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/healthcheckv2extension"
-	hostobserver "github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer/hostobserver"
 	httpforwarderextension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/httpforwarderextension"
 	k8sleaderelector "github.com/open-telemetry/opentelemetry-collector-contrib/extension/k8sleaderelector"
-	k8sobserver "github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer/k8sobserver"
 	oauth2clientauthextension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/oauth2clientauthextension"
+	dockerobserver "github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer/dockerobserver"
+	ecsobserver "github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer/ecsobserver"
+	hostobserver "github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer/hostobserver"
+	k8sobserver "github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer/k8sobserver"
 	opampextension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/opampextension"
 	pprofextension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/pprofextension"
-	textencodingextension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/encoding/textencodingextension"
-	zpagesextension "go.opentelemetry.io/collector/extension/zpagesextension"
-	splunkauthextension "github.com/signalfx/splunk-otel-collector/internal/extension/splunkauthextension"
-	configsourcetelemetryextension "github.com/signalfx/splunk-otel-collector/internal/extension/configsourcetelemetryextension"
-	oracleencodingextension "github.com/signalfx/splunk-otel-collector/pkg/extension/oracleencodingextension"
-	smartagentextension "github.com/signalfx/splunk-otel-collector/pkg/extension/smartagentextension"
-	diskqueuestorageextension "github.com/signalfx/splunk-otel-collector/internal/extension/diskqueuestorageextension"
+	filestorage "github.com/open-telemetry/opentelemetry-collector-contrib/extension/storage/filestorage"
 	attributesprocessor "github.com/open-telemetry/opentelemetry-collector-contrib/processor/attributesprocessor"
-	batchprocessor "go.opentelemetry.io/collector/processor/batchprocessor"
 	cumulativetodeltaprocessor "github.com/open-telemetry/opentelemetry-collector-contrib/processor/cumulativetodeltaprocessor"
 	filterprocessor "github.com/open-telemetry/opentelemetry-collector-contrib/processor/filterprocessor"
 	groupbyattrsprocessor "github.com/open-telemetry/opentelemetry-collector-contrib/processor/groupbyattrsprocessor"
 	k8sattributesprocessor "github.com/open-telemetry/opentelemetry-collector-contrib/processor/k8sattributesprocessor"
-	lookupprocessor "github.com/open-telemetry/opentelemetry-collector-contrib/processor/lookupprocessor"
 	logstransformprocessor "github.com/open-telemetry/opentelemetry-collector-contrib/processor/logstransformprocessor"
-	memorylimiterprocessor "go.opentelemetry.io/collector/processor/memorylimiterprocessor"
+	lookupprocessor "github.com/open-telemetry/opentelemetry-collector-contrib/processor/lookupprocessor"
 	metricsgenerationprocessor "github.com/open-telemetry/opentelemetry-collector-contrib/processor/metricsgenerationprocessor"
 	metricstransformprocessor "github.com/open-telemetry/opentelemetry-collector-contrib/processor/metricstransformprocessor"
 	probabilisticsamplerprocessor "github.com/open-telemetry/opentelemetry-collector-contrib/processor/probabilisticsamplerprocessor"
@@ -115,10 +92,8 @@ import (
 	mongodbreceiver "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/mongodbreceiver"
 	mysqlreceiver "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/mysqlreceiver"
 	nginxreceiver "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/nginxreceiver"
-	nopreceiver "go.opentelemetry.io/collector/receiver/nopreceiver"
 	ntpreceiver "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/ntpreceiver"
 	oracledbreceiver "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/oracledbreceiver"
-	otlpreceiver "go.opentelemetry.io/collector/receiver/otlpreceiver"
 	postgresqlreceiver "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/postgresqlreceiver"
 	pprofreceiver "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/pprofreceiver"
 	prometheusreceiver "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver"
@@ -150,16 +125,42 @@ import (
 	yanggrpcreceiver "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/yanggrpcreceiver"
 	zipkinreceiver "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/zipkinreceiver"
 	zookeeperreceiver "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/zookeeperreceiver"
+	"go.opentelemetry.io/collector/component"
+	"go.opentelemetry.io/collector/connector"
+	forwardconnector "go.opentelemetry.io/collector/connector/forwardconnector"
+	"go.opentelemetry.io/collector/exporter"
+	debugexporter "go.opentelemetry.io/collector/exporter/debugexporter"
+	nopexporter "go.opentelemetry.io/collector/exporter/nopexporter"
+	otlpexporter "go.opentelemetry.io/collector/exporter/otlpexporter"
+	otlphttpexporter "go.opentelemetry.io/collector/exporter/otlphttpexporter"
+	"go.opentelemetry.io/collector/extension"
+	zpagesextension "go.opentelemetry.io/collector/extension/zpagesextension"
+	"go.opentelemetry.io/collector/otelcol"
+	"go.opentelemetry.io/collector/processor"
+	batchprocessor "go.opentelemetry.io/collector/processor/batchprocessor"
+	memorylimiterprocessor "go.opentelemetry.io/collector/processor/memorylimiterprocessor"
+	"go.opentelemetry.io/collector/receiver"
+	nopreceiver "go.opentelemetry.io/collector/receiver/nopreceiver"
+	otlpreceiver "go.opentelemetry.io/collector/receiver/otlpreceiver"
+	otelconftelemetry "go.opentelemetry.io/collector/service/telemetry/otelconftelemetry"
+
+	splunkmodinputexporter "github.com/signalfx/splunk-otel-collector/internal/exporter/splunkmodinputexporter"
+	configsourcetelemetryextension "github.com/signalfx/splunk-otel-collector/internal/extension/configsourcetelemetryextension"
+	diskqueuestorageextension "github.com/signalfx/splunk-otel-collector/internal/extension/diskqueuestorageextension"
+	splunkauthextension "github.com/signalfx/splunk-otel-collector/internal/extension/splunkauthextension"
 	discoveryreceiver "github.com/signalfx/splunk-otel-collector/internal/receiver/discoveryreceiver"
 	gnmireceiver "github.com/signalfx/splunk-otel-collector/internal/receiver/gnmireceiver"
 	promqlreceiver "github.com/signalfx/splunk-otel-collector/internal/receiver/promqlreceiver"
 	ptpreceiver "github.com/signalfx/splunk-otel-collector/internal/receiver/ptpreceiver"
+	oracleencodingextension "github.com/signalfx/splunk-otel-collector/pkg/extension/oracleencodingextension"
+	smartagentextension "github.com/signalfx/splunk-otel-collector/pkg/extension/smartagentextension"
 	smartagentreceiver "github.com/signalfx/splunk-otel-collector/pkg/receiver/smartagentreceiver"
+	splunkhecout "github.com/signalfx/splunk-otel-collector/pkg/splunkta/exporter/splunkhecout"
+	splunkbatch "github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkbatch"
 	splunkmonitor "github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkmonitor"
+	splunkscript "github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkscript"
 	splunktcp "github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktcp"
 	splunkudp "github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkudp"
-	splunkscript "github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkscript"
-	splunkbatch "github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkbatch"
 	splunkwineventlog "github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkwineventlog"
 )
 
@@ -214,31 +215,31 @@ func components() (otelcol.Factories, error) {
 		return otelcol.Factories{}, err
 	}
 	factories.ExtensionModules = makeModulesMap(factories.Extensions, map[component.Type]string{
-		ackextension.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/ackextension v0.166.0",
-		basicauthextension.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/basicauthextension v0.166.0",
-		bearertokenauthextension.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/bearertokenauthextension v0.166.0",
-		awsiamdbauthextension.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/dbauth/awsiamdbauthextension v0.166.0",
-		dockerobserver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer/dockerobserver v0.166.0",
-		ecsobserver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer/ecsobserver v0.166.0",
-		filestorage.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/storage/filestorage v0.166.0",
+		ackextension.NewFactory().Type():                         "github.com/open-telemetry/opentelemetry-collector-contrib/extension/ackextension v0.166.0",
+		basicauthextension.NewFactory().Type():                   "github.com/open-telemetry/opentelemetry-collector-contrib/extension/basicauthextension v0.166.0",
+		bearertokenauthextension.NewFactory().Type():             "github.com/open-telemetry/opentelemetry-collector-contrib/extension/bearertokenauthextension v0.166.0",
+		awsiamdbauthextension.NewFactory().Type():                "github.com/open-telemetry/opentelemetry-collector-contrib/extension/dbauth/awsiamdbauthextension v0.166.0",
+		dockerobserver.NewFactory().Type():                       "github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer/dockerobserver v0.166.0",
+		ecsobserver.NewFactory().Type():                          "github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer/ecsobserver v0.166.0",
+		filestorage.NewFactory().Type():                          "github.com/open-telemetry/opentelemetry-collector-contrib/extension/storage/filestorage v0.166.0",
 		googlecloudlogentryencodingextension.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/encoding/googlecloudlogentryencodingextension v0.166.0",
-		headerssetterextension.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/headerssetterextension v0.166.0",
-		healthcheckextension.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/healthcheckextension v0.166.0",
-		healthcheckv2extension.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/healthcheckv2extension v0.166.0",
-		hostobserver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer/hostobserver v0.166.0",
-		httpforwarderextension.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/httpforwarderextension v0.166.0",
-		k8sleaderelector.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/k8sleaderelector v0.166.0",
-		k8sobserver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer/k8sobserver v0.166.0",
-		oauth2clientauthextension.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/oauth2clientauthextension v0.166.0",
-		opampextension.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/opampextension v0.166.0",
-		pprofextension.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/pprofextension v0.166.0",
-		textencodingextension.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/extension/encoding/textencodingextension v0.166.0",
-		zpagesextension.NewFactory().Type(): "go.opentelemetry.io/collector/extension/zpagesextension v0.166.0",
-		splunkauthextension.NewFactory().Type(): "github.com/signalfx/splunk-otel-collector v0.166.0",
-		configsourcetelemetryextension.NewFactory().Type(): "github.com/signalfx/splunk-otel-collector v0.166.0",
-		oracleencodingextension.NewFactory().Type(): "github.com/signalfx/splunk-otel-collector/pkg/extension/oracleencodingextension v0.166.0",
-		smartagentextension.NewFactory().Type(): "github.com/signalfx/splunk-otel-collector/pkg/extension/smartagentextension v0.166.0",
-		diskqueuestorageextension.NewFactory().Type(): "github.com/signalfx/splunk-otel-collector v0.166.0",
+		headerssetterextension.NewFactory().Type():               "github.com/open-telemetry/opentelemetry-collector-contrib/extension/headerssetterextension v0.166.0",
+		healthcheckextension.NewFactory().Type():                 "github.com/open-telemetry/opentelemetry-collector-contrib/extension/healthcheckextension v0.166.0",
+		healthcheckv2extension.NewFactory().Type():               "github.com/open-telemetry/opentelemetry-collector-contrib/extension/healthcheckv2extension v0.166.0",
+		hostobserver.NewFactory().Type():                         "github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer/hostobserver v0.166.0",
+		httpforwarderextension.NewFactory().Type():               "github.com/open-telemetry/opentelemetry-collector-contrib/extension/httpforwarderextension v0.166.0",
+		k8sleaderelector.NewFactory().Type():                     "github.com/open-telemetry/opentelemetry-collector-contrib/extension/k8sleaderelector v0.166.0",
+		k8sobserver.NewFactory().Type():                          "github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer/k8sobserver v0.166.0",
+		oauth2clientauthextension.NewFactory().Type():            "github.com/open-telemetry/opentelemetry-collector-contrib/extension/oauth2clientauthextension v0.166.0",
+		opampextension.NewFactory().Type():                       "github.com/open-telemetry/opentelemetry-collector-contrib/extension/opampextension v0.166.0",
+		pprofextension.NewFactory().Type():                       "github.com/open-telemetry/opentelemetry-collector-contrib/extension/pprofextension v0.166.0",
+		textencodingextension.NewFactory().Type():                "github.com/open-telemetry/opentelemetry-collector-contrib/extension/encoding/textencodingextension v0.166.0",
+		zpagesextension.NewFactory().Type():                      "go.opentelemetry.io/collector/extension/zpagesextension v0.166.0",
+		splunkauthextension.NewFactory().Type():                  "github.com/signalfx/splunk-otel-collector v0.166.0",
+		configsourcetelemetryextension.NewFactory().Type():       "github.com/signalfx/splunk-otel-collector v0.166.0",
+		oracleencodingextension.NewFactory().Type():              "github.com/signalfx/splunk-otel-collector/pkg/extension/oracleencodingextension v0.166.0",
+		smartagentextension.NewFactory().Type():                  "github.com/signalfx/splunk-otel-collector/pkg/extension/smartagentextension v0.166.0",
+		diskqueuestorageextension.NewFactory().Type():            "github.com/signalfx/splunk-otel-collector v0.166.0",
 	})
 
 	factories.Receivers, err = otelcol.MakeFactoryMap[receiver.Factory](
@@ -333,92 +334,92 @@ func components() (otelcol.Factories, error) {
 		return otelcol.Factories{}, err
 	}
 	factories.ReceiverModules = makeModulesMap(factories.Receivers, map[component.Type]string{
-		activedirectorydsreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/activedirectorydsreceiver v0.166.0",
-		apachereceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/apachereceiver v0.166.0",
-		apachesparkreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/apachesparkreceiver v0.166.0",
-		awscloudwatchreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/awscloudwatchreceiver v0.166.0",
-		awscontainerinsightreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/awscontainerinsightreceiver v0.166.0",
+		activedirectorydsreceiver.NewFactory().Type():      "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/activedirectorydsreceiver v0.166.0",
+		apachereceiver.NewFactory().Type():                 "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/apachereceiver v0.166.0",
+		apachesparkreceiver.NewFactory().Type():            "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/apachesparkreceiver v0.166.0",
+		awscloudwatchreceiver.NewFactory().Type():          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/awscloudwatchreceiver v0.166.0",
+		awscontainerinsightreceiver.NewFactory().Type():    "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/awscontainerinsightreceiver v0.166.0",
 		awsecscontainermetricsreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/awsecscontainermetricsreceiver v0.166.0",
-		azureblobreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/azureblobreceiver v0.166.0",
-		azureeventhubreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/azureeventhubreceiver v0.166.0",
-		azuremonitorreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/azuremonitorreceiver v0.166.0",
-		carbonreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/carbonreceiver v0.166.0",
-		chronyreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/chronyreceiver v0.166.0",
-		ciscoosreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/ciscoosreceiver v0.166.0",
-		cloudfoundryreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/cloudfoundryreceiver v0.166.0",
-		collectdreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/collectdreceiver v0.166.0",
-		dnscheckreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/dnscheckreceiver v0.166.0",
-		dockerstatsreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/dockerstatsreceiver v0.166.0",
-		elasticsearchreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/elasticsearchreceiver v0.166.0",
-		filelogreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/filelogreceiver v0.166.0",
-		filestatsreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/filestatsreceiver v0.166.0",
-		fluentforwardreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/fluentforwardreceiver v0.166.0",
-		googlecloudpubsubreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/googlecloudpubsubreceiver v0.166.0",
-		haproxyreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/haproxyreceiver v0.166.0",
-		hostmetricsreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/hostmetricsreceiver v0.166.0",
-		httpcheckreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/httpcheckreceiver v0.166.0",
-		icmpcheckreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/icmpcheckreceiver v0.166.0",
-		iisreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/iisreceiver v0.166.0",
-		influxdbreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/influxdbreceiver v0.166.0",
-		jaegerreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/jaegerreceiver v0.166.0",
-		journaldreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/journaldreceiver v0.166.0",
-		k8sclusterreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/k8sclusterreceiver v0.166.0",
-		k8seventsreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/k8seventsreceiver v0.166.0",
-		k8sobjectsreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/k8sobjectsreceiver v0.166.0",
-		kafkametricsreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/kafkametricsreceiver v0.166.0",
-		kafkareceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/kafkareceiver v0.166.0",
-		kubeletstatsreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/kubeletstatsreceiver v0.166.0",
-		memcachedreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/memcachedreceiver v0.166.0",
-		mongodbatlasreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/mongodbatlasreceiver v0.166.0",
-		mongodbreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/mongodbreceiver v0.166.0",
-		mysqlreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/mysqlreceiver v0.166.0",
-		nginxreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/nginxreceiver v0.166.0",
-		nopreceiver.NewFactory().Type(): "go.opentelemetry.io/collector/receiver/nopreceiver v0.166.0",
-		ntpreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/ntpreceiver v0.166.0",
-		oracledbreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/oracledbreceiver v0.166.0",
-		otlpreceiver.NewFactory().Type(): "go.opentelemetry.io/collector/receiver/otlpreceiver v0.166.0",
-		postgresqlreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/postgresqlreceiver v0.166.0",
-		pprofreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/pprofreceiver v0.166.0",
-		prometheusreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver v0.166.0",
-		prometheusremotewritereceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusremotewritereceiver v0.166.0",
-		purefareceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/purefareceiver v0.166.0",
-		rabbitmqreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/rabbitmqreceiver v0.166.0",
-		receivercreator.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/receivercreator v0.166.0",
-		redisreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/redisreceiver v0.166.0",
-		saphanareceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/saphanareceiver v0.166.0",
-		simpleprometheusreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/simpleprometheusreceiver v0.166.0",
-		snmpreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/snmpreceiver v0.166.0",
-		snowflakereceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/snowflakereceiver v0.166.0",
-		splunkenterprisereceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/splunkenterprisereceiver v0.166.0",
-		splunkhecreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/splunkhecreceiver v0.166.0",
-		sqlqueryreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/sqlqueryreceiver v0.166.0",
-		sqlserverreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/sqlserverreceiver v0.166.0",
-		sshcheckreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/sshcheckreceiver v0.166.0",
-		statsdreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/statsdreceiver v0.166.0",
-		syslogreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/syslogreceiver v0.166.0",
-		systemdreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/systemdreceiver v0.166.0",
-		tcpcheckreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/tcpcheckreceiver v0.166.0",
-		tcplogreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/tcplogreceiver v0.166.0",
-		tlscheckreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/tlscheckreceiver v0.166.0",
-		udplogreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/udplogreceiver v0.166.0",
-		vcenterreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/vcenterreceiver v0.166.0",
-		windowseventlogreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/windowseventlogreceiver v0.166.0",
-		windowsperfcountersreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/windowsperfcountersreceiver v0.166.0",
-		windowsservicereceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/windowsservicereceiver v0.166.0",
-		yanggrpcreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/yanggrpcreceiver v0.166.0",
-		zipkinreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/zipkinreceiver v0.166.0",
-		zookeeperreceiver.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/zookeeperreceiver v0.166.0",
-		discoveryreceiver.NewFactory().Type(): "github.com/signalfx/splunk-otel-collector v0.166.0",
-		gnmireceiver.NewFactory().Type(): "github.com/signalfx/splunk-otel-collector v0.166.0",
-		promqlreceiver.NewFactory().Type(): "github.com/signalfx/splunk-otel-collector v0.166.0",
-		ptpreceiver.NewFactory().Type(): "github.com/signalfx/splunk-otel-collector v0.166.0",
-		smartagentreceiver.NewFactory().Type(): "github.com/signalfx/splunk-otel-collector/pkg/receiver/smartagentreceiver v0.166.0",
-		splunkmonitor.NewFactory().Type(): "github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0",
-		splunktcp.NewFactory().Type(): "github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0",
-		splunkudp.NewFactory().Type(): "github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0",
-		splunkscript.NewFactory().Type(): "github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0",
-		splunkbatch.NewFactory().Type(): "github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0",
-		splunkwineventlog.NewFactory().Type(): "github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0",
+		azureblobreceiver.NewFactory().Type():              "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/azureblobreceiver v0.166.0",
+		azureeventhubreceiver.NewFactory().Type():          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/azureeventhubreceiver v0.166.0",
+		azuremonitorreceiver.NewFactory().Type():           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/azuremonitorreceiver v0.166.0",
+		carbonreceiver.NewFactory().Type():                 "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/carbonreceiver v0.166.0",
+		chronyreceiver.NewFactory().Type():                 "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/chronyreceiver v0.166.0",
+		ciscoosreceiver.NewFactory().Type():                "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/ciscoosreceiver v0.166.0",
+		cloudfoundryreceiver.NewFactory().Type():           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/cloudfoundryreceiver v0.166.0",
+		collectdreceiver.NewFactory().Type():               "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/collectdreceiver v0.166.0",
+		dnscheckreceiver.NewFactory().Type():               "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/dnscheckreceiver v0.166.0",
+		dockerstatsreceiver.NewFactory().Type():            "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/dockerstatsreceiver v0.166.0",
+		elasticsearchreceiver.NewFactory().Type():          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/elasticsearchreceiver v0.166.0",
+		filelogreceiver.NewFactory().Type():                "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/filelogreceiver v0.166.0",
+		filestatsreceiver.NewFactory().Type():              "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/filestatsreceiver v0.166.0",
+		fluentforwardreceiver.NewFactory().Type():          "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/fluentforwardreceiver v0.166.0",
+		googlecloudpubsubreceiver.NewFactory().Type():      "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/googlecloudpubsubreceiver v0.166.0",
+		haproxyreceiver.NewFactory().Type():                "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/haproxyreceiver v0.166.0",
+		hostmetricsreceiver.NewFactory().Type():            "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/hostmetricsreceiver v0.166.0",
+		httpcheckreceiver.NewFactory().Type():              "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/httpcheckreceiver v0.166.0",
+		icmpcheckreceiver.NewFactory().Type():              "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/icmpcheckreceiver v0.166.0",
+		iisreceiver.NewFactory().Type():                    "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/iisreceiver v0.166.0",
+		influxdbreceiver.NewFactory().Type():               "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/influxdbreceiver v0.166.0",
+		jaegerreceiver.NewFactory().Type():                 "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/jaegerreceiver v0.166.0",
+		journaldreceiver.NewFactory().Type():               "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/journaldreceiver v0.166.0",
+		k8sclusterreceiver.NewFactory().Type():             "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/k8sclusterreceiver v0.166.0",
+		k8seventsreceiver.NewFactory().Type():              "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/k8seventsreceiver v0.166.0",
+		k8sobjectsreceiver.NewFactory().Type():             "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/k8sobjectsreceiver v0.166.0",
+		kafkametricsreceiver.NewFactory().Type():           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/kafkametricsreceiver v0.166.0",
+		kafkareceiver.NewFactory().Type():                  "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/kafkareceiver v0.166.0",
+		kubeletstatsreceiver.NewFactory().Type():           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/kubeletstatsreceiver v0.166.0",
+		memcachedreceiver.NewFactory().Type():              "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/memcachedreceiver v0.166.0",
+		mongodbatlasreceiver.NewFactory().Type():           "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/mongodbatlasreceiver v0.166.0",
+		mongodbreceiver.NewFactory().Type():                "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/mongodbreceiver v0.166.0",
+		mysqlreceiver.NewFactory().Type():                  "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/mysqlreceiver v0.166.0",
+		nginxreceiver.NewFactory().Type():                  "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/nginxreceiver v0.166.0",
+		nopreceiver.NewFactory().Type():                    "go.opentelemetry.io/collector/receiver/nopreceiver v0.166.0",
+		ntpreceiver.NewFactory().Type():                    "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/ntpreceiver v0.166.0",
+		oracledbreceiver.NewFactory().Type():               "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/oracledbreceiver v0.166.0",
+		otlpreceiver.NewFactory().Type():                   "go.opentelemetry.io/collector/receiver/otlpreceiver v0.166.0",
+		postgresqlreceiver.NewFactory().Type():             "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/postgresqlreceiver v0.166.0",
+		pprofreceiver.NewFactory().Type():                  "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/pprofreceiver v0.166.0",
+		prometheusreceiver.NewFactory().Type():             "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusreceiver v0.166.0",
+		prometheusremotewritereceiver.NewFactory().Type():  "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/prometheusremotewritereceiver v0.166.0",
+		purefareceiver.NewFactory().Type():                 "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/purefareceiver v0.166.0",
+		rabbitmqreceiver.NewFactory().Type():               "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/rabbitmqreceiver v0.166.0",
+		receivercreator.NewFactory().Type():                "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/receivercreator v0.166.0",
+		redisreceiver.NewFactory().Type():                  "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/redisreceiver v0.166.0",
+		saphanareceiver.NewFactory().Type():                "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/saphanareceiver v0.166.0",
+		simpleprometheusreceiver.NewFactory().Type():       "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/simpleprometheusreceiver v0.166.0",
+		snmpreceiver.NewFactory().Type():                   "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/snmpreceiver v0.166.0",
+		snowflakereceiver.NewFactory().Type():              "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/snowflakereceiver v0.166.0",
+		splunkenterprisereceiver.NewFactory().Type():       "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/splunkenterprisereceiver v0.166.0",
+		splunkhecreceiver.NewFactory().Type():              "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/splunkhecreceiver v0.166.0",
+		sqlqueryreceiver.NewFactory().Type():               "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/sqlqueryreceiver v0.166.0",
+		sqlserverreceiver.NewFactory().Type():              "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/sqlserverreceiver v0.166.0",
+		sshcheckreceiver.NewFactory().Type():               "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/sshcheckreceiver v0.166.0",
+		statsdreceiver.NewFactory().Type():                 "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/statsdreceiver v0.166.0",
+		syslogreceiver.NewFactory().Type():                 "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/syslogreceiver v0.166.0",
+		systemdreceiver.NewFactory().Type():                "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/systemdreceiver v0.166.0",
+		tcpcheckreceiver.NewFactory().Type():               "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/tcpcheckreceiver v0.166.0",
+		tcplogreceiver.NewFactory().Type():                 "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/tcplogreceiver v0.166.0",
+		tlscheckreceiver.NewFactory().Type():               "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/tlscheckreceiver v0.166.0",
+		udplogreceiver.NewFactory().Type():                 "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/udplogreceiver v0.166.0",
+		vcenterreceiver.NewFactory().Type():                "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/vcenterreceiver v0.166.0",
+		windowseventlogreceiver.NewFactory().Type():        "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/windowseventlogreceiver v0.166.0",
+		windowsperfcountersreceiver.NewFactory().Type():    "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/windowsperfcountersreceiver v0.166.0",
+		windowsservicereceiver.NewFactory().Type():         "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/windowsservicereceiver v0.166.0",
+		yanggrpcreceiver.NewFactory().Type():               "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/yanggrpcreceiver v0.166.0",
+		zipkinreceiver.NewFactory().Type():                 "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/zipkinreceiver v0.166.0",
+		zookeeperreceiver.NewFactory().Type():              "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/zookeeperreceiver v0.166.0",
+		discoveryreceiver.NewFactory().Type():              "github.com/signalfx/splunk-otel-collector v0.166.0",
+		gnmireceiver.NewFactory().Type():                   "github.com/signalfx/splunk-otel-collector v0.166.0",
+		promqlreceiver.NewFactory().Type():                 "github.com/signalfx/splunk-otel-collector v0.166.0",
+		ptpreceiver.NewFactory().Type():                    "github.com/signalfx/splunk-otel-collector v0.166.0",
+		smartagentreceiver.NewFactory().Type():             "github.com/signalfx/splunk-otel-collector/pkg/receiver/smartagentreceiver v0.166.0",
+		splunkmonitor.NewFactory().Type():                  "github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0",
+		splunktcp.NewFactory().Type():                      "github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0",
+		splunkudp.NewFactory().Type():                      "github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0",
+		splunkscript.NewFactory().Type():                   "github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0",
+		splunkbatch.NewFactory().Type():                    "github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0",
+		splunkwineventlog.NewFactory().Type():              "github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0",
 	})
 
 	factories.Exporters, err = otelcol.MakeFactoryMap[exporter.Factory](
@@ -442,21 +443,21 @@ func components() (otelcol.Factories, error) {
 		return otelcol.Factories{}, err
 	}
 	factories.ExporterModules = makeModulesMap(factories.Exporters, map[component.Type]string{
-		awskinesisexporter.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/awskinesisexporter v0.166.0",
-		awss3exporter.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/awss3exporter v0.166.0",
-		debugexporter.NewFactory().Type(): "go.opentelemetry.io/collector/exporter/debugexporter v0.166.0",
-		fileexporter.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/fileexporter v0.166.0",
-		googlecloudstorageexporter.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/googlecloudstorageexporter v0.166.0",
-		kafkaexporter.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/kafkaexporter v0.166.0",
-		loadbalancingexporter.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/loadbalancingexporter v0.166.0",
-		nopexporter.NewFactory().Type(): "go.opentelemetry.io/collector/exporter/nopexporter v0.166.0",
-		otlpexporter.NewFactory().Type(): "go.opentelemetry.io/collector/exporter/otlpexporter v0.166.0",
-		otlphttpexporter.NewFactory().Type(): "go.opentelemetry.io/collector/exporter/otlphttpexporter v0.166.0",
+		awskinesisexporter.NewFactory().Type():            "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/awskinesisexporter v0.166.0",
+		awss3exporter.NewFactory().Type():                 "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/awss3exporter v0.166.0",
+		debugexporter.NewFactory().Type():                 "go.opentelemetry.io/collector/exporter/debugexporter v0.166.0",
+		fileexporter.NewFactory().Type():                  "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/fileexporter v0.166.0",
+		googlecloudstorageexporter.NewFactory().Type():    "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/googlecloudstorageexporter v0.166.0",
+		kafkaexporter.NewFactory().Type():                 "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/kafkaexporter v0.166.0",
+		loadbalancingexporter.NewFactory().Type():         "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/loadbalancingexporter v0.166.0",
+		nopexporter.NewFactory().Type():                   "go.opentelemetry.io/collector/exporter/nopexporter v0.166.0",
+		otlpexporter.NewFactory().Type():                  "go.opentelemetry.io/collector/exporter/otlpexporter v0.166.0",
+		otlphttpexporter.NewFactory().Type():              "go.opentelemetry.io/collector/exporter/otlphttpexporter v0.166.0",
 		prometheusremotewriteexporter.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/prometheusremotewriteexporter v0.166.0",
-		signalfxexporter.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/signalfxexporter v0.166.0",
-		splunkhecexporter.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/splunkhecexporter v0.166.0",
-		splunkmodinputexporter.NewFactory().Type(): "github.com/signalfx/splunk-otel-collector v0.166.0",
-		splunkhecout.NewFactory().Type(): "github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0",
+		signalfxexporter.NewFactory().Type():              "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/signalfxexporter v0.166.0",
+		splunkhecexporter.NewFactory().Type():             "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/splunkhecexporter v0.166.0",
+		splunkmodinputexporter.NewFactory().Type():        "github.com/signalfx/splunk-otel-collector v0.166.0",
+		splunkhecout.NewFactory().Type():                  "github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0",
 	})
 
 	factories.Processors, err = otelcol.MakeFactoryMap[processor.Factory](
@@ -484,25 +485,25 @@ func components() (otelcol.Factories, error) {
 		return otelcol.Factories{}, err
 	}
 	factories.ProcessorModules = makeModulesMap(factories.Processors, map[component.Type]string{
-		attributesprocessor.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/processor/attributesprocessor v0.166.0",
-		batchprocessor.NewFactory().Type(): "go.opentelemetry.io/collector/processor/batchprocessor v0.166.0",
-		cumulativetodeltaprocessor.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/processor/cumulativetodeltaprocessor v0.166.0",
-		filterprocessor.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/processor/filterprocessor v0.166.0",
-		groupbyattrsprocessor.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/processor/groupbyattrsprocessor v0.166.0",
-		k8sattributesprocessor.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/processor/k8sattributesprocessor v1.5.0",
-		lookupprocessor.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/processor/lookupprocessor v0.166.0",
-		logstransformprocessor.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/processor/logstransformprocessor v0.166.0",
-		memorylimiterprocessor.NewFactory().Type(): "go.opentelemetry.io/collector/processor/memorylimiterprocessor v0.166.0",
-		metricsgenerationprocessor.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/processor/metricsgenerationprocessor v0.166.0",
-		metricstransformprocessor.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/processor/metricstransformprocessor v0.166.0",
+		attributesprocessor.NewFactory().Type():           "github.com/open-telemetry/opentelemetry-collector-contrib/processor/attributesprocessor v0.166.0",
+		batchprocessor.NewFactory().Type():                "go.opentelemetry.io/collector/processor/batchprocessor v0.166.0",
+		cumulativetodeltaprocessor.NewFactory().Type():    "github.com/open-telemetry/opentelemetry-collector-contrib/processor/cumulativetodeltaprocessor v0.166.0",
+		filterprocessor.NewFactory().Type():               "github.com/open-telemetry/opentelemetry-collector-contrib/processor/filterprocessor v0.166.0",
+		groupbyattrsprocessor.NewFactory().Type():         "github.com/open-telemetry/opentelemetry-collector-contrib/processor/groupbyattrsprocessor v0.166.0",
+		k8sattributesprocessor.NewFactory().Type():        "github.com/open-telemetry/opentelemetry-collector-contrib/processor/k8sattributesprocessor v1.5.0",
+		lookupprocessor.NewFactory().Type():               "github.com/open-telemetry/opentelemetry-collector-contrib/processor/lookupprocessor v0.166.0",
+		logstransformprocessor.NewFactory().Type():        "github.com/open-telemetry/opentelemetry-collector-contrib/processor/logstransformprocessor v0.166.0",
+		memorylimiterprocessor.NewFactory().Type():        "go.opentelemetry.io/collector/processor/memorylimiterprocessor v0.166.0",
+		metricsgenerationprocessor.NewFactory().Type():    "github.com/open-telemetry/opentelemetry-collector-contrib/processor/metricsgenerationprocessor v0.166.0",
+		metricstransformprocessor.NewFactory().Type():     "github.com/open-telemetry/opentelemetry-collector-contrib/processor/metricstransformprocessor v0.166.0",
 		probabilisticsamplerprocessor.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/processor/probabilisticsamplerprocessor v0.166.0",
-		redactionprocessor.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/processor/redactionprocessor v0.166.0",
-		resourcedetectionprocessor.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/processor/resourcedetectionprocessor v0.166.0",
-		resourceprocessor.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/processor/resourceprocessor v0.166.0",
-		rollingspanlatencyprocessor.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/processor/rollingspanlatencyprocessor v0.166.0",
-		spanprocessor.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/processor/spanprocessor v0.166.0",
-		tailsamplingprocessor.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/processor/tailsamplingprocessor v0.166.0",
-		transformprocessor.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/processor/transformprocessor v0.166.0",
+		redactionprocessor.NewFactory().Type():            "github.com/open-telemetry/opentelemetry-collector-contrib/processor/redactionprocessor v0.166.0",
+		resourcedetectionprocessor.NewFactory().Type():    "github.com/open-telemetry/opentelemetry-collector-contrib/processor/resourcedetectionprocessor v0.166.0",
+		resourceprocessor.NewFactory().Type():             "github.com/open-telemetry/opentelemetry-collector-contrib/processor/resourceprocessor v0.166.0",
+		rollingspanlatencyprocessor.NewFactory().Type():   "github.com/open-telemetry/opentelemetry-collector-contrib/processor/rollingspanlatencyprocessor v0.166.0",
+		spanprocessor.NewFactory().Type():                 "github.com/open-telemetry/opentelemetry-collector-contrib/processor/spanprocessor v0.166.0",
+		tailsamplingprocessor.NewFactory().Type():         "github.com/open-telemetry/opentelemetry-collector-contrib/processor/tailsamplingprocessor v0.166.0",
+		transformprocessor.NewFactory().Type():            "github.com/open-telemetry/opentelemetry-collector-contrib/processor/transformprocessor v0.166.0",
 	})
 
 	factories.Connectors, err = otelcol.MakeFactoryMap[connector.Factory](
@@ -516,11 +517,11 @@ func components() (otelcol.Factories, error) {
 		return otelcol.Factories{}, err
 	}
 	factories.ConnectorModules = makeModulesMap(factories.Connectors, map[component.Type]string{
-		countconnector.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/connector/countconnector v0.166.0",
-		forwardconnector.NewFactory().Type(): "go.opentelemetry.io/collector/connector/forwardconnector v0.166.0",
-		routingconnector.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/connector/routingconnector v0.166.0",
+		countconnector.NewFactory().Type():       "github.com/open-telemetry/opentelemetry-collector-contrib/connector/countconnector v0.166.0",
+		forwardconnector.NewFactory().Type():     "go.opentelemetry.io/collector/connector/forwardconnector v0.166.0",
+		routingconnector.NewFactory().Type():     "github.com/open-telemetry/opentelemetry-collector-contrib/connector/routingconnector v0.166.0",
 		spanmetricsconnector.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/connector/spanmetricsconnector v0.166.0",
-		sumconnector.NewFactory().Type(): "github.com/open-telemetry/opentelemetry-collector-contrib/connector/sumconnector v0.166.0",
+		sumconnector.NewFactory().Type():         "github.com/open-telemetry/opentelemetry-collector-contrib/connector/sumconnector v0.166.0",
 	})
 
 	return factories, nil

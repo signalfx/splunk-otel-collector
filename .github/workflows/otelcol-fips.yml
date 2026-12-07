@@ -173,7 +173,7 @@ jobs:
         with:
           name: otelcol-fips-windows-amd64
           path: ./pkg/otelcol/fips/dist
-      - run: docker build --pull -t otelcol-fips:${{ matrix.WIN_VERSION }} --build-arg BASE_IMAGE=${env:BASE_IMAGE} -f .\cmd\otelcol\fips\Dockerfile.windows .\cmd\otelcol\fips
+      - run: docker build --pull -t otelcol-fips:${{ matrix.WIN_VERSION }} --build-arg BASE_IMAGE=${env:BASE_IMAGE} -f .\pkg\otelcol\fips\Dockerfile.windows .\pkg\otelcol\fips
         env:
           BASE_IMAGE: mcr.microsoft.com/windows/servercore:ltsc${{ matrix.WIN_VERSION }}
       - name: Ensure the collector container can run with the default config

@@ -110,7 +110,7 @@ func main() {
 	metadataDir := filepath.Join(filepath.Dir(thisFile), "metadata")
 	projectRoot := filepath.Join(filepath.Dir(thisFile), "..", "..")
 	bundleDir := filepath.Join(projectRoot, "internal", "confmapprovider", "discovery", "bundle.d")
-	configDLinuxDir := filepath.Join(projectRoot, "cmd", "otelcol", "config", "collector", "config.d.linux")
+	configDLinuxDir := filepath.Join(projectRoot, "pkg", "otelcol", "config", "collector", "config.d.linux")
 
 	// Generate properties files for extensions
 	extensions := loadExtensionMetadata(filepath.Join(metadataDir, "extensions"))

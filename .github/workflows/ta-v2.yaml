@@ -43,8 +43,8 @@ jobs:
           make GOOS=linux GOARCH=amd64 otelcol
           install -D bin/otelcol_linux_amd64 packaging/ta-v2/assets/linux_x86_64/bin/Splunk_TA_otel
 
-          make GOOS=windows GOARCH=amd64 otelcol
-          install -D bin/otelcol_windows_amd64 packaging/ta-v2/assets/windows_x86_64/bin/Splunk_TA_otel.exe
+          make GOOS=windows GOARCH=amd64 EXTENSION=.exe otelcol
+          install -D bin/otelcol_windows_amd64.exe packaging/ta-v2/assets/windows_x86_64/bin/Splunk_TA_otel.exe
 
       - name: Package TA v2
         working-directory: packaging/ta-v2

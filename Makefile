@@ -17,7 +17,7 @@ GOOS=$(shell go env GOOS)
 
 FIPS140_CERTIFIED_VERSION?=v1.0.0
 
-FIND_MOD_ARGS=-type f -name "go.mod"  -not -path "./packaging/technical-addon/*"
+FIND_MOD_ARGS=-type f -name "go.mod" -not -path "./_build/*" -not -path "./packaging/technical-addon/*"
 TO_MOD_DIR=dirname {} \; | sort | egrep  '^./'
 
 ALL_MODS := $(shell find . $(FIND_MOD_ARGS) -exec $(TO_MOD_DIR)) $(PWD)

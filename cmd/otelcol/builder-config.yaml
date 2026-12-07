@@ -208,3 +208,8 @@ providers:
 telemetry:
   gomod: go.opentelemetry.io/collector/service v0.166.0
   import: go.opentelemetry.io/collector/service/telemetry/otelconftelemetry
+
+replaces:
+  - github.com/signalfx/splunk-otel-collector/baseline => ../../baseline
+  - github.com/signalfx/splunk-otel-collector/pkg/otelcol => ../../pkg/otelcol
+  - github.com/signalfx/splunk-otel-collector/pkg/splunkconf => ../../pkg/splunkconf

@@ -122,14 +122,14 @@ jobs:
       - name: Build docker image
         run: |
           $ErrorActionPreference = 'Stop'
-          Copy-Item .\bin\otelcol_windows_amd64.exe .\cmd\otelcol\otelcol.exe
+          Copy-Item .\bin\otelcol_windows_amd64.exe .\pkg\otelcol\otelcol.exe
           if ("${{ matrix.OS }}" -eq "windows-2025") {
             $base_image = "mcr.microsoft.com/windows/servercore:ltsc2025"
           } else {
             $base_image = "mcr.microsoft.com/windows/servercore:ltsc2022"
           }
-          docker build -t otelcol-windows --pull --build-arg BASE_IMAGE=${base_image} -f .\cmd\otelcol\Dockerfile.windows .\cmd\otelcol\
-          Remove-Item .\cmd\otelcol\otelcol.exe
+          docker build -t otelcol-windows --pull --build-arg BASE_IMAGE=${base_image} -f .\pkg\otelcol\Dockerfile.windows .\pkg\otelcol\
+          Remove-Item .\pkg\otelcol\otelcol.exe
       - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         id: anchore-scan
         with:

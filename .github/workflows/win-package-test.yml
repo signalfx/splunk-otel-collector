@@ -10,6 +10,7 @@ on:
       - '.github/workflows/win-package-test.yml'
       - '.github/actions/win-wait-for-docker/**'
       - 'cmd/otelcol/**'
+      - 'pkg/otelcol/**'
       - 'cmd/otelcollauncher/**'
       - 'instrumentation/packaging/dotnet-agent-release.txt'
       - 'internal/**'
@@ -356,7 +357,7 @@ jobs:
               # Temporary workaround until current code in the repository supports the same configuration as the latest officially released version.
               Write-Host "Overwriting collector agent config since latest doesn't support the smartagent extension"
               $dest_config_path = "${Env:ProgramData}\Splunk\OpenTelemetry Collector\agent_config.yaml"
-              $source_config_path = "${{ github.workspace }}\cmd\otelcol\config\collector\agent_config.yaml"
+              $source_config_path = "${{ github.workspace }}\pkg\otelcol\config\collector\agent_config.yaml"
               Copy-Item -Path $source_config_path -Destination $dest_config_path -Force
             }
             write-host "Upgrading $choco_file_name ..."
@@ -426,14 +427,14 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Stop'
-          Copy-Item .\bin\otelcol_windows_amd64.exe .\cmd\otelcol\otelcol.exe
+          Copy-Item .\bin\otelcol_windows_amd64.exe .\pkg\otelcol\otelcol.exe
           if ("${{ matrix.OS }}" -eq "windows-2025") {
             $base_image = "mcr.microsoft.com/windows/servercore:ltsc2025"
           } else {
             $base_image = "mcr.microsoft.com/windows/servercore:ltsc2022"
           }
-          docker build -t otelcol-windows --build-arg BASE_IMAGE=$base_image -f .\cmd\otelcol\Dockerfile.windows .\cmd\otelcol\
-          Remove-Item .\cmd\otelcol\otelcol.exe
+          docker build -t otelcol-windows --build-arg BASE_IMAGE=$base_image -f .\pkg\otelcol\Dockerfile.windows .\pkg\otelcol\
+          Remove-Item .\pkg\otelcol\otelcol.exe
 
       - name: Run docker image
         shell: powershell

@@ -12,6 +12,7 @@ on:
       - '.github/workflows/reusable-build-package.yml'
       - '.github/workflows/reusable-build-instrumentation-package.yml'
       - 'cmd/otelcol/**'
+      - 'pkg/otelcol/**'
       - 'internal/**'
       - 'instrumentation/**'
       - 'packaging/fpm/**'

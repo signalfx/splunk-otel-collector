@@ -8,6 +8,7 @@ on:
     paths:
       - '.github/workflows/auto-instrumentation.yml'
       - 'cmd/otelcol/**'
+      - 'pkg/otelcol/**'
       - 'instrumentation/**'
       - 'internal/**'
       - '!**.md'

@@ -10,6 +10,7 @@ on:
       - '.github/workflows/nomad.yml'
       - 'internal/components/**'
       - 'cmd/otelcol/**'
+      - 'pkg/otelcol/**'
       - '!**.md'
 
 permissions:

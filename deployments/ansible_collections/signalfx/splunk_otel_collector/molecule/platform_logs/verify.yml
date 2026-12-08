@@ -59,7 +59,9 @@
     - name: Assert the packaged logs config defaults to the main index
       ansible.builtin.assert:
         that:
-          - (platform_logs_config.content | b64decode | from_yaml)['exporters']['splunk_hec/logs']['index'] == '${env:SPLUNK_PLATFORM_LOGS_INDEX:-main}'
+          - >-
+            (platform_logs_config.content | b64decode | from_yaml)['exporters']['splunk_hec/logs']['index']
+            == '${env:SPLUNK_PLATFORM_LOGS_INDEX:-main}'
 
     - name: Assert the override is merged into the Platform logs config
       ansible.builtin.assert:

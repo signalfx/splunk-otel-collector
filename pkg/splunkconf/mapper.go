@@ -70,6 +70,22 @@ type InputMapper interface {
 	MapInputs(Conf) (map[string]component.Config, error)
 }
 
+// InputMapperWithSettings is an optional extension for receivers that need
+// effective shared policy or group multiple input stanzas into one instance.
+// InputMapperSettings declares which shared inputs.conf and server.conf stanzas
+// to load and whether to resolve SPLUNK_BINDIP. Shared inputs.conf settings are
+// available even if disabled filtering removed them from the input tree.
+// A mapper can request no settings when it has no matching enabled inputs.
+//
+// MapInputsWithSettings receives the absolute configuration root and the
+// requested settings. Its second result lists the contributing input stanza
+// names for each instance key. A stanza may be claimed only once.
+type InputMapperWithSettings interface {
+	InputMapper
+	InputMapperSettings(Conf) (inputGlobals, serverStanzas []string, bindIP bool)
+	MapInputsWithSettings(tree Conf, root string, inputGlobals map[string]conf.Params, server conf.Map, bindIP string) (map[string]component.Config, map[string][]string, error)
+}
+
 // MappingReceiverFactory is a receiver factory that maps its own .conf inputs.
 // Registration takes the factory rather than a bare InputMapper so the type the
 // instances are emitted under comes from the factory itself and cannot disagree

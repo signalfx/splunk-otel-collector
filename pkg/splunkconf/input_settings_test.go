@@ -1,0 +1,105 @@
+// Copyright Splunk, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
+package splunkconf
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/collector/component"
+	"go.opentelemetry.io/collector/receiver"
+
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
+)
+
+type settingsMapper struct {
+	receiver.Factory
+	mapResolved func(Conf, string, map[string]conf.Params, conf.Map, string) (map[string]component.Config, map[string][]string, error)
+}
+
+func (m settingsMapper) MapInputs(Conf) (map[string]component.Config, error) {
+	panic("the provider must use the settings mapper")
+}
+
+func (m settingsMapper) InputMapperSettings(Conf) ([]string, []string, bool) {
+	return []string{"SSL", "splunktcp"}, []string{"general", "sslConfig"}, true
+}
+
+func (m settingsMapper) MapInputsWithSettings(tree Conf, root string, globals map[string]conf.Params, server conf.Map, bindIP string) (map[string]component.Config, map[string][]string, error) {
+	return m.mapResolved(tree, root, globals, server, bindIP)
+}
+
+func TestInputSettingsAndGroupedClaims(t *testing.T) {
+	root := t.TempDir()
+	for rel, body := range map[string]string{
+		"system/default/inputs.conf": "[default]\ndisabled=true\n[SSL]\nrequireClientCert=true\n[splunktcp]\nacceptFrom=!*\n",
+		"system/local/inputs.conf":   "[tcp:1514]\ndisabled=false\n[tcp://127.0.0.1:1514]\ndisabled=false\n[script://ignored]\ndisabled=false",
+		"system/default/server.conf": "[sslConfig]\nsslRootCAPath=default.pem\n[general]\nlistenOnIPv6=yes\n[excluded]\nkey=value\n",
+		"system/local/server.conf":   "[sslConfig]\nsslRootCAPath=local.pem\n",
+		"splunk-launch.conf":         "SPLUNK_BINDIP=127.0.0.1\n",
+	} {
+		path := filepath.Join(root, rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+		require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
+	}
+	t.Setenv("SPLUNK_BINDIP", "127.0.0.2")
+	dirs := ConfRootDirs(root)
+	inputs, schemeDefaults, err := ReadInputs(dirs)
+	require.NoError(t, err)
+	tree, err := newConf(root, inputs, schemeDefaults)
+	require.NoError(t, err)
+	typeID := component.MustNewType("test_raw")
+	mapper := settingsMapper{Factory: receiver.NewFactory(typeID, func() component.Config { return &struct{}{} })}
+	mapper.mapResolved = func(got Conf, confRoot string, globals map[string]conf.Params, server conf.Map, bindIP string) (map[string]component.Config, map[string][]string, error) {
+		require.Equal(t, tree, got)
+		require.Equal(t, root, confRoot)
+		require.True(t, globals["SSL"].Bool("requireClientCert", false))
+		acl := globals["splunktcp"].Get("acceptFrom")
+		require.NotNil(t, acl)
+		require.Equal(t, "!*", acl.Value)
+		require.Len(t, server, 2)
+		require.Equal(t, "local.pem", server["sslConfig"]["sslRootCAPath"])
+		require.Equal(t, "yes", server["general"]["listenOnIPv6"])
+		require.Equal(t, "127.0.0.1", bindIP)
+		return map[string]component.Config{"one-raw-socket": &struct{}{}},
+			map[string][]string{"one-raw-socket": {"tcp:1514", "tcp://127.0.0.1:1514"}}, nil
+	}
+	p := &provider{inputMappers: []MappingReceiverFactory{mapper}}
+	source := inputSource{root: root, dirs: dirs, beforeFiltering: inputs}
+	out, skipped, err := p.mapInputs(tree, source)
+	require.NoError(t, err)
+	require.Len(t, out, 1)
+	require.Equal(t, "test_raw/"+stableName("one-raw-socket"), out[0].id)
+	require.Equal(t, []string{"script://ignored"}, skipped)
+
+	p.inputMappers = append(p.inputMappers, mapper)
+	_, _, err = p.mapInputs(tree, source)
+	require.ErrorContains(t, err, "claimed by both")
+}
+
+func TestReadBindIP(t *testing.T) {
+	t.Setenv("SPLUNK_BINDIP", "127.0.0.2")
+	for _, tt := range []struct {
+		name   string
+		launch string
+		want   string
+	}{
+		{name: "missing launch file", want: "127.0.0.2"},
+		{name: "missing launch setting", launch: "SPLUNK_HOME=/opt/splunk\n", want: "127.0.0.2"},
+		{name: "launch setting overrides environment", launch: "SPLUNK_BINDIP=127.0.0.1\n", want: "127.0.0.1"},
+		{name: "empty launch setting clears environment", launch: "SPLUNK_BINDIP=\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			if tt.launch != "" {
+				require.NoError(t, os.WriteFile(filepath.Join(root, "splunk-launch.conf"), []byte(tt.launch), 0o600))
+			}
+			got, err := readBindIP(root)
+			require.NoError(t, err)
+			require.Equal(t, tt.want, got)
+		})
+	}
+}

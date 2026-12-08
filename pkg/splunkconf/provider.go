@@ -155,7 +155,7 @@ func (p *provider) build(confRoot, pipeline string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	recvs, skipped, err := p.mapInputs(tree)
+	recvs, skipped, err := p.mapInputs(tree, inputSource{root: confRoot, dirs: dirs, beforeFiltering: inputs})
 	if err != nil {
 		return nil, err
 	}

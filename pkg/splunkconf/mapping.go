@@ -146,17 +146,22 @@ func newConf(confRoot string, inputs []conf.Input, schemeDefaults map[string]con
 // mapper must not decide: the component ID, which has to stay a pure function
 // of stanza identity, and ownership, which has to be exactly one mapper per
 // stanza.
-func (p *provider) mapInputs(tree Conf) (out []emitted, skipped []string, err error) {
+func (p *provider) mapInputs(tree Conf, source inputSource) (out []emitted, skipped []string, err error) {
 	claimedBy := map[string]string{}
 	for _, m := range p.inputMappers {
 		typeStr := m.Type().String()
-		instances, mapErr := m.MapInputs(tree)
-		if mapErr != nil {
-			return nil, nil, fmt.Errorf("splunkconf: %s: %w", typeStr, mapErr)
+		var claimed []emitted
+		if extended, ok := m.(InputMapperWithSettings); ok {
+			claimed, err = source.mapInputs(tree, extended, typeStr, claimedBy)
+		} else {
+			var instances map[string]component.Config
+			instances, err = m.MapInputs(tree)
+			if err == nil {
+				claimed, err = claim(claimedBy, typeStr, instances)
+			}
 		}
-		claimed, claimErr := claim(claimedBy, typeStr, instances)
-		if claimErr != nil {
-			return nil, nil, fmt.Errorf("splunkconf: %w", claimErr)
+		if err != nil {
+			return nil, nil, fmt.Errorf("splunkconf: %s: %w", typeStr, err)
 		}
 		out = append(out, claimed...)
 	}

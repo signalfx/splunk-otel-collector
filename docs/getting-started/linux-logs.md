@@ -19,8 +19,9 @@ sudo sh /tmp/splunk-otel-collector.sh --splunk-platform-token "<your-hec-token>"
 
 For new Platform-only installs, manage the Collector with the OpAMP Supervisor by including `--with-supervisor` and the
 bearer token used by Splunk Platform agent management. This token is separate from the HEC token. The installer stores
-the token, and the launcher derives the HTTPS OpAMP endpoint from the Platform URL using the same host on port `8089`
-and the path `/services/tenant/agent-management/v2/opamp/otel`:
+the token, and the launcher derives the OpAMP endpoint from the Platform URL using its scheme, the same host on port
+`8089`, and the path `/services/tenant/agent-management/v2/opamp/otel`. HTTPS is recommended because the OpAMP bearer
+token is sent with this connection:
 
 ```sh
 sudo sh /tmp/splunk-otel-collector.sh --splunk-platform-token "<your-hec-token>" \
@@ -43,8 +44,8 @@ SPLUNK_OPAMP_SUPERVISOR_ENABLED=true
 SPLUNK_PLATFORM_OPAMP_TOKEN=<your-opamp-bearer-token>
 ```
 
-The existing `SPLUNK_PLATFORM_URL` value supplies the host for the HTTPS OpAMP endpoint. Configure the host to trust
-the issuing CA before enabling the Supervisor. Then restart the service:
+The existing `SPLUNK_PLATFORM_URL` value supplies the scheme and host for the OpAMP endpoint. When using HTTPS, configure
+the host to trust the issuing CA before enabling the Supervisor. Then restart the service:
 
 ```sh
 sudo systemctl restart splunk-otel-collector

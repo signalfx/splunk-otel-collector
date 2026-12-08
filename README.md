@@ -165,13 +165,20 @@ as a reference.
 
 Platform-only Linux log installations can now be managed with the OpAMP Supervisor. For a new installation, pass
 `--with-supervisor` and `--splunk-platform-opamp-token <token>` to the installer. The OpAMP bearer token is separate
-from the HEC token, and the installer derives the Platform OpAMP endpoint from `--splunk-platform-url`.
+from the HEC token, and the installer derives the Platform OpAMP endpoint from `--splunk-platform-url`, including its
+HTTP or HTTPS scheme. HTTPS is recommended because the OpAMP bearer token is sent with this connection.
+Use the Supervisor when you want Splunk Platform Agent Management to remotely configure Collectors and monitor their
+status and effective configuration across hosts. See the Splunk Enterprise documentation for [remote configuration](https://help.splunk.com/en/splunk-enterprise/administer/update-your-deployment/10.6/monitor-and-manage-opentelemetry-collectors/monitoring-the-status-of-opentelemetry-collectors/remote-configuration-of-opentelemetry-collectors)
+and [monitoring Collector status](https://help.splunk.com/en/splunk-enterprise/administer/update-your-deployment/10.6/monitor-and-manage-opentelemetry-collectors/monitoring-the-status-of-opentelemetry-collectors).
 
 To enable the Supervisor on an existing Platform-only installation, first upgrade the Collector to 0.167.0 or later.
 Then set `SPLUNK_OPAMP_SUPERVISOR_ENABLED=true` and `SPLUNK_PLATFORM_OPAMP_TOKEN=<token>` in
 `/etc/otel/collector/splunk-otel-collector.conf` and restart the service. The existing `SPLUNK_PLATFORM_URL` supplies
-the host for the HTTPS OpAMP endpoint. See the [Linux log collection guide](docs/getting-started/linux-logs.md) for
-details.
+the host for the OpAMP endpoint. See the [Linux log collection guide](docs/getting-started/linux-logs.md) for details.
+
+To stop running the Collector under the Supervisor, set `SPLUNK_OPAMP_SUPERVISOR_ENABLED=false` in
+`/etc/otel/collector/splunk-otel-collector.conf` and restart the service. Remote configuration delivered through the
+Supervisor is no longer applied.
 
 ### Upgrading to 0.160.0
 

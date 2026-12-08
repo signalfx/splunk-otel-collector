@@ -558,7 +558,7 @@ func platformOpAMPEndpoint(platformURL string) (string, error) {
 	}
 
 	endpoint := url.URL{
-		Scheme: "https",
+		Scheme: strings.ToLower(parsed.Scheme),
 		Host:   net.JoinHostPort(parsed.Hostname(), "8089"),
 		Path:   "/services/tenant/agent-management/v2/opamp/otel",
 	}

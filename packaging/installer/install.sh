@@ -1698,7 +1698,7 @@ parse_args_and_install() {
       case "$splunk_platform_url" in
         http://*|https://*) ;;
         *)
-          echo "[ERROR] --splunk-platform-url must start with http:// or https:// to derive the HTTPS Platform OpAMP endpoint." >&2
+          echo "[ERROR] --splunk-platform-url must start with http:// or https:// to derive the Platform OpAMP endpoint." >&2
           exit 1
           ;;
       esac

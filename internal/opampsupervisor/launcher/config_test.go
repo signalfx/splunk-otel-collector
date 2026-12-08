@@ -895,9 +895,9 @@ func TestPlatformOpAMPEndpoint(t *testing.T) {
 			want:        "https://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel",
 		},
 		{
-			name:        "uses HTTPS when the HEC URL uses HTTP",
+			name:        "uses HTTP when the HEC URL uses HTTP",
 			platformURL: "http://splunk.example.com:8088/services/collector",
-			want:        "https://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel",
+			want:        "http://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel",
 		},
 		{
 			name:        "supports IPv6 hosts",

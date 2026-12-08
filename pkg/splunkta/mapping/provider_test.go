@@ -784,7 +784,7 @@ func TestRegisteredOutputMapper(t *testing.T) {
 
 	const s2sID = "splunk_s2s/tcpout-primary-bc98bd6f"
 	_, expIDs := pipelineIDs(t, resolved, "logs/uf")
-	require.Equal(t, []string{"splunkta_hecout/hecout-d6a24a0d", s2sID}, expIDs)
+	require.Equal(t, []string{s2sID, "splunkta_hecout/hecout-d6a24a0d"}, expIDs)
 
 	exporters, err := resolved.Sub("exporters")
 	require.NoError(t, err)

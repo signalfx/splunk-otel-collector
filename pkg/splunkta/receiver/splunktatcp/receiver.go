@@ -25,7 +25,7 @@ import (
 )
 
 // TypeStr is the UF-native TCP receiver type.
-const TypeStr = "splunkta_tcp"
+const TypeStr = "splunk_ta_tcp"
 
 // Config is the UF-native, confmap-serializable TCP receiver config. Stanza
 // params with no modeled field land in Extra and are passed through to
@@ -48,7 +48,7 @@ type Config struct {
 // one.
 func (c *Config) Validate() error {
 	if c.Port <= 0 || c.Port > 65535 {
-		return fmt.Errorf("splunkta_tcp: port must be between 1 and 65535, got %d", c.Port)
+		return fmt.Errorf("splunk_ta_tcp: port must be between 1 and 65535, got %d", c.Port)
 	}
 	return nil
 }

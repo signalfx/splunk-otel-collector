@@ -26,7 +26,7 @@ import (
 )
 
 // TypeStr is the UF-native HEC output exporter type.
-const TypeStr = "splunkta_hecout"
+const TypeStr = "splunk_ta_hecout"
 
 // Config field names match the splunkhec keys they are handed to.
 type Config struct {
@@ -57,10 +57,10 @@ func ConfigFromOutput(out conf.Output) *Config {
 
 func (c *Config) Validate() error {
 	if c.Endpoint == "" {
-		return errors.New("splunkta_hecout: endpoint is required")
+		return errors.New("splunk_ta_hecout: endpoint is required")
 	}
 	if c.Token == "" {
-		return errors.New("splunkta_hecout: token is required")
+		return errors.New("splunk_ta_hecout: token is required")
 	}
 	return nil
 }
@@ -77,13 +77,13 @@ func (c *Config) hecConfig(f exporter.Factory) (component.Config, error) {
 		},
 	})
 	if err := sub.Unmarshal(hecCfg); err != nil {
-		return nil, fmt.Errorf("splunkta_hecout: build splunkhec config: %w", err)
+		return nil, fmt.Errorf("splunk_ta_hecout: build splunkhec config: %w", err)
 	}
 	// Core validates this wrapper's Config, not the delegate's, so without this
 	// splunkhec's own checks (a malformed endpoint URL among them) never run.
 	if v, ok := hecCfg.(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
-			return nil, fmt.Errorf("splunkta_hecout: invalid splunkhec config: %w", err)
+			return nil, fmt.Errorf("splunk_ta_hecout: invalid splunkhec config: %w", err)
 		}
 	}
 	return hecCfg, nil

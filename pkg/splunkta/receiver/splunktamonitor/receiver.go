@@ -27,7 +27,7 @@ import (
 )
 
 // TypeStr is the UF-native monitor receiver type.
-const TypeStr = "splunkta_monitor"
+const TypeStr = "splunk_ta_monitor"
 
 // Config is the UF-native, confmap-serializable monitor config. Stanza params
 // with no modeled field land in Extra and are passed through to tabuilder, so an
@@ -51,10 +51,10 @@ type Config struct {
 // the wrong thing.
 func (c *Config) Validate() error {
 	if strings.TrimSpace(c.Path) == "" {
-		return errors.New("splunkta_monitor: path is required")
+		return errors.New("splunk_ta_monitor: path is required")
 	}
 	if c.Truncate < 0 {
-		return fmt.Errorf("splunkta_monitor: truncate must not be negative, got %d", c.Truncate)
+		return fmt.Errorf("splunk_ta_monitor: truncate must not be negative, got %d", c.Truncate)
 	}
 	return nil
 }

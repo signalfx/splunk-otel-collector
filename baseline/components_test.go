@@ -46,7 +46,7 @@ func TestBaselineIsUpstreamOnly(t *testing.T) {
 
 	for _, splunk := range []string{
 		"smartagent",
-		"splunkta_monitor",
+		"splunk_ta_monitor",
 		"discovery",
 		"gnmi",
 		"signalfxgatewayprometheusremotewrite",

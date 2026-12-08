@@ -44,17 +44,17 @@ const (
 // plus a hash of the raw stanza name, so any change to either shows up here.
 var (
 	wantReceivers = []string{
-		"splunkta_batch/batch-var-lib-batch-txt-3fccdf42",
-		"splunkta_monitor/monitor-var-log-bar-with-space-c81f7357",
-		"splunkta_monitor/monitor-var-log-foo-31463e8f",
-		"splunkta_monitor/monitor-var-log-other-log-44426e37",
-		"splunkta_script/script-bin-collect-sh-55e5ff8f",
-		"splunkta_tcp/tcp-0-0-0-0-5514-4c1c5e09",
-		"splunkta_udp/udp-1-5516-3417bfdb",
-		"splunkta_udp/udp-5515-016ce446",
-		"splunkta_wineventlog/wineventlog-application-9a1a225b",
+		"splunk_ta_batch/batch-var-lib-batch-txt-3fccdf42",
+		"splunk_ta_monitor/monitor-var-log-bar-with-space-c81f7357",
+		"splunk_ta_monitor/monitor-var-log-foo-31463e8f",
+		"splunk_ta_monitor/monitor-var-log-other-log-44426e37",
+		"splunk_ta_script/script-bin-collect-sh-55e5ff8f",
+		"splunk_ta_tcp/tcp-0-0-0-0-5514-4c1c5e09",
+		"splunk_ta_udp/udp-1-5516-3417bfdb",
+		"splunk_ta_udp/udp-5515-016ce446",
+		"splunk_ta_wineventlog/wineventlog-application-9a1a225b",
 	}
-	wantExporters = []string{"splunkta_hecout/hecout-d6a24a0d"}
+	wantExporters = []string{"splunk_ta_hecout/hecout-d6a24a0d"}
 )
 
 func receiverFactories() map[string]receiver.Factory {
@@ -200,7 +200,7 @@ func TestEmittedFields(t *testing.T) {
 			// one target. blacklist is unmodeled so it round-trips verbatim rather
 			// than being re-encoded into an exclude list.
 			name: "monitor target is scalar and blacklist survives verbatim",
-			id:   "splunkta_monitor/monitor-var-log-foo-31463e8f",
+			id:   "splunk_ta_monitor/monitor-var-log-foo-31463e8f",
 			want: map[string]any{
 				"path":       "/var/log/foo",
 				"index":      "main",
@@ -212,7 +212,7 @@ func TestEmittedFields(t *testing.T) {
 			// app_dir is what lets a relative script target resolve against the app
 			// that declared it instead of the collector's working directory.
 			name: "script carries the declaring app dir",
-			id:   "splunkta_script/script-bin-collect-sh-55e5ff8f",
+			id:   "splunk_ta_script/script-bin-collect-sh-55e5ff8f",
 			want: map[string]any{
 				"script_filename": "./bin/collect.sh",
 				// app_dir is a filesystem path, so it carries the platform separator.
@@ -224,7 +224,7 @@ func TestEmittedFields(t *testing.T) {
 		{
 			// UF's port-only form ([udp://5515]) means every interface.
 			name: "udp port-only form binds every interface",
-			id:   "splunkta_udp/udp-5515-016ce446",
+			id:   "splunk_ta_udp/udp-5515-016ce446",
 			want: map[string]any{
 				"listen_address": "0.0.0.0",
 				"port":           5515,
@@ -235,7 +235,7 @@ func TestEmittedFields(t *testing.T) {
 			// colons must not be read as the port separator. listen_address is
 			// unbracketed because the receiver re-encodes it with net.JoinHostPort.
 			name: "udp bracketed IPv6 literal keeps its address and port",
-			id:   "splunkta_udp/udp-1-5516-3417bfdb",
+			id:   "splunk_ta_udp/udp-1-5516-3417bfdb",
 			want: map[string]any{
 				"listen_address": "::1",
 				"port":           5516,
@@ -245,7 +245,7 @@ func TestEmittedFields(t *testing.T) {
 			// [WinEventLog://...] is the only input kind whose canonical spelling
 			// is not lowercase, and was previously dropped entirely.
 			name: "WinEventLog stanza maps despite its mixed-case kind",
-			id:   "splunkta_wineventlog/wineventlog-application-9a1a225b",
+			id:   "splunk_ta_wineventlog/wineventlog-application-9a1a225b",
 			want: map[string]any{
 				"event_log_name": "Application",
 				"index":          "wineventlog",
@@ -254,7 +254,7 @@ func TestEmittedFields(t *testing.T) {
 		},
 		{
 			name: "tcp keeps an unmodeled param for the Extra passthrough",
-			id:   "splunkta_tcp/tcp-0-0-0-0-5514-4c1c5e09",
+			id:   "splunk_ta_tcp/tcp-0-0-0-0-5514-4c1c5e09",
 			want: map[string]any{
 				"listen_address": "0.0.0.0",
 				"port":           5514,
@@ -324,7 +324,7 @@ func TestPropsTransformsParity(t *testing.T) {
 	receivers, err := merged.Sub("receivers")
 	require.NoError(t, err)
 
-	sub, err := receivers.Sub("splunkta_tcp/tcp-0-0-0-0-5514-4c1c5e09")
+	sub, err := receivers.Sub("splunk_ta_tcp/tcp-0-0-0-0-5514-4c1c5e09")
 	require.NoError(t, err)
 	cfg := splunktatcp.NewFactory().CreateDefaultConfig().(*splunktatcp.Config)
 	require.NoError(t, sub.Unmarshal(cfg))
@@ -373,19 +373,19 @@ func TestPropsScopedToDeclaringApp(t *testing.T) {
 	}{
 		{
 			name:    "app receiver gets its own props",
-			id:      "splunkta_script/script-bin-collect-sh-55e5ff8f",
+			id:      "splunk_ta_script/script-bin-collect-sh-55e5ff8f",
 			wants:   demoOnly,
 			missing: otherOnly,
 		},
 		{
 			name:    "sibling app receiver gets its own, not the other app's",
-			id:      "splunkta_monitor/monitor-var-log-other-log-44426e37",
+			id:      "splunk_ta_monitor/monitor-var-log-other-log-44426e37",
 			wants:   otherOnly,
 			missing: demoOnly,
 		},
 		{
 			name:    "system receiver gets no app props at all",
-			id:      "splunkta_tcp/tcp-0-0-0-0-5514-4c1c5e09",
+			id:      "splunk_ta_tcp/tcp-0-0-0-0-5514-4c1c5e09",
 			wants:   systemOne,
 			missing: demoOnly,
 		},
@@ -545,7 +545,7 @@ func TestNoUsableInputsReadsFromNop(t *testing.T) {
 
 			recvIDs, expIDs := pipelineIDs(t, resolved, "logs/uf")
 			require.Equal(t, []string{"nop"}, recvIDs)
-			require.Equal(t, []string{"splunkta_hecout/hecout-d6a24a0d"}, expIDs)
+			require.Equal(t, []string{"splunk_ta_hecout/hecout-d6a24a0d"}, expIDs)
 
 			receivers, err := resolved.Sub("receivers")
 			require.NoError(t, err)
@@ -784,7 +784,7 @@ func TestRegisteredOutputMapper(t *testing.T) {
 
 	const s2sID = "splunk_s2s/tcpout-primary-bc98bd6f"
 	_, expIDs := pipelineIDs(t, resolved, "logs/uf")
-	require.Equal(t, []string{s2sID, "splunkta_hecout/hecout-d6a24a0d"}, expIDs)
+	require.Equal(t, []string{s2sID, "splunk_ta_hecout/hecout-d6a24a0d"}, expIDs)
 
 	exporters, err := resolved.Sub("exporters")
 	require.NoError(t, err)
@@ -813,7 +813,7 @@ func TestUnclaimedOutputStanzaIsSkipped(t *testing.T) {
 	require.NoError(t, err)
 
 	_, expIDs := pipelineIDs(t, resolved, "logs/uf")
-	require.Equal(t, []string{"splunkta_hecout/hecout-d6a24a0d"}, expIDs)
+	require.Equal(t, []string{"splunk_ta_hecout/hecout-d6a24a0d"}, expIDs)
 }
 
 func TestShutdownIsANoop(t *testing.T) {
@@ -859,8 +859,8 @@ func TestGlobalStanzasReachEmittedReceivers(t *testing.T) {
 		id             string
 		wantSourcetype string
 	}{
-		{id: "splunkta_monitor/monitor-var-log-a-77c17b38", wantSourcetype: "from_default"},
-		{id: "splunkta_monitor/monitor-var-log-b-82d2526a", wantSourcetype: "own_st"},
+		{id: "splunk_ta_monitor/monitor-var-log-a-77c17b38", wantSourcetype: "from_default"},
+		{id: "splunk_ta_monitor/monitor-var-log-b-82d2526a", wantSourcetype: "own_st"},
 	} {
 		require.Contains(t, ids, tt.id)
 		sub, subErr := receivers.Sub(tt.id)

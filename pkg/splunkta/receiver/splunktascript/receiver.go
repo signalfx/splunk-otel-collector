@@ -26,7 +26,7 @@ import (
 )
 
 // TypeStr is the UF-native scripted input receiver type.
-const TypeStr = "splunkta_script"
+const TypeStr = "splunk_ta_script"
 
 // Config is the UF-native, confmap-serializable script receiver config. Stanza
 // params with no modeled field land in Extra and are passed through to
@@ -51,10 +51,10 @@ type Config struct {
 // against the collector's working directory instead.
 func (c *Config) Validate() error {
 	if strings.TrimSpace(c.ScriptFilename) == "" {
-		return errors.New("splunkta_script: script_filename is required")
+		return errors.New("splunk_ta_script: script_filename is required")
 	}
 	if !filepath.IsAbs(c.ScriptFilename) && strings.TrimSpace(c.AppDir) == "" {
-		return fmt.Errorf("splunkta_script: app_dir is required to resolve the relative script_filename %q", c.ScriptFilename)
+		return fmt.Errorf("splunk_ta_script: app_dir is required to resolve the relative script_filename %q", c.ScriptFilename)
 	}
 	return nil
 }

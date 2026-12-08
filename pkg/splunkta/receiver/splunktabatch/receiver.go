@@ -24,7 +24,7 @@ import (
 )
 
 // TypeStr is the UF-native batch input receiver type.
-const TypeStr = "splunkta_batch"
+const TypeStr = "splunk_ta_batch"
 
 // Config is the UF-native, confmap-serializable batch receiver config. Stanza
 // params with no modeled field land in Extra and are passed through to
@@ -44,7 +44,7 @@ type Config struct {
 // meaningful default.
 func (c *Config) Validate() error {
 	if strings.TrimSpace(c.FilePath) == "" {
-		return errors.New("splunkta_batch: file_path is required")
+		return errors.New("splunk_ta_batch: file_path is required")
 	}
 	return nil
 }

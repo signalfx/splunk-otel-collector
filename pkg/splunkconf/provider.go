@@ -38,6 +38,8 @@ import (
 
 	"go.opentelemetry.io/collector/confmap"
 	"go.uber.org/zap"
+
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
 )
 
 const schemeName = "splunkconf"
@@ -147,16 +149,19 @@ func parseURI(uri string) (confRoot, pipeline string, err error) {
 func (p *provider) build(confRoot, pipeline string) (map[string]any, error) {
 	dirs := ConfRootDirs(confRoot)
 
-	inputs, schemeDefaults, err := ReadInputs(dirs)
+	mergedInputs, err := readMergedInputs(dirs)
 	if err != nil {
 		return nil, fmt.Errorf("splunkconf: read inputs.conf: %w", err)
 	}
 
+	inputs, schemeDefaults := conf.ApplyGlobals(mergedInputs)
 	tree, err := newConf(confRoot, inputs, schemeDefaults)
 	if err != nil {
 		return nil, err
 	}
-	recvs, skipped, err := p.mapInputs(tree, inputSource{root: confRoot, dirs: dirs, beforeFiltering: inputs})
+	recvs, skipped, err := p.mapInputs(tree, inputSource{
+		root: confRoot, dirs: dirs, beforeFolding: mergedInputs, beforeFiltering: inputs,
+	})
 	if err != nil {
 		return nil, err
 	}

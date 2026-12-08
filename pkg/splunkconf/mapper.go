@@ -74,7 +74,9 @@ type InputMapper interface {
 // effective shared policy or group multiple input stanzas into one instance.
 // InputMapperSettings declares which shared inputs.conf and server.conf stanzas
 // to load and whether to resolve SPLUNK_BINDIP. Shared inputs.conf settings are
-// available even if disabled filtering removed them from the input tree.
+// available even if disabled filtering removed them from the input tree. The
+// [default] and bare modular-input defaults stanzas use their merged values
+// before defaults are folded into individual inputs.
 // A mapper can request no settings when it has no matching enabled inputs.
 //
 // MapInputsWithSettings receives the absolute configuration root and the

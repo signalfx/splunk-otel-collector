@@ -11,13 +11,17 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/collector/component"
 	"go.opentelemetry.io/collector/receiver"
+	"go.uber.org/zap"
 
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
 )
 
 type settingsMapper struct {
 	receiver.Factory
-	mapResolved func(Conf, string, map[string]conf.Params, conf.Map, string) (map[string]component.Config, map[string][]string, error)
+	inputGlobals  []string
+	serverStanzas []string
+	bindIP        bool
+	mapResolved   func(Conf, string, map[string]conf.Params, conf.Map, string) (map[string]component.Config, map[string][]string, error)
 }
 
 func (m settingsMapper) MapInputs(Conf) (map[string]component.Config, error) {
@@ -25,7 +29,7 @@ func (m settingsMapper) MapInputs(Conf) (map[string]component.Config, error) {
 }
 
 func (m settingsMapper) InputMapperSettings(Conf) ([]string, []string, bool) {
-	return []string{"SSL", "splunktcp"}, []string{"general", "sslConfig"}, true
+	return m.inputGlobals, m.serverStanzas, m.bindIP
 }
 
 func (m settingsMapper) MapInputsWithSettings(tree Conf, root string, globals map[string]conf.Params, server conf.Map, bindIP string) (map[string]component.Config, map[string][]string, error) {
@@ -52,7 +56,12 @@ func TestInputSettingsAndGroupedClaims(t *testing.T) {
 	tree, err := newConf(root, inputs, schemeDefaults)
 	require.NoError(t, err)
 	typeID := component.MustNewType("test_raw")
-	mapper := settingsMapper{Factory: receiver.NewFactory(typeID, func() component.Config { return &struct{}{} })}
+	mapper := settingsMapper{
+		Factory:       receiver.NewFactory(typeID, func() component.Config { return &struct{}{} }),
+		inputGlobals:  []string{"SSL", "splunktcp"},
+		serverStanzas: []string{"general", "sslConfig"},
+		bindIP:        true,
+	}
 	mapper.mapResolved = func(got Conf, confRoot string, globals map[string]conf.Params, server conf.Map, bindIP string) (map[string]component.Config, map[string][]string, error) {
 		require.Equal(t, tree, got)
 		require.Equal(t, root, confRoot)
@@ -80,6 +89,53 @@ func TestInputSettingsAndGroupedClaims(t *testing.T) {
 	require.ErrorContains(t, err, "claimed by both")
 }
 
+func TestProviderRetainsRequestedInputDefaults(t *testing.T) {
+	root := t.TempDir()
+	for rel, body := range map[string]string{
+		"system/default/inputs.conf": "[default]\nhost=shared-default\ndisabled=true\n[SSL]\nrequireClientCert=true\n" +
+			"[tcp:1514]\nhost=listener\ndisabled=false\n[tcp:1515]\nsource=disabled\n[WinEventLog]\ninterval=60\n" +
+			"[WinEventLog://Application]\ninterval=15\n",
+		"system/local/inputs.conf":  "[default]\nhost=shared-local\n[WinEventLog]\ninterval=30\n",
+		"system/local/outputs.conf": "[tcpout:primary]\nserver=127.0.0.1:9997\n",
+	} {
+		path := filepath.Join(root, rel)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+		require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
+	}
+	mapper := settingsMapper{
+		Factory:      receiver.NewFactory(component.MustNewType("test_raw"), func() component.Config { return &struct{}{} }),
+		inputGlobals: []string{"default", "WinEventLog", "SSL", "missing"},
+		mapResolved: func(tree Conf, _ string, globals map[string]conf.Params, _ conf.Map, _ string) (map[string]component.Config, map[string][]string, error) {
+			require.Len(t, globals, 3)
+			require.Equal(t, &conf.Param{Name: "host", Value: "shared-local"}, globals["default"].Get("host"))
+			require.True(t, globals["default"].Bool("disabled", false))
+			require.Equal(t, &conf.Param{Name: "interval", Value: "30"}, globals["WinEventLog"].Get("interval"))
+			require.Nil(t, globals["WinEventLog"].Get("host"))
+			require.True(t, globals["SSL"].Bool("requireClientCert", false))
+			require.True(t, globals["SSL"].Bool("disabled", false))
+
+			require.Len(t, tree.Inputs, 2)
+			raw, modular := tree.Inputs[0].Configuration.Stanza, tree.Inputs[1].Configuration.Stanza
+			require.Equal(t, "tcp:1514", raw.Name)
+			require.Equal(t, &conf.Param{Name: "host", Value: "listener"}, raw.Params.Get("host"))
+			require.Equal(t, "WinEventLog://Application", modular.Name)
+			require.Equal(t, &conf.Param{Name: "interval", Value: "15"}, modular.Params.Get("interval"))
+			require.Equal(t, &conf.Param{Name: "host", Value: "shared-local"}, modular.Params.Get("host"))
+			return map[string]component.Config{"socket": &struct{}{}}, map[string][]string{"socket": {raw.Name}}, nil
+		},
+	}
+	p := &provider{
+		logger:       zap.NewNop(),
+		inputMappers: []MappingReceiverFactory{mapper},
+		outputMappers: []MappingExporterFactory{
+			outStub("test_output", map[string]component.Config{"tcpout:primary": &struct{}{}}, nil),
+		},
+	}
+	fragment, err := p.build(root, "uf")
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"test_raw/" + stableName("socket"): map[string]any{}}, fragment["receivers"])
+}
+
 func TestMapInputsRejectsNilMapper(t *testing.T) {
 	var typedNil *settingsMapper
 	for _, tt := range []struct {
@@ -104,7 +160,6 @@ func TestMapInputsRejectsNilConfig(t *testing.T) {
 		{Configuration: conf.Configuration{Stanza: conf.Stanza{Name: name}}},
 	}, nil)
 	require.NoError(t, err)
-	t.Setenv("SPLUNK_BINDIP", "")
 
 	var typedNil *struct{}
 	for _, tt := range []struct {

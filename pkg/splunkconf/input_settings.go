@@ -16,16 +16,24 @@ import (
 type inputSource struct {
 	root            string
 	dirs            []string
+	beforeFolding   []conf.Input
 	beforeFiltering []conf.Input
 }
 
 func (s inputSource) mapInputs(tree Conf, mapper InputMapperWithSettings, typeStr string, claimedBy map[string]string) ([]emitted, error) {
 	globalNames, serverNames, wantsBindIP := mapper.InputMapperSettings(tree)
 	globals := make(map[string]conf.Params)
-	for i := range s.beforeFiltering {
-		stanza := s.beforeFiltering[i].Configuration.Stanza
-		if slices.Contains(globalNames, stanza.Name) {
-			globals[stanza.Name] = slices.Clone(stanza.Params)
+	// Prefer effective values for stanzas that survive folding. Fall back to
+	// the merged values for [default] and consumed modular defaults.
+	for _, inputs := range [][]conf.Input{s.beforeFiltering, s.beforeFolding} {
+		if len(globals) == len(globalNames) {
+			break
+		}
+		for i := range inputs {
+			stanza := inputs[i].Configuration.Stanza
+			if _, found := globals[stanza.Name]; !found && slices.Contains(globalNames, stanza.Name) {
+				globals[stanza.Name] = slices.Clone(stanza.Params)
+			}
 		}
 	}
 	var server conf.Map

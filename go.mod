@@ -16,6 +16,7 @@ require (
 	github.com/knadh/koanf v1.5.0
 	github.com/open-telemetry/opentelemetry-collector-contrib/confmap/provider/googlesecretmanagerprovider v0.166.0
 	github.com/open-telemetry/opentelemetry-collector-contrib/confmap/provider/secretsmanagerprovider v0.166.0
+	github.com/open-telemetry/opentelemetry-collector-contrib/extension/headerssetterextension v0.166.0
 	github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer v0.166.0
 	github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer/dockerobserver v0.166.0
 	github.com/open-telemetry/opentelemetry-collector-contrib/extension/observer/hostobserver v0.166.0
@@ -300,7 +301,6 @@ require (
 	github.com/open-telemetry/opentelemetry-collector-contrib/extension/dbauth v0.166.0 // indirect
 	github.com/open-telemetry/opentelemetry-collector-contrib/extension/dbauth/awsiamdbauthextension v0.166.0 // indirect
 	github.com/open-telemetry/opentelemetry-collector-contrib/extension/encoding v0.166.0 // indirect
-	github.com/open-telemetry/opentelemetry-collector-contrib/extension/headerssetterextension v0.166.0 // indirect
 	github.com/open-telemetry/opentelemetry-collector-contrib/extension/healthcheckextension v0.166.0 // indirect
 	github.com/open-telemetry/opentelemetry-collector-contrib/extension/healthcheckv2extension v0.166.0 // indirect
 	github.com/open-telemetry/opentelemetry-collector-contrib/extension/httpforwarderextension v0.166.0 // indirect

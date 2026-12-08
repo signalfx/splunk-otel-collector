@@ -59,8 +59,8 @@ type Conf struct {
 // repo registers through the same interface as the built-in ones, so a
 // closed-source input needs no hook here.
 //
-// MapInputs returns one config per instance the receiver owns, keyed by the raw
-// stanza name it was built from, and ignores every stanza it does not own. The
+// MapInputs returns one non-nil config per instance the receiver owns, keyed by
+// the raw stanza name it was built from. It ignores stanzas it does not own. The
 // key is the raw name rather than a component ID because two invariants stay
 // with the provider instead of being reimplemented per receiver: component IDs
 // are a pure function of stanza identity, which partial reload's hash key
@@ -78,8 +78,9 @@ type InputMapper interface {
 // A mapper can request no settings when it has no matching enabled inputs.
 //
 // MapInputsWithSettings receives the absolute configuration root and the
-// requested settings. Its second result lists the contributing input stanza
-// names for each instance key. A stanza may be claimed only once.
+// requested settings. It returns a non-nil config for each stable instance key
+// and the contributing input stanza names for that key. A stanza may be claimed
+// only once.
 type InputMapperWithSettings interface {
 	InputMapper
 	InputMapperSettings(Conf) (inputGlobals, serverStanzas []string, bindIP bool)

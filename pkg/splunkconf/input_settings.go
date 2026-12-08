@@ -69,11 +69,12 @@ func (s inputSource) mapInputs(tree Conf, mapper InputMapperWithSettings, typeSt
 		available[tree.Inputs[i].Configuration.Stanza.Name] = true
 	}
 	out := make([]emitted, 0, len(instances))
-	for _, key := range sortedNames(instances) {
-		if key == "" || len(claims[key]) == 0 {
+	for _, key := range sortedKeys(instances) {
+		names := claims[key]
+		if key == "" || len(names) == 0 {
 			return nil, errors.New("an input instance requires a stable key and at least one stanza claim")
 		}
-		for _, name := range claims[key] {
+		for _, name := range names {
 			if !available[name] {
 				return nil, fmt.Errorf("unknown input stanza [%s] claimed by %s", name, typeStr)
 			}

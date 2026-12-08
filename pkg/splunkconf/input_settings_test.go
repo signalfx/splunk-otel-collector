@@ -80,6 +80,63 @@ func TestInputSettingsAndGroupedClaims(t *testing.T) {
 	require.ErrorContains(t, err, "claimed by both")
 }
 
+func TestMapInputsRejectsNilMapper(t *testing.T) {
+	var typedNil *settingsMapper
+	for _, tt := range []struct {
+		mapper MappingReceiverFactory
+		name   string
+	}{
+		{name: "nil interface"},
+		{name: "nil factory pointer", mapper: typedNil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := &provider{inputMappers: []MappingReceiverFactory{tt.mapper}}
+			_, _, err := p.mapInputs(Conf{}, inputSource{})
+			require.EqualError(t, err, "splunkconf: input mapper 1 is nil")
+		})
+	}
+}
+
+func TestMapInputsRejectsNilConfig(t *testing.T) {
+	const name = "tcp:1514"
+	root := t.TempDir()
+	tree, err := newConf(root, []conf.Input{
+		{Configuration: conf.Configuration{Stanza: conf.Stanza{Name: name}}},
+	}, nil)
+	require.NoError(t, err)
+	t.Setenv("SPLUNK_BINDIP", "")
+
+	var typedNil *struct{}
+	for _, tt := range []struct {
+		cfg  component.Config
+		name string
+	}{
+		{name: "nil interface"},
+		{name: "nil config pointer", cfg: typedNil},
+	} {
+		t.Run(tt.name+"/legacy", func(t *testing.T) {
+			p := &provider{inputMappers: []MappingReceiverFactory{
+				stub("test_raw", map[string]component.Config{name: tt.cfg}, nil),
+			}}
+			out, _, err := p.mapInputs(tree, inputSource{root: root})
+			require.EqualError(t, err, "splunkconf: test_raw: stanza [tcp:1514]: mapper returned a nil config")
+			require.Empty(t, out)
+		})
+		t.Run(tt.name+"/settings", func(t *testing.T) {
+			mapper := settingsMapper{
+				Factory: receiver.NewFactory(component.MustNewType("test_raw"), func() component.Config { return &struct{}{} }),
+				mapResolved: func(Conf, string, map[string]conf.Params, conf.Map, string) (map[string]component.Config, map[string][]string, error) {
+					return map[string]component.Config{"socket": tt.cfg}, map[string][]string{"socket": {name}}, nil
+				},
+			}
+			p := &provider{inputMappers: []MappingReceiverFactory{mapper}}
+			out, _, err := p.mapInputs(tree, inputSource{root: root})
+			require.EqualError(t, err, `splunkconf: test_raw: input instance "socket": mapper returned a nil config`)
+			require.Empty(t, out)
+		})
+	}
+}
+
 func TestReadBindIP(t *testing.T) {
 	t.Setenv("SPLUNK_BINDIP", "127.0.0.2")
 	for _, tt := range []struct {

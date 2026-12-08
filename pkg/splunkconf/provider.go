@@ -18,9 +18,10 @@
 //	splunkconf://C:\Program Files\Splunk\etc      absolute path with drive letter
 //
 // The provider knows nothing about $SPLUNK_HOME, $SPLUNK_ETC, or any install
-// layout: the caller resolves those and passes a plain path, so the same URI
-// always resolves the same way regardless of ambient env, and a relocated tree
-// needs no special handling (splunkconf:///etc/splunk-config).
+// layout: the caller resolves those and passes a plain path. A relocated tree
+// needs no special handling (splunkconf:///etc/splunk-config). When a mapper
+// requests SPLUNK_BINDIP, the provider uses the environment value unless
+// splunk-launch.conf sets it.
 //
 // The pipeline (default "uf") names the emitted pipeline (logs/<pipeline>).
 // Enable/disable of the whole pipeline is done at the launch level by including

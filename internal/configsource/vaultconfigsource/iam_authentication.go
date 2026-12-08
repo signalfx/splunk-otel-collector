@@ -19,6 +19,8 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -34,6 +36,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials/ec2rolecreds"
 	"github.com/aws/aws-sdk-go-v2/credentials/endpointcreds"
@@ -153,7 +156,28 @@ func retrieveIAMCredentials(ctx context.Context) (aws.Credentials, error) {
 
 	cfg, err := config.LoadDefaultConfig(ctx, loadOptions...)
 	if err != nil {
-		return aws.Credentials{}, errLoadAWSConfig
+		var missingProfile config.SharedConfigProfileNotExistError
+		if vaultIAMUsesSharedConfig() || !errors.As(err, &missingProfile) || missingProfile.Profile != env.SharedConfigProfile {
+			return aws.Credentials{}, errLoadAWSConfig
+		}
+		// The SDK can also report a missing profile for an invalid INI section.
+		if _, profileErr := readVaultIAMSTSSharedSettings(); profileErr != nil {
+			return aws.Credentials{}, errLoadAWSConfig
+		}
+		if env.Credentials.HasKeys() {
+			return env.Credentials, nil
+		}
+
+		cfg, err = vaultIAMConfigWithoutProfile(env)
+		if err != nil {
+			return aws.Credentials{}, err
+		}
+		if !useEnvWebIdentity {
+			metadataConfig := cfg
+			cfg.Credentials = aws.NewCredentialsCache(aws.CredentialsProviderFunc(func(ctx context.Context) (aws.Credentials, error) {
+				return retrieveVaultIAMMetadata(ctx, metadataConfig, env)
+			}))
+		}
 	}
 	if useEnvWebIdentity {
 		return retrieveVaultIAMWebIdentity(ctx, cfg, env, resolver)
@@ -182,6 +206,40 @@ func retrieveIAMCredentials(ctx context.Context) (aws.Credentials, error) {
 
 // The SDK can include raw shared configuration values in load errors.
 var errLoadAWSConfig = errors.New("load AWS configuration: check AWS environment variables and shared profile settings")
+
+// An absent optional profile should leave the SDK clients with their environment settings.
+func vaultIAMConfigWithoutProfile(env config.EnvConfig) (aws.Config, error) {
+	cfg := aws.Config{
+		Region:                     cmp.Or(env.Region, vaultIAMSigningRegion),
+		ConfigSources:              []any{env},
+		DefaultsMode:               env.DefaultsMode,
+		RetryMaxAttempts:           env.RetryMaxAttempts,
+		RetryMode:                  env.RetryMode,
+		AppID:                      env.AppID,
+		DisableClockSkewCorrection: aws.ToBool(env.DisableClockSkewCorrection),
+		AuthSchemePreference:       env.AuthSchemePreference,
+	}
+	if env.BaseEndpoint != "" && !aws.ToBool(env.IgnoreConfiguredEndpoints) {
+		cfg.BaseEndpoint = aws.String(env.BaseEndpoint)
+	}
+	if env.CustomCABundle != "" {
+		bundle, err := os.ReadFile(env.CustomCABundle)
+		if err != nil {
+			return aws.Config{}, errors.New("load AWS custom CA bundle: check AWS_CA_BUNDLE file readability")
+		}
+		roots := x509.NewCertPool()
+		if !roots.AppendCertsFromPEM(bundle) {
+			return aws.Config{}, errors.New("load AWS custom CA bundle: expected PEM certificates in AWS_CA_BUNDLE")
+		}
+		cfg.HTTPClient = awshttp.NewBuildableClient().WithTransportOptions(func(transport *http.Transport) {
+			if transport.TLSClientConfig == nil {
+				transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+			}
+			transport.TLSClientConfig.RootCAs = roots
+		})
+	}
+	return cfg, nil
+}
 
 func retrieveVaultIAMWebIdentity(ctx context.Context, cfg aws.Config, env config.EnvConfig, resolver vaultIAMSTSResolver) (aws.Credentials, error) {
 	if env.RoleARN != "" {
@@ -361,12 +419,14 @@ type vaultIAMSTSSharedSettings struct {
 // The AWS SDK v2 no longer reads sts_regional_endpoints. Read the endpoint
 // settings together so they all use the same profile and file precedence.
 func loadVaultIAMSTSSharedSettings() (vaultIAMSTSSharedSettings, error) {
-	var settings vaultIAMSTSSharedSettings
-	loadSharedConfig, _ := strconv.ParseBool(os.Getenv("AWS_SDK_LOAD_CONFIG"))
-	if !loadSharedConfig {
-		return settings, nil
+	if !vaultIAMUsesSharedConfig() {
+		return vaultIAMSTSSharedSettings{}, nil
 	}
+	return readVaultIAMSTSSharedSettings()
+}
 
+func readVaultIAMSTSSharedSettings() (vaultIAMSTSSharedSettings, error) {
+	var settings vaultIAMSTSSharedSettings
 	profile := cmp.Or(os.Getenv("AWS_PROFILE"), os.Getenv("AWS_DEFAULT_PROFILE"), config.DefaultSharedConfigProfile)
 	for _, path := range []string{
 		cmp.Or(os.Getenv("AWS_CONFIG_FILE"), config.DefaultSharedConfigFilename()),
@@ -387,4 +447,9 @@ func loadVaultIAMSTSSharedSettings() (vaultIAMSTSSharedSettings, error) {
 		settings.dualStack = cmp.Or(values["use_dualstack_endpoint"], settings.dualStack)
 	}
 	return settings, nil
+}
+
+func vaultIAMUsesSharedConfig() bool {
+	loadSharedConfig, _ := strconv.ParseBool(os.Getenv("AWS_SDK_LOAD_CONFIG"))
+	return loadSharedConfig
 }

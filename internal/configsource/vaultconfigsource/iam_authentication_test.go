@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -161,6 +162,70 @@ func TestRetrieveIAMCredentialsFromContainer(t *testing.T) {
 	t.Cleanup(metadata.Close)
 	t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", metadata.URL)
 
+	t.Run("missing optional profile", func(t *testing.T) {
+		t.Setenv("AWS_PROFILE", "missing")
+		t.Setenv("AWS_SDK_LOAD_CONFIG", "")
+		// An explicitly named profile must never fall through to the default profile's keys.
+		path := filepath.Join(t.TempDir(), "credentials")
+		require.NoError(t, os.WriteFile(path, []byte("[default]\naws_access_key_id=DEFAULTKEY\naws_secret_access_key=fake-default-key\n"), 0o600))
+		t.Setenv("AWS_SHARED_CREDENTIALS_FILE", path)
+
+		t.Run("environment credentials", func(t *testing.T) {
+			t.Setenv("AWS_ACCESS_KEY_ID", "ENVKEY")
+			t.Setenv("AWS_SECRET_ACCESS_KEY", "fake-env-key")
+			t.Setenv("AWS_SESSION_TOKEN", "fake-env-token")
+			creds, err := retrieveIAMCredentials(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, "ENVKEY", creds.AccessKeyID)
+			require.Equal(t, "fake-env-token", creds.SessionToken)
+		})
+
+		t.Run("container credentials", func(t *testing.T) {
+			t.Setenv("AWS_SDK_LOAD_CONFIG", "false")
+			t.Setenv("AWS_ROLE_ARN", "")
+			creds, err := retrieveIAMCredentials(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, "BASEKEY", creds.AccessKeyID)
+		})
+
+		t.Run("assume role with custom STS endpoint and CA bundle", func(t *testing.T) {
+			signed := make(chan string, 1)
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				signed <- r.Header.Get("Authorization")
+				w.Header().Set("Content-Type", "text/xml")
+				_, _ = w.Write([]byte(assumeRoleResponse))
+			}))
+			t.Cleanup(server.Close)
+			bundlePath := filepath.Join(t.TempDir(), "ca.pem")
+			bundle := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+			require.NoError(t, os.WriteFile(bundlePath, bundle, 0o600))
+			t.Setenv("AWS_ENDPOINT_URL_STS", server.URL)
+			t.Setenv("AWS_CA_BUNDLE", bundlePath)
+
+			creds, err := retrieveIAMCredentials(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, "ROLEKEY", creds.AccessKeyID)
+			require.Contains(t, <-signed, "Credential=BASEKEY/")
+		})
+
+		t.Run("invalid custom CA bundle", func(t *testing.T) {
+			bundlePath := filepath.Join(t.TempDir(), "ca.pem")
+			t.Setenv("AWS_CA_BUNDLE", bundlePath)
+			_, err := retrieveIAMCredentials(t.Context())
+			require.ErrorContains(t, err, "AWS_CA_BUNDLE file readability")
+
+			require.NoError(t, os.WriteFile(bundlePath, []byte("not a certificate"), 0o600))
+			_, err = retrieveIAMCredentials(t.Context())
+			require.ErrorContains(t, err, "expected PEM certificates")
+		})
+
+		t.Run("shared config explicitly enabled", func(t *testing.T) {
+			t.Setenv("AWS_SDK_LOAD_CONFIG", "true")
+			_, err := retrieveIAMCredentials(t.Context())
+			require.ErrorContains(t, err, "load AWS configuration")
+		})
+	})
+
 	t.Run("assume role", func(t *testing.T) {
 		signed := make(chan string, 1)
 		stsServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -263,6 +328,16 @@ func TestRetrieveIAMCredentialsFromContainer(t *testing.T) {
 			require.Equal(t, "AssumeRoleWithWebIdentity", <-actions)
 		})
 
+		t.Run("web identity with missing optional profile", func(t *testing.T) {
+			t.Setenv("AWS_PROFILE", "missing")
+			t.Setenv("AWS_SDK_LOAD_CONFIG", "false")
+			creds, err := retrieveIAMCredentials(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, "WEBKEY", creds.AccessKeyID)
+			require.Len(t, actions, 1)
+			require.Equal(t, "AssumeRoleWithWebIdentity", <-actions)
+		})
+
 		t.Run("web identity from an AWS profile", func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "config")
 			profile := "[profile vault]\nrole_arn = " + os.Getenv("AWS_ROLE_ARN") + "\nweb_identity_token_file = " + tokenPath + "\n"
@@ -324,6 +399,8 @@ func TestRetrieveIAMCredentialsFromContainer(t *testing.T) {
 
 		t.Run("missing token falls back to EC2 metadata", func(t *testing.T) {
 			t.Setenv("AWS_WEB_IDENTITY_TOKEN_FILE", filepath.Join(dir, "missing-token"))
+			t.Setenv("AWS_PROFILE", "missing")
+			t.Setenv("AWS_SDK_LOAD_CONFIG", "false")
 			t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", "")
 			t.Setenv("AWS_EC2_METADATA_DISABLED", "false")
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -585,6 +662,7 @@ func TestVaultIAMSTSHostInvalidConfiguration(t *testing.T) {
 			t.Setenv("AWS_PROFILE", "redaction-test")
 			t.Setenv("AWS_STS_REGIONAL_ENDPOINTS", "")
 			t.Setenv("AWS_SDK_LOAD_CONFIG", "true")
+			t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
 			const secret = "fake-secret-that-must-not-appear"
 			path := os.Getenv(envKey)
 			require.NoError(t, os.WriteFile(path, []byte("[aws_session_token="+secret+"\n"), 0o600))

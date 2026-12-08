@@ -17,7 +17,7 @@ GOOS=$(shell go env GOOS)
 
 FIPS140_CERTIFIED_VERSION?=v1.0.0
 
-FIND_MOD_ARGS=-type f -name "go.mod" -not -path "./_build/*" -not -path "./packaging/technical-addon/*"
+FIND_MOD_ARGS=-type f -name "go.mod" -not -path "./packaging/technical-addon/*"
 TO_MOD_DIR=dirname {} \; | sort | egrep  '^./'
 
 ALL_MODS := $(shell find . $(FIND_MOD_ARGS) -exec $(TO_MOD_DIR)) $(PWD)
@@ -28,8 +28,6 @@ GOTEST_SERIAL=go test -p 1
 BUILD_INFO_IMPORT_PATH=github.com/signalfx/splunk-otel-collector/internal/version
 BUILD_INFO_IMPORT_PATH_TESTS=github.com/signalfx/splunk-otel-collector/tests/internal/version
 BUILD_INFO_IMPORT_PATH_CORE=go.opentelemetry.io/collector/internal/version
-OTELCOL_BUILDER_MODULE=go.opentelemetry.io/collector/cmd/builder@v0.166.0
-OTELCOL_BUILDER_EXTENSION=$(if $(filter windows,$(shell $(GOCMD) env GOHOSTOS)),.exe,)
 BUILD_X1=-X $(BUILD_INFO_IMPORT_PATH).Version=$(VERSION)
 BUILD_X2=-X $(BUILD_INFO_IMPORT_PATH_CORE).Version=$(VERSION)
 BUILD_INFO=-ldflags "${BUILD_X1} ${BUILD_X2}"
@@ -65,17 +63,6 @@ GOTESPLIT_INDEX?=0
 
 all-modules:
 	@echo $(ALL_MODS) | tr ' ' '\n' | sort
-
-.PHONY: generate-otelcol-components
-generate-otelcol-components:
-	@set -e; \
-		builder_bin=$$(mktemp -d); \
-		trap 'rm -rf "$$builder_bin"' EXIT; \
-		env GOOS=$$($(GOCMD) env GOHOSTOS) GOARCH=$$($(GOCMD) env GOHOSTARCH) GOBIN="$$builder_bin" $(GOCMD) install $(OTELCOL_BUILDER_MODULE); \
-		rm -rf _build/otelcol; \
-		mkdir -p _build; \
-		"$$builder_bin/builder$(OTELCOL_BUILDER_EXTENSION)" --skip-compilation --skip-get-modules --config cmd/otelcol/builder-config.yaml; \
-		cp _build/otelcol/components.go cmd/otelcol/components.go
 
 .PHONY: all
 all: checklicense lint misspell test otelcol
@@ -276,26 +263,8 @@ generate-metrics:
 .PHONY: otelcol
 otelcol:
 	go generate ./...
-	@set -e; \
-		builder_bin=$$(mktemp -d); \
-		trap 'rm -rf "$$builder_bin"' EXIT; \
-		env GOOS=$$($(GOCMD) env GOHOSTOS) GOARCH=$$($(GOCMD) env GOHOSTARCH) GOBIN="$$builder_bin" $(GOCMD) install $(OTELCOL_BUILDER_MODULE); \
-		rm -rf _build/otelcol; \
-		mkdir -p _build ./bin; \
-		env "dist.cgo_enabled=$(if $(filter 1,$(CGO_ENABLED)),true,false)" "$$builder_bin/builder$(OTELCOL_BUILDER_EXTENSION)" --skip-compilation --config cmd/otelcol/builder-config.yaml; \
-		cp cmd/otelcol/main.go cmd/otelcol/main_others.go cmd/otelcol/main_windows.go _build/otelcol/; \
-		(cd _build/otelcol && \
-			$(GOCMD) mod edit -require=github.com/signalfx/splunk-otel-collector/pkg/otelcol@v0.166.0 \
-				-replace=github.com/signalfx/splunk-otel-collector/pkg/otelcol=../../pkg/otelcol \
-				-replace=github.com/signalfx/splunk-otel-collector/baseline=../../baseline \
-				-replace=github.com/signalfx/splunk-otel-collector/pkg/splunkconf=../../pkg/splunkconf && \
-			$(GOCMD) mod tidy -compat=1.25); \
-		if [ "$(COVER_TESTING)" = true ]; then \
-			(cd _build/otelcol && GO111MODULE=on CGO_ENABLED=$(CGO_ENABLED) $(GOCMD) build $(COVER_OPTS) -trimpath -o ../../bin/otelcol_$(GOOS)_$(GOARCH)$(EXTENSION) $(BUILD_INFO) .); \
-		else \
-			env "dist.cgo_enabled=$(if $(filter 1,$(CGO_ENABLED)),true,false)" "$$builder_bin/builder$(OTELCOL_BUILDER_EXTENSION)" --skip-generate --skip-get-modules --ldflags="$(BUILD_X1) $(BUILD_X2)" --config cmd/otelcol/builder-config.yaml; \
-			cp "_build/otelcol/splunk-otel-collector$(EXTENSION)" "./bin/otelcol_$(GOOS)_$(GOARCH)$(EXTENSION)"; \
-		fi
+	mkdir -p ./bin
+	GO111MODULE=on CGO_ENABLED=$(CGO_ENABLED) $(GOCMD) build $(COVER_OPTS) -trimpath -o ./bin/otelcol_$(GOOS)_$(GOARCH)$(EXTENSION) $(BUILD_INFO) ./cmd/otelcol
 ifeq ($(OS), Windows_NT)
 	$(LINK_CMD) .\bin\otelcol$(EXTENSION) .\bin\otelcol_$(GOOS)_$(GOARCH)$(EXTENSION)
 else

@@ -18,9 +18,10 @@ package main
 import (
 	"os"
 
+	"github.com/signalfx/splunk-otel-collector/pkg/components"
 	"github.com/signalfx/splunk-otel-collector/pkg/otelcol"
 )
 
 func main() {
-	otelcol.RunFromCmdLineWithFactories(os.Args, components, otelcol.RunCollector)
+	otelcol.RunFromCmdLineWithFactories(os.Args, components.Get, otelcol.RunCollector)
 }

@@ -1,7 +1,6 @@
 /bin/
 dist/
 .local/
-/_build/
 
 # GoLand IDEA
 .idea

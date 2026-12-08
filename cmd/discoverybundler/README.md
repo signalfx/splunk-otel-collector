@@ -12,7 +12,7 @@ make bundle.d
 
 This will execute the bundler from `cmd/discoverybundler` and generate:
 - Discovery configuration files in `internal/confmapprovider/discovery/bundle.d/`
-- Linux config.d files in `cmd/otelcol/config/collector/config.d.linux/`
+- Linux config.d files in `pkg/otelcol/config/collector/config.d.linux/`
 - Updated embedded filesystem in `internal/confmapprovider/discovery/bundle/generated_bundledfs.go`
 
 ## Component Metadata Files
@@ -125,7 +125,7 @@ After running `make bundle.d`, the metadata generates:
      # ... resolved template content with proper env var formatting
    ```
 
-2. **Linux config files**: Commented versions in `cmd/otelcol/config/collector/config.d.linux/`
+2. **Linux config files**: Commented versions in `pkg/otelcol/config/collector/config.d.linux/`
 
 3. **Embedded filesystem**: `generated_bundledfs.go` file with embedded file lists for all components
 

@@ -74,7 +74,7 @@ and monitors following Windows Event Log channels:
 
 This mirrors the behavior of the Splunk Add-on for Windows.
 
-For the full list of included paths and all available receivers, see the [default configuration](https://github.com/signalfx/splunk-otel-collector/blob/main/cmd/otelcol/config/collector/splunk_logs_config_windows.yaml).
+For the full list of included paths and all available receivers, see the [default configuration](https://github.com/signalfx/splunk-otel-collector/blob/main/pkg/otelcol/config/collector/splunk_logs_config_windows.yaml).
 
 
 ## Enable or disable receivers

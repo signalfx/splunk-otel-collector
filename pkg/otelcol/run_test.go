@@ -19,7 +19,7 @@
 // The build directive below should be removed once the monitors are not supported anymore.
 //go:build !race
 
-package main
+package otelcol
 
 import (
 	"context"
@@ -272,12 +272,12 @@ func TestRunFromCmdLine(t *testing.T) {
 			}
 
 			if tt.panicMsg != "" {
-				assert.PanicsWithValue(t, tt.panicMsg, func() { runFromCmdLine(args) })
+				assert.PanicsWithValue(t, tt.panicMsg, func() { RunFromCmdLine(args, RunInteractive) })
 				return
 			}
 
 			waitForPort(t, "55679")
-			runFromCmdLine(args)
+			RunFromCmdLine(args, RunInteractive)
 		})
 	}
 }

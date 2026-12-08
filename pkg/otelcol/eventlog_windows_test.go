@@ -15,7 +15,7 @@
 
 //go:build windows
 
-package main
+package otelcol
 
 import (
 	"context"

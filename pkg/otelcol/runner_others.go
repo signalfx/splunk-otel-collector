@@ -15,12 +15,11 @@
 
 //go:build !windows
 
-package main
+package otelcol
 
-import (
-	"go.opentelemetry.io/collector/otelcol"
-)
+import collectorotelcol "go.opentelemetry.io/collector/otelcol"
 
-func run(params otelcol.CollectorSettings) error {
-	return runInteractive(params)
+// RunCollector runs the Collector interactively on non-Windows platforms.
+func RunCollector(settings collectorotelcol.CollectorSettings) error {
+	return RunInteractive(settings)
 }

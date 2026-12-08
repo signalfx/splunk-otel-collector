@@ -1,5 +1,4 @@
 // Copyright Splunk, Inc.
-// Copyright The OpenTelemetry Authors
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,9 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+// Package components provides the default Splunk OTel Collector component set.
 package components
 
 import (
+	"maps"
+
 	"go.opentelemetry.io/collector/featuregate"
 	"go.opentelemetry.io/collector/otelcol"
 
@@ -41,25 +43,22 @@ import (
 )
 
 const (
-	enableTARunnerFeatureGateID = "enableTARunner"
+	enableTARunnerFeatureGateDescription = "When enabled, the collector supports working with .conf configuration files via the UF-native `splunk_*` receiver and exporter types. " +
+		"When disabled (default), those components are not available and the collector will crash if it tries to run them."
+	enableTARunnerFeatureGateID      = "enableTARunner"
+	enableTARunnerFeatureGateVersion = "v0.158.0"
 )
 
 var enableTARunner = featuregate.GlobalRegistry().MustRegister(
 	enableTARunnerFeatureGateID,
 	featuregate.StageAlpha,
-	featuregate.WithRegisterDescription("When enabled, the collector supports working with .conf configuration files via the UF-native `splunk_*` receiver and exporter types. "+
-		"When disabled (default), those components are not available and the collector will crash if it tries to run them."),
-	featuregate.WithRegisterFromVersion("v0.158.0"),
+	featuregate.WithRegisterDescription(enableTARunnerFeatureGateDescription),
+	featuregate.WithRegisterFromVersion(enableTARunnerFeatureGateVersion),
 )
 
-// Get returns the public splunk-otel-collector component set: the shared,
-// upstream-only baseline plus the Splunk-specific components. The resulting set
-// is identical to what the collector shipped before the baseline split.
-//
-// The public collector is itself a flavor — it layers the Splunk delta below
-// onto baseline.NewBaseline(), exactly as a private flavor (appd, UC) would
-// layer its own delta. Feature-gated components are appended inline.
-func Get() (otelcol.Factories, error) {
+// NewSplunkBuilder returns the baseline component set with the default Splunk
+// components added. Callers can add their own factories before calling Build.
+func NewSplunkBuilder() *baseline.Baseline {
 	b := baseline.NewBaseline()
 
 	b.AddExporters(splunkmodinputexporter.NewFactory())
@@ -78,8 +77,7 @@ func Get() (otelcol.Factories, error) {
 		smartagentreceiver.NewFactory(),
 	)
 	if enableTARunner.IsEnabled() {
-		// UF-native receiver types, one per input stanza scheme. Undocumented:
-		// they exist to be emitted from a .conf config source, not written by
+		// These receivers are emitted from .conf configuration, not written by
 		// hand in YAML.
 		b.AddReceivers(
 			splunkmonitor.NewFactory(),
@@ -89,12 +87,35 @@ func Get() (otelcol.Factories, error) {
 			splunkbatch.NewFactory(),
 			splunkwineventlog.NewFactory(),
 		)
-
-		// UF-native exporter types, one per output stanza kind. [hecout] is
-		// experimental and can be removed at any time without notice; [tcpout] is
-		// supplied by a flavor registering its own output mapper.
+		// hecout is experimental; tcpout is supplied by flavors that register
+		// their own output mapper.
 		b.AddExporters(splunkhecout.NewFactory())
 	}
 
-	return b.Build()
+	return b
+}
+
+// Get returns the default Splunk OTel Collector component set.
+func Get() (otelcol.Factories, error) {
+	return NewSplunkBuilder().Build()
+}
+
+// ApplyTARunnerFeatureGate removes UF-native factories when the feature is disabled.
+func ApplyTARunnerFeatureGate(factories otelcol.Factories) otelcol.Factories {
+	if enableTARunner.IsEnabled() {
+		return factories
+	}
+
+	factories.Exporters = maps.Clone(factories.Exporters)
+	delete(factories.Exporters, splunkhecout.NewFactory().Type())
+
+	factories.Receivers = maps.Clone(factories.Receivers)
+	delete(factories.Receivers, splunkmonitor.NewFactory().Type())
+	delete(factories.Receivers, splunktcp.NewFactory().Type())
+	delete(factories.Receivers, splunkudp.NewFactory().Type())
+	delete(factories.Receivers, splunkscript.NewFactory().Type())
+	delete(factories.Receivers, splunkbatch.NewFactory().Type())
+	delete(factories.Receivers, splunkwineventlog.NewFactory().Type())
+
+	return factories
 }

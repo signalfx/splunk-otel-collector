@@ -16,7 +16,7 @@ Exports logs, metrics, and traces as newline-delimited Splunk HEC JSON events to
 Each output line is one complete Splunk HTTP Event Collector (HEC) event.
 This is useful when a parent process, such as a Splunk modular input, collects
 standard output and forwards the events for indexing. It is included in the
-Splunk-specific component set through `internal/components.Get()`.
+Splunk-specific component set through `pkg/components.Get()`.
 
 All settings are optional. The default configuration is `splunk_modinput: {}`.
 

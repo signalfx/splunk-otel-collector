@@ -35,6 +35,7 @@ require (
 	github.com/signalfx/splunk-otel-collector/baseline v0.166.0
 	github.com/signalfx/splunk-otel-collector/pkg/extension/oracleencodingextension v0.166.0
 	github.com/signalfx/splunk-otel-collector/pkg/extension/smartagentextension v0.166.0
+	github.com/signalfx/splunk-otel-collector/pkg/otelcol v0.166.0
 	github.com/signalfx/splunk-otel-collector/pkg/receiver/smartagentreceiver v0.166.0
 	github.com/signalfx/splunk-otel-collector/pkg/splunkconf v0.166.0
 	github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0
@@ -76,7 +77,6 @@ require (
 	go.opentelemetry.io/collector/receiver/receivertest v0.166.0
 	go.opentelemetry.io/collector/scraper v0.166.0
 	go.opentelemetry.io/collector/scraper/scraperhelper v0.166.0
-	go.opentelemetry.io/collector/service v0.166.0
 	go.opentelemetry.io/otel/metric v1.47.1-0.20261112115731-9f099277e0af
 	go.opentelemetry.io/otel/trace v1.47.1-0.20261112115731-9f099277e0af
 	go.uber.org/goleak v1.3.0
@@ -545,6 +545,7 @@ require (
 	go.opentelemetry.io/collector/receiver/xreceiver v0.166.0 // indirect
 	go.opentelemetry.io/collector/scraper/scraperhelper/xscraperhelper v0.166.0 // indirect
 	go.opentelemetry.io/collector/scraper/xscraper v0.166.0 // indirect
+	go.opentelemetry.io/collector/service v0.166.0 // indirect
 	go.opentelemetry.io/collector/service/hostcapabilities v0.166.0 // indirect
 	go.opentelemetry.io/contrib/bridges/otelzap v0.21.0 // indirect
 	go.opentelemetry.io/contrib/detectors/akamai v0.0.0-20261106092722-ca27f49bc143 // indirect
@@ -831,6 +832,7 @@ replace (
 	github.com/signalfx/splunk-otel-collector/baseline => ./baseline
 	github.com/signalfx/splunk-otel-collector/pkg/extension/oracleencodingextension => ./pkg/extension/oracleencodingextension
 	github.com/signalfx/splunk-otel-collector/pkg/extension/smartagentextension => ./pkg/extension/smartagentextension
+	github.com/signalfx/splunk-otel-collector/pkg/otelcol => ./pkg/otelcol
 	github.com/signalfx/splunk-otel-collector/pkg/receiver/smartagentreceiver => ./pkg/receiver/smartagentreceiver
 	github.com/signalfx/splunk-otel-collector/pkg/splunkconf => ./pkg/splunkconf
 	github.com/signalfx/splunk-otel-collector/pkg/splunkta => ./pkg/splunkta

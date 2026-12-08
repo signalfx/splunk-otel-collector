@@ -15,7 +15,7 @@
 
 //go:build windows
 
-package main
+package otelcol
 
 import (
 	"context"
@@ -32,9 +32,9 @@ import (
 
 const windowsEventLogSource = "splunk-otel-collector"
 
-// runInteractiveWithWindowsEventLog restores the Windows service logging behavior,
+// RunInteractiveWithWindowsEventLog restores the Windows service logging behavior,
 // such as event log level, when the Collector is running as a child of launcher
-func runInteractiveWithWindowsEventLog(settings otelcol.CollectorSettings) error {
+func RunInteractiveWithWindowsEventLog(settings otelcol.CollectorSettings) error {
 	elog, err := eventlog.Open(windowsEventLogSource)
 	if err != nil {
 		return fmt.Errorf("failed to open Windows Event Log source %q: %w", windowsEventLogSource, err)
@@ -57,7 +57,7 @@ func runInteractiveWithWindowsEventLog(settings otelcol.CollectorSettings) error
 		return factories, nil
 	}
 
-	return runInteractive(settings)
+	return RunInteractive(settings)
 }
 
 // windowsEventLogTelemetryFactory overrides only final logger construction and

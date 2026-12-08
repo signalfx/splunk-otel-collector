@@ -15,8 +15,8 @@ import (
 	"go.opentelemetry.io/collector/otelcol"
 	"go.uber.org/zap"
 
-	"github.com/signalfx/splunk-otel-collector/internal/components"
 	"github.com/signalfx/splunk-otel-collector/internal/confmapprovider/configsource"
+	"github.com/signalfx/splunk-otel-collector/pkg/components"
 )
 
 // TestSplunkConfPipelineBuilds runs the collector's own build path over a

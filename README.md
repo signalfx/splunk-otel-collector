@@ -126,7 +126,7 @@ You can consult additional use cases in the [examples](./examples) directory.
 A variety of default configuration files are provided:
 
 - [OpenTelemetry
-  Collector](https://github.com/signalfx/splunk-otel-collector/tree/main/cmd/otelcol/config/collector)
+  Collector](https://github.com/signalfx/splunk-otel-collector/tree/main/pkg/otelcol/config/collector)
   see `full_config_linux.yaml` for a commented configuration with links to full
   documentation. `agent_config.yaml` is the recommended starting configuration for
   most environments. To collect logs, see [Collect logs on Linux](docs/getting-started/linux-logs.md) or [Collect logs on Windows](docs/getting-started/windows-logs.md).
@@ -158,7 +158,7 @@ The following changes need to be done to configuration files for Splunk OTel Col
 version upgrades. We provide automated scripts included in the bundle that cover backward
 compatibility on the fly, but configuration files will not be overridden, so you need to update them
 manually before the backward compatibility is dropped. For every configuration update use
-[the default agent config](https://github.com/signalfx/splunk-otel-collector/blob/main/cmd/otelcol/config/collector/agent_config.yaml)
+[the default agent config](https://github.com/signalfx/splunk-otel-collector/blob/main/pkg/otelcol/config/collector/agent_config.yaml)
 as a reference.
 
 ### Upgrading to 0.160.0
@@ -430,7 +430,7 @@ In order to use the upstream OpenTelemetry Collector:
 An example configuration for upstream, that ensures [infrastructure
 correlation](https://docs.splunk.com/observability/en/metrics-and-metadata/relatedcontent-collector-apm.html)
 is properly configured, is available
-[here](https://github.com/signalfx/splunk-otel-collector/blob/main/cmd/otelcol/config/collector/upstream_agent_config.yaml).
+[here](https://github.com/signalfx/splunk-otel-collector/blob/main/pkg/otelcol/config/collector/upstream_agent_config.yaml).
 <!--PRODUCT_DOCS-->
 
 ## License

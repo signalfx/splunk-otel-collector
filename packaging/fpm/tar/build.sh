@@ -53,7 +53,7 @@ VERSION="${VERSION#v}"
 otelcol_path="$REPO_DIR/bin/otelcol_linux_${ARCH}"
 otelcollauncher_path="$REPO_DIR/bin/otelcollauncher_linux_${ARCH}"
 opampsupervisor_path="$REPO_DIR/bin/opampsupervisor_linux_${ARCH}"
-config_folder_path="$REPO_DIR/cmd/otelcol/config/collector"
+config_folder_path="$REPO_DIR/pkg/otelcol/config/collector"
 
 buildroot="$(mktemp -d)"
 

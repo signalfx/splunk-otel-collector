@@ -39,7 +39,7 @@ SMART_AGENT_RELEASE_PATH = REPO_DIR / "packaging" / "smart-agent-release.txt"
 # MSI
 WIX_IMAGE = "quay.io/signalfx/wix-dev:latest"
 WXS_PATH = "packaging/msi/splunk-otel-collector.wxs"
-MSI_CONFIG = "cmd/otelcol/config/collector/agent_config.yaml"
+MSI_CONFIG = "pkg/otelcol/config/collector/agent_config.yaml"
 
 # Installer scripts
 INSTALLER_SCRIPTS_DIR = REPO_DIR / "packaging" / "installer"

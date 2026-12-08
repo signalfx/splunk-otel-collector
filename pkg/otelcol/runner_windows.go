@@ -49,7 +49,7 @@ func RunCollector(settings collectorotelcol.CollectorSettings) error {
 		return RunInteractive(settings)
 	}
 
-	if err := svc.Run("", collectorotel.NewSvcHandler(settings)); err != nil {
+	if err := svc.Run("", collectorotelcol.NewSvcHandler(settings)); err != nil {
 		errno, ok := err.(syscall.Errno)
 		if ok && errno == windows.ERROR_FAILED_SERVICE_CONTROLLER_CONNECT {
 			// The process was not started by the Service Control Manager.

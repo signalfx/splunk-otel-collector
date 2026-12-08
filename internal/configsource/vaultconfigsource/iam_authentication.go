@@ -232,9 +232,7 @@ func vaultIAMConfigWithoutProfile(env config.EnvConfig) (aws.Config, error) {
 			return aws.Config{}, errors.New("load AWS custom CA bundle: expected PEM certificates in AWS_CA_BUNDLE")
 		}
 		cfg.HTTPClient = awshttp.NewBuildableClient().WithTransportOptions(func(transport *http.Transport) {
-			if transport.TLSClientConfig == nil {
-				transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
-			}
+			transport.TLSClientConfig = cmp.Or(transport.TLSClientConfig, &tls.Config{MinVersion: tls.VersionTLS12})
 			transport.TLSClientConfig.RootCAs = roots
 		})
 	}

@@ -199,13 +199,20 @@ func TestRetrieveIAMCredentialsFromContainer(t *testing.T) {
 			bundlePath := filepath.Join(t.TempDir(), "ca.pem")
 			bundle := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
 			require.NoError(t, os.WriteFile(bundlePath, bundle, 0o600))
-			t.Setenv("AWS_ENDPOINT_URL_STS", server.URL)
 			t.Setenv("AWS_CA_BUNDLE", bundlePath)
 
-			creds, err := retrieveIAMCredentials(t.Context())
-			require.NoError(t, err)
-			require.Equal(t, "ROLEKEY", creds.AccessKeyID)
-			require.Contains(t, <-signed, "Credential=BASEKEY/")
+			for _, endpointEnv := range []string{"AWS_ENDPOINT_URL_STS", "AWS_ENDPOINT_URL"} {
+				t.Run(endpointEnv, func(t *testing.T) {
+					t.Setenv("AWS_ENDPOINT_URL_STS", "")
+					t.Setenv("AWS_ENDPOINT_URL", "")
+					t.Setenv(endpointEnv, server.URL)
+
+					creds, err := retrieveIAMCredentials(t.Context())
+					require.NoError(t, err)
+					require.Equal(t, "ROLEKEY", creds.AccessKeyID)
+					require.Contains(t, <-signed, "Credential=BASEKEY/")
+				})
+			}
 		})
 
 		t.Run("invalid custom CA bundle", func(t *testing.T) {

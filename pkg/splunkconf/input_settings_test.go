@@ -153,6 +153,78 @@ func TestMapInputsRejectsNilMapper(t *testing.T) {
 	}
 }
 
+func TestMapInputsRejectsDuplicateReceiverIDs(t *testing.T) {
+	const (
+		firstStanza  = "tcp:1514"
+		secondStanza = "tcp:1515"
+		receiverType = "test_raw"
+	)
+	root := t.TempDir()
+	tree, err := newConf(root, []conf.Input{
+		{Configuration: conf.Configuration{Stanza: conf.Stanza{Name: firstStanza}}},
+		{Configuration: conf.Configuration{Stanza: conf.Stanza{Name: secondStanza}}},
+	}, nil)
+	require.NoError(t, err)
+	withSettings := func(typeName, key, stanzaName string) settingsMapper {
+		return settingsMapper{
+			Factory: receiver.NewFactory(component.MustNewType(typeName), func() component.Config { return &struct{}{} }),
+			mapResolved: func(Conf, string, map[string]conf.Params, conf.Map, string) (map[string]component.Config, map[string][]string, error) {
+				return map[string]component.Config{key: &struct{}{}}, map[string][]string{key: {stanzaName}}, nil
+			},
+		}
+	}
+	firstID := receiverType + "/" + stableName(firstStanza)
+	for _, tt := range []struct {
+		name    string
+		mappers []MappingReceiverFactory
+		wantIDs []string
+	}{
+		{
+			name: "same key from two settings mappers",
+			mappers: []MappingReceiverFactory{
+				withSettings(receiverType, firstStanza, firstStanza),
+				withSettings(receiverType, firstStanza, secondStanza),
+			},
+		},
+		{
+			name: "same key from legacy and settings mappers",
+			mappers: []MappingReceiverFactory{
+				stub(receiverType, map[string]component.Config{firstStanza: &struct{}{}}, nil),
+				withSettings(receiverType, firstStanza, secondStanza),
+			},
+		},
+		{
+			name: "different keys for the same receiver type",
+			mappers: []MappingReceiverFactory{
+				withSettings(receiverType, firstStanza, firstStanza),
+				withSettings(receiverType, secondStanza, secondStanza),
+			},
+			wantIDs: []string{firstID, receiverType + "/" + stableName(secondStanza)},
+		},
+		{
+			name: "same key for different receiver types",
+			mappers: []MappingReceiverFactory{
+				withSettings(receiverType, firstStanza, firstStanza),
+				withSettings("test_other", firstStanza, secondStanza),
+			},
+			wantIDs: []string{firstID, "test_other/" + stableName(firstStanza)},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := &provider{inputMappers: tt.mappers}
+			out, skipped, err := p.mapInputs(tree, inputSource{root: root})
+			require.Empty(t, skipped)
+			if tt.wantIDs == nil {
+				require.EqualError(t, err, `splunkconf: duplicate receiver ID "`+firstID+`"`)
+				require.Nil(t, out)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tt.wantIDs, ids(out))
+		})
+	}
+}
+
 func TestMapInputsRejectsNilConfig(t *testing.T) {
 	const name = "tcp:1514"
 	root := t.TempDir()

@@ -50,12 +50,12 @@ func slug(raw string) string {
 	return strings.Trim(b.String(), "-")
 }
 
-// stableName produces a collision-free component name segment for a stanza.
+// stableName derives a readable component name segment from a stanza or key.
 // slug alone is not injective: distinct targets can reduce to the same readable
 // string, which would collapse two stanzas onto one component ID and silently
-// merge their checkpoints and receiver hashes. A short hash of the raw stanza
-// name keeps the name readable but unique, and stable across reloads, which the
-// partial-reload hash key requires.
+// merge their checkpoints and receiver hashes. A short hash reduces collision
+// risk while keeping the name stable across reloads, which the partial-reload
+// hash key requires.
 func stableName(raw string) string {
 	sum := sha256.Sum256([]byte(raw))
 	h := hex.EncodeToString(sum[:])[:8]
@@ -142,7 +142,7 @@ func newConf(confRoot string, inputs []conf.Input, schemeDefaults map[string]con
 
 // mapInputs asks every registered mapper for the instances it owns. Each mapper
 // sees the whole tree and claims by stanza name. The provider derives component
-// IDs from stable instance keys and ensures each stanza is claimed at most once.
+// IDs from stable instance keys and rejects duplicate claims and IDs separately.
 func (p *provider) mapInputs(tree Conf, source inputSource) (out []emitted, skipped []string, err error) {
 	claimedBy := map[string]string{}
 	for i, m := range p.inputMappers {
@@ -167,6 +167,14 @@ func (p *provider) mapInputs(tree Conf, source inputSource) (out []emitted, skip
 			return nil, nil, fmt.Errorf("splunkconf: %w", err)
 		}
 		out = append(out, claimed...)
+	}
+
+	seenIDs := make(map[string]struct{}, len(out))
+	for _, instance := range out {
+		if _, duplicate := seenIDs[instance.id]; duplicate {
+			return nil, nil, fmt.Errorf("splunkconf: duplicate receiver ID %q", instance.id)
+		}
+		seenIDs[instance.id] = struct{}{}
 	}
 
 	for i := range tree.Inputs {

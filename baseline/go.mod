@@ -202,7 +202,6 @@ require (
 	github.com/apache/arrow-go/v18 v18.7.0 // indirect
 	github.com/apache/thrift v0.25.0 // indirect
 	github.com/aws/aws-msk-iam-sasl-signer-go v1.0.4 // indirect
-	github.com/aws/aws-sdk-go v1.55.8 // indirect
 	github.com/aws/aws-sdk-go-v2 v1.48.0 // indirect
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.27 // indirect
 	github.com/aws/aws-sdk-go-v2/config v1.33.18 // indirect
@@ -384,7 +383,6 @@ require (
 	github.com/jcmturner/goidentity/v6 v6.0.1 // indirect
 	github.com/jcmturner/gokrb5/v8 v8.4.4 // indirect
 	github.com/jcmturner/rpc/v2 v2.0.3 // indirect
-	github.com/jmespath/go-jmespath v0.4.0 // indirect
 	github.com/jonboulle/clockwork v0.5.0 // indirect
 	github.com/jpillora/backoff v1.1.0 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
@@ -739,3 +737,9 @@ require (
 	go.opentelemetry.io/collector/service v0.166.0
 	go.uber.org/multierr v1.11.0
 )
+
+// Use the AWS SDK v2 signing backport until Prometheus upgrades Outscale.
+replace github.com/outscale/osc-sdk-go/v2 v2.35.0 => github.com/signalfx/osc-sdk-go/v2 v2.0.0-20261208192446-a0089aa0c2e7
+
+// Prometheus and Collector Contrib still declare this version in their manifests.
+exclude github.com/aws/aws-sdk-go v1.55.8

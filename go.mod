@@ -623,7 +623,6 @@ require (
 	github.com/aristanetworks/goarista v0.0.0-20260927234635-aaff1a13d702
 	github.com/armon/go-metrics v0.4.1 // indirect
 	github.com/armon/go-radix v1.0.0 // indirect
-	github.com/aws/aws-sdk-go v1.55.8 // indirect
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.27 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.12 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.12 // indirect
@@ -709,7 +708,6 @@ require (
 	github.com/jcmturner/gofork v1.7.6 // indirect
 	github.com/jcmturner/gokrb5/v8 v8.4.4 // indirect
 	github.com/jcmturner/rpc/v2 v2.0.3 // indirect
-	github.com/jmespath/go-jmespath v0.4.1-0.20220621161143-b0104c826a24 // indirect
 	github.com/josharian/intern v1.0.0 // indirect
 	github.com/jpillora/backoff v1.1.0 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
@@ -844,3 +842,9 @@ replace (
 
 // Vault SDK v0.25.1 imports compat, which go-metrics v0.7.0 removed.
 replace github.com/hashicorp/go-metrics v0.7.0 => github.com/hashicorp/go-metrics v0.6.0
+
+// Use the AWS SDK v2 signing backport until Prometheus upgrades Outscale.
+replace github.com/outscale/osc-sdk-go/v2 v2.35.0 => github.com/signalfx/osc-sdk-go/v2 v2.0.0-20261208192446-a0089aa0c2e7
+
+// Prometheus and Collector Contrib still declare this version in their manifests.
+exclude github.com/aws/aws-sdk-go v1.55.8

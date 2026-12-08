@@ -22,5 +22,5 @@ import (
 )
 
 func main() {
-	otelcol.RunFromCmdLineWithFactories(os.Args, components, run)
+	otelcol.RunFromCmdLineWithFactories(os.Args, components, otelcol.RunCollector)
 }

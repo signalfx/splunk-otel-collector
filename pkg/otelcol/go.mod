@@ -30,7 +30,7 @@ require (
 	github.com/prometheus/client_golang v1.25.0 // indirect
 	github.com/prometheus/common v0.74.0 // indirect
 	github.com/prometheus/prometheus v0.316.0 // indirect
-	github.com/shirou/gopsutil/v4 v4.26.10 // indirect
+	github.com/shirou/gopsutil/v4 v4.26.10
 	github.com/signalfx/splunk-otel-collector/baseline v0.166.0 // indirect
 	github.com/signalfx/splunk-otel-collector/pkg/extension/oracleencodingextension v0.166.0 // indirect
 	github.com/signalfx/splunk-otel-collector/pkg/extension/smartagentextension v0.166.0 // indirect

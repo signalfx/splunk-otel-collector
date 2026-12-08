@@ -21,8 +21,8 @@ import (
 
 	"go.opentelemetry.io/collector/component"
 
-	"github.com/signalfx/splunk-otel-collector/internal/components"
 	"github.com/signalfx/splunk-otel-collector/internal/confmapprovider/discovery/properties"
+	"github.com/signalfx/splunk-otel-collector/pkg/components"
 )
 
 const defaultValue = "splunk.discovery.default"

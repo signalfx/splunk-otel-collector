@@ -23,7 +23,7 @@ import (
 	"go.opentelemetry.io/collector/exporter"
 )
 
-// TestNewBaselineBuilds verifies the baseline assembles cleanly and is
+// TestNewBaselineBuilds verifies the generated baseline assembles cleanly and is
 // non-empty across all component kinds.
 func TestNewBaselineBuilds(t *testing.T) {
 	factories, err := NewBaseline().Build()

@@ -264,7 +264,11 @@ generate-metrics:
 otelcol:
 	go generate ./...
 	mkdir -p ./bin
+ifeq ($(COVER_TESTING),true)
 	GO111MODULE=on CGO_ENABLED=$(CGO_ENABLED) $(GOCMD) build $(COVER_OPTS) -trimpath -o ./bin/otelcol_$(GOOS)_$(GOARCH)$(EXTENSION) $(BUILD_INFO) ./cmd/otelcol
+else
+	GO111MODULE=on CGO_ENABLED=$(CGO_ENABLED) $(GOCMD) build -trimpath -o ./bin/otelcol_$(GOOS)_$(GOARCH)$(EXTENSION) $(BUILD_INFO) ./cmd/otelcol
+endif
 ifeq ($(OS), Windows_NT)
 	$(LINK_CMD) .\bin\otelcol$(EXTENSION) .\bin\otelcol_$(GOOS)_$(GOARCH)$(EXTENSION)
 else

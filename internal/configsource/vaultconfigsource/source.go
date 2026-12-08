@@ -51,7 +51,7 @@ type vaultConfigSource struct {
 	pollInterval time.Duration
 }
 
-func newConfigSource(cfg *Config, logger *zap.Logger) (configsource.ConfigSource, error) {
+func newConfigSource(ctx context.Context, cfg *Config, logger *zap.Logger) (configsource.ConfigSource, error) {
 	// Client doesn't connect on creation and can't be closed. Keeping the same instance
 	// for all sessions is ok.
 	client, err := api.NewClient(&api.Config{
@@ -61,7 +61,7 @@ func newConfigSource(cfg *Config, logger *zap.Logger) (configsource.ConfigSource
 		return nil, err
 	}
 
-	token, err := getClientToken(client, *cfg.Authentication)
+	token, err := getClientToken(ctx, client, *cfg.Authentication)
 	if err != nil {
 		return nil, err
 	}
@@ -337,12 +337,12 @@ func traverseToKey(data map[string]any, key string) any {
 	}
 }
 
-func getClientToken(client *api.Client, auth Authentication) (string, error) {
+func getClientToken(ctx context.Context, client *api.Client, auth Authentication) (string, error) {
 	switch {
 	case auth.Token != nil:
 		return *auth.Token, nil
 	case auth.IAMAuthentication != nil:
-		return auth.IAMAuthentication.Token(client)
+		return auth.IAMAuthentication.Token(ctx, client)
 	case auth.GCPAuthentication != nil:
 		return auth.GCPAuthentication.Token(client)
 	}

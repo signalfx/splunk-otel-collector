@@ -73,7 +73,7 @@ func TestVaultSessionForKV(t *testing.T) {
 		PollInterval: 2 * time.Second,
 	}
 
-	source, err := newConfigSource(&config, zap.NewNop())
+	source, err := newConfigSource(t.Context(), &config, zap.NewNop())
 	require.NoError(t, err)
 	require.NotNil(t, source)
 
@@ -111,7 +111,7 @@ func TestVaultPollingKVUpdate(t *testing.T) {
 		PollInterval: 2 * time.Second,
 	}
 
-	source, err := newConfigSource(&config, zap.NewNop())
+	source, err := newConfigSource(t.Context(), &config, zap.NewNop())
 	require.NoError(t, err)
 	require.NotNil(t, source)
 
@@ -145,7 +145,7 @@ func TestVaultPollingKVUpdate(t *testing.T) {
 	require.NoError(t, retrievedK1.Close(context.Background()))
 
 	// Create a new source and repeat the process.
-	source, err = newConfigSource(&config, zap.NewNop())
+	source, err = newConfigSource(t.Context(), &config, zap.NewNop())
 	require.NoError(t, err)
 	require.NotNil(t, source)
 
@@ -180,7 +180,7 @@ func TestVaultRenewableSecret(t *testing.T) {
 		PollInterval: 2 * time.Second,
 	}
 
-	source, err := newConfigSource(&config, zap.NewNop())
+	source, err := newConfigSource(t.Context(), &config, zap.NewNop())
 	require.NoError(t, err)
 	require.NotNil(t, source)
 
@@ -209,7 +209,7 @@ func TestVaultRenewableSecret(t *testing.T) {
 	require.NoError(t, retrievedPwd.Close(context.Background()))
 
 	// Create a new source and repeat the process.
-	source, err = newConfigSource(&config, zap.NewNop())
+	source, err = newConfigSource(t.Context(), &config, zap.NewNop())
 	require.NoError(t, err)
 	require.NotNil(t, source)
 
@@ -251,7 +251,7 @@ func TestVaultV1SecretWithTTL(t *testing.T) {
 		PollInterval: 2 * time.Second,
 	}
 
-	source, err := newConfigSource(&config, zap.NewNop())
+	source, err := newConfigSource(t.Context(), &config, zap.NewNop())
 	require.NoError(t, err)
 	require.NotNil(t, source)
 
@@ -274,7 +274,7 @@ func TestVaultV1SecretWithTTL(t *testing.T) {
 	require.NoError(t, retrievedValue.Close(context.Background()))
 
 	// Create a new source and repeat the process.
-	source, err = newConfigSource(&config, zap.NewNop())
+	source, err = newConfigSource(t.Context(), &config, zap.NewNop())
 	require.NoError(t, err)
 	require.NotNil(t, source)
 
@@ -306,7 +306,7 @@ func TestVaultV1NonWatchableSecret(t *testing.T) {
 		PollInterval: 2 * time.Second,
 	}
 
-	source, err := newConfigSource(&config, zap.NewNop())
+	source, err := newConfigSource(t.Context(), &config, zap.NewNop())
 	require.NoError(t, err)
 	require.NotNil(t, source)
 
@@ -377,7 +377,7 @@ func TestVaultRetrieveErrors(t *testing.T) {
 				PollInterval: 2 * time.Second,
 			}
 
-			source, err := newConfigSource(&config, zap.NewNop())
+			source, err := newConfigSource(ctx, &config, zap.NewNop())
 			require.NoError(t, err)
 			require.NotNil(t, source)
 

@@ -1,7 +1,7 @@
 // Copyright Splunk, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package splunkwineventlog
+package splunktawineventlog
 
 import (
 	"go.opentelemetry.io/collector/component"

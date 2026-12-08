@@ -1,13 +1,13 @@
 // Copyright Splunk, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Package splunkwineventlog is a UF-native Windows Event Log receiver wrapper.
+// Package splunktawineventlog is a UF-native Windows Event Log receiver wrapper.
 // Its confmap config carries the fields of a resolved [WinEventLog://...] stanza
 // and rebuilds the underlying wineventlogreceiver by delegating to tabuilder.
 //
 // The type is registered so a .conf config source can emit it. It is
 // undocumented and not intended to be written by hand in YAML.
-package splunkwineventlog
+package splunktawineventlog
 
 import (
 	"context"
@@ -24,7 +24,7 @@ import (
 )
 
 // TypeStr is the UF-native Windows Event Log receiver type.
-const TypeStr = "splunk_wineventlog"
+const TypeStr = "splunkta_wineventlog"
 
 // Config is the UF-native, confmap-serializable wineventlog receiver config.
 // Stanza params with no modeled field land in Extra and are passed through to
@@ -44,7 +44,7 @@ type Config struct {
 // meaningful default.
 func (c *Config) Validate() error {
 	if strings.TrimSpace(c.EventLogName) == "" {
-		return errors.New("splunk_wineventlog: event_log_name is required")
+		return errors.New("splunkta_wineventlog: event_log_name is required")
 	}
 	return nil
 }

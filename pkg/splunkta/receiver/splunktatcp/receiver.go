@@ -1,13 +1,13 @@
 // Copyright Splunk, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Package splunktcp is a UF-native TCP receiver wrapper. Its confmap config
+// Package splunktatcp is a UF-native TCP receiver wrapper. Its confmap config
 // carries the fields of a resolved [tcp://...] stanza and rebuilds the
 // underlying tcpreceiver by delegating to tabuilder.
 //
 // The type is registered so a .conf config source can emit it. It is
 // undocumented and not intended to be written by hand in YAML.
-package splunktcp
+package splunktatcp
 
 import (
 	"context"
@@ -25,7 +25,7 @@ import (
 )
 
 // TypeStr is the UF-native TCP receiver type.
-const TypeStr = "splunk_tcp"
+const TypeStr = "splunkta_tcp"
 
 // Config is the UF-native, confmap-serializable TCP receiver config. Stanza
 // params with no modeled field land in Extra and are passed through to
@@ -48,7 +48,7 @@ type Config struct {
 // one.
 func (c *Config) Validate() error {
 	if c.Port <= 0 || c.Port > 65535 {
-		return fmt.Errorf("splunk_tcp: port must be between 1 and 65535, got %d", c.Port)
+		return fmt.Errorf("splunkta_tcp: port must be between 1 and 65535, got %d", c.Port)
 	}
 	return nil
 }

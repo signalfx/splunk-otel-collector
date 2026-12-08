@@ -1,7 +1,7 @@
 // Copyright Splunk, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package splunkudp
+package splunktatcp
 
 import (
 	"go.opentelemetry.io/collector/component"
@@ -10,10 +10,11 @@ import (
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/stanza"
 )
 
-// kind is the inputs.conf stanza kind this receiver owns.
-const kind = "udp"
+// kind is the inputs.conf stanza kind this receiver owns. [tcp-ssl://...] is a
+// separate kind and is deliberately not claimed here.
+const kind = "tcp"
 
-// MapInputs builds one config per [udp://...] stanza.
+// MapInputs builds one config per [tcp://...] stanza.
 func mapInputs(c splunkconf.Conf) (map[string]component.Config, error) {
 	out := map[string]component.Config{}
 	for _, in := range c.Inputs {

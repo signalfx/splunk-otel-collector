@@ -1,13 +1,13 @@
 // Copyright Splunk, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Package splunkudp is a UF-native UDP receiver wrapper. Its confmap config
+// Package splunktaudp is a UF-native UDP receiver wrapper. Its confmap config
 // carries the fields of a resolved [udp://...] stanza and rebuilds the
 // underlying udpreceiver by delegating to tabuilder.
 //
 // The type is registered so a .conf config source can emit it. It is
 // undocumented and not intended to be written by hand in YAML.
-package splunkudp
+package splunktaudp
 
 import (
 	"context"
@@ -25,7 +25,7 @@ import (
 )
 
 // TypeStr is the UF-native UDP receiver type.
-const TypeStr = "splunk_udp"
+const TypeStr = "splunkta_udp"
 
 // Config is the UF-native, confmap-serializable UDP receiver config. Stanza
 // params with no modeled field land in Extra and are passed through to
@@ -48,7 +48,7 @@ type Config struct {
 // one.
 func (c *Config) Validate() error {
 	if c.Port <= 0 || c.Port > 65535 {
-		return fmt.Errorf("splunk_udp: port must be between 1 and 65535, got %d", c.Port)
+		return fmt.Errorf("splunkta_udp: port must be between 1 and 65535, got %d", c.Port)
 	}
 	return nil
 }

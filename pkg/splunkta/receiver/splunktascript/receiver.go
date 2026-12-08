@@ -1,13 +1,13 @@
 // Copyright Splunk, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Package splunkscript is a UF-native scripted input receiver wrapper. Its
+// Package splunktascript is a UF-native scripted input receiver wrapper. Its
 // confmap config carries the fields of a resolved [script://...] stanza and
 // rebuilds the underlying scriptreceiver by delegating to tabuilder.
 //
 // The type is registered so a .conf config source can emit it. It is
 // undocumented and not intended to be written by hand in YAML.
-package splunkscript
+package splunktascript
 
 import (
 	"context"
@@ -26,7 +26,7 @@ import (
 )
 
 // TypeStr is the UF-native scripted input receiver type.
-const TypeStr = "splunk_script"
+const TypeStr = "splunkta_script"
 
 // Config is the UF-native, confmap-serializable script receiver config. Stanza
 // params with no modeled field land in Extra and are passed through to
@@ -51,10 +51,10 @@ type Config struct {
 // against the collector's working directory instead.
 func (c *Config) Validate() error {
 	if strings.TrimSpace(c.ScriptFilename) == "" {
-		return errors.New("splunk_script: script_filename is required")
+		return errors.New("splunkta_script: script_filename is required")
 	}
 	if !filepath.IsAbs(c.ScriptFilename) && strings.TrimSpace(c.AppDir) == "" {
-		return fmt.Errorf("splunk_script: app_dir is required to resolve the relative script_filename %q", c.ScriptFilename)
+		return fmt.Errorf("splunkta_script: app_dir is required to resolve the relative script_filename %q", c.ScriptFilename)
 	}
 	return nil
 }

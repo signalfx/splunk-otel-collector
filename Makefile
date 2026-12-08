@@ -455,11 +455,31 @@ prepare-release:
 		echo "Error: VERSION is required. Usage: make prepare-release VERSION=v0.132.0"; \
 		exit 1; \
 	fi
+	@if [ -n "$$(git status --porcelain)" ]; then \
+		echo "Error: working tree must be clean before preparing a release." >&2; \
+		git status --short; \
+		exit 1; \
+	fi
 	@echo "Preparing release $(VERSION) for module set $(MODSET)..."
 	awk -v set="$(MODSET)" -v ver="$(VERSION)" \
 		'$$0 ~ "^  " set ":" {inset=1} inset && /^    version:/ {sub(/version:.*/, "version: " ver); inset=0} {print}' \
-		versions.yaml > versions.yaml.tmp && mv versions.yaml.tmp versions.yaml
-	git add versions.yaml && git commit -m "Prepare $(MODSET) $(VERSION)"
-	@$(MAKE) multimod-prerelease
-	@$(MAKE) chlog-update
+		versions.yaml > versions.yaml.tmp
+	@if ! cmp -s versions.yaml.tmp versions.yaml; then \
+		mv versions.yaml.tmp versions.yaml; \
+		git add versions.yaml && git commit -m "Prepare $(MODSET) $(VERSION)"; \
+	else \
+		rm -f versions.yaml.tmp; \
+		echo "versions.yaml already targets $(VERSION); continuing preparation."; \
+	fi
+# multimod allows empty commits. Remove its commit when it leaves the tracked
+# tree unchanged, so rerunning this make target doesn't add empty commits.
+	@before=$$(git rev-parse HEAD); \
+		$(MAKE) multimod-prerelease || exit $$?; \
+		after=$$(git rev-parse HEAD); \
+		if [ "$$before" != "$$after" ] && \
+			[ "$$(git rev-parse "$$before^{tree}")" = "$$(git rev-parse "$$after^{tree}")" ]; then \
+			git reset --mixed "$$before" || exit $$?; \
+			echo "No module version changes; removed empty multimod commit."; \
+		fi
 	@./.github/workflows/scripts/prepare-changelog.sh $(VERSION)
+	@find .chloggen -maxdepth 1 -type f -name '*.yaml' ! -name 'TEMPLATE.yaml' -delete

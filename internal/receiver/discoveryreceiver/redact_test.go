@@ -1,0 +1,118 @@
+package discoveryreceiver
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+func TestRedactConfig(t *testing.T) {
+	tests := map[string]struct {
+		given    map[string]any
+		expected map[string]any
+	}{
+		"Top level": {
+			given: map[string]any{
+				"password": "s3cr3t",
+				"endpoint": "localhost:3306",
+			},
+			expected: map[string]any{
+				"password": "[REDACTED]",
+				"endpoint": "localhost:3306",
+			},
+		},
+		"Nested map": {
+			given: map[string]any{
+				"auth": map[string]any{
+					"username": "u",
+					"password": "p",
+				},
+			},
+			expected: map[string]any{
+				"auth": map[string]any{
+					"username": "[REDACTED]",
+					"password": "[REDACTED]",
+				},
+			},
+		},
+		"List of maps": {
+			given: map[string]any{
+				"endpoints": []any{
+					map[string]any{
+						"token": "t",
+						"url":   "x",
+					},
+				},
+			},
+			expected: map[string]any{
+				"endpoints": []any{
+					map[string]any{
+						"token": "[REDACTED]",
+						"url":   "x",
+					},
+				},
+			},
+		},
+		"Non-string leaf": {
+			given: map[string]any{
+				"password": 12345,
+			},
+			expected: map[string]any{
+				"password": "[REDACTED]",
+			},
+		},
+		"Case insensitive": {
+			given: map[string]any{
+				"X-SF-Token": "t",
+				"PASSWORD":   "p",
+			},
+			expected: map[string]any{
+				"X-SF-Token": "[REDACTED]",
+				"PASSWORD":   "[REDACTED]",
+			},
+		},
+		"Nil": {
+			given: map[string]any{
+				"password": nil,
+			},
+			expected: map[string]any{
+				"password": nil,
+			},
+		},
+		"Scalar non-sensitive list": {
+			given: map[string]any{
+				"args": []any{"--foo", "--bar"},
+			},
+			expected: map[string]any{
+				"args": []any{"--foo", "--bar"},
+			},
+		},
+		"Scalar sensitive list": {
+			given: map[string]any{
+				"token": []any{"a", "b"},
+			},
+			expected: map[string]any{
+				"token": []any{"[REDACTED]", "[REDACTED]"},
+			},
+		},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			redacted := redactConfig(test.given)
+
+			assert.Equal(t, test.expected, redacted)
+		})
+	}
+}
+
+func TestRedactConfig_OriginalNotMutated(t *testing.T) {
+	cfg := map[string]any{
+		"password": "s3cr3t",
+		"endpoint": "localhost:3306",
+	}
+
+	redactConfig(cfg)
+
+	assert.Equal(t, "s3cr3t", cfg["password"])
+}

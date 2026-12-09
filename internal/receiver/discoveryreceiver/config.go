@@ -64,6 +64,19 @@ type ReceiverEntry struct {
 	Rule               Rule              `mapstructure:"rule"`
 }
 
+func (r ReceiverEntry) Marshal(conf *confmap.Conf) error {
+	ruleText, err := r.Rule.MarshalText()
+	if err != nil {
+		return err
+	}
+	m := map[string]any{
+		"config":              redactConfig(r.Config),
+		"resource_attributes": r.ResourceAttributes,
+		"rule":                string(ruleText),
+	}
+	return conf.Merge(confmap.NewFromStringMap(m))
+}
+
 // Status defines the Match rules for applicable app and telemetry sources.
 // The first matching rule determines status of the endpoint.
 // At this time only Metrics and zap logger Statements status source types are supported.

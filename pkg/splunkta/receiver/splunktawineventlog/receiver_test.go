@@ -1,10 +1,11 @@
 // Copyright Splunk, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package splunktcp
+package splunktawineventlog
 
 import (
 	"context"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -30,28 +31,27 @@ func TestConfigToStanza(t *testing.T) {
 		{
 			name: "every modeled field plus an unmodeled one",
 			yaml: map[string]any{
-				"listen_address": "10.0.0.5",
-				"port":           45514,
-				"index":          "net",
-				"source":         "tcp:45514",
-				"sourcetype":     "tcp_raw",
+				"event_log_name": "Application",
+				"index":          "wineventlog",
+				"source":         "WinEventLog:Application",
+				"sourcetype":     "WinEventLog",
 				"host":           "h1",
-				"queueSize":      "500KB",
+				"current_only":   "1",
 			},
-			extra:  map[string]string{"queueSize": "500KB"},
-			stanza: "tcp://10.0.0.5:45514",
+			extra:  map[string]string{"current_only": "1"},
+			stanza: "WinEventLog://Application",
 			params: conf.Params{
-				{Name: "index", Value: "net"},
-				{Name: "source", Value: "tcp:45514"},
-				{Name: "sourcetype", Value: "tcp_raw"},
+				{Name: "index", Value: "wineventlog"},
+				{Name: "source", Value: "WinEventLog:Application"},
+				{Name: "sourcetype", Value: "WinEventLog"},
 				{Name: "host", Value: "h1"},
-				{Name: "queueSize", Value: "500KB"},
+				{Name: "current_only", Value: "1"},
 			},
 		},
 		{
-			name:   "port-only form, so every interface and nothing overrides a props.conf default",
-			yaml:   map[string]any{"port": 45514},
-			stanza: "tcp://0.0.0.0:45514",
+			name:   "target only, so nothing overrides a props.conf default",
+			yaml:   map[string]any{"event_log_name": "Security"},
+			stanza: "WinEventLog://Security",
 			params: conf.Params{},
 		},
 	} {
@@ -75,22 +75,17 @@ func TestValidate(t *testing.T) {
 	}{
 		{
 			name: "valid",
-			cfg:  Config{Port: 45514},
+			cfg:  Config{EventLogName: "Application"},
 		},
 		{
-			name:   "zero port",
-			cfg:    Config{},
-			errMsg: "port must be between 1 and 65535, got 0",
+			name:   "empty event log name",
+			cfg:    Config{Index: "wineventlog"},
+			errMsg: "event_log_name is required",
 		},
 		{
-			name:   "negative port",
-			cfg:    Config{Port: -1},
-			errMsg: "port must be between 1 and 65535, got -1",
-		},
-		{
-			name:   "port above range",
-			cfg:    Config{Port: 65536},
-			errMsg: "port must be between 1 and 65535, got 65536",
+			name:   "whitespace only event log name",
+			cfg:    Config{EventLogName: "   "},
+			errMsg: "event_log_name is required",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -104,10 +99,18 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+// The underlying wineventlogreceiver is build-tagged: on Windows it builds,
+// everywhere else its factory returns an explicit error. The wrapper delegates
+// either way, so the expectation is platform-dependent rather than skipped.
 func TestFactory(t *testing.T) {
 	f := NewFactory()
-	cfg := &Config{Port: 45514, Index: "net"}
+	cfg := &Config{EventLogName: "Application", Index: "wineventlog"}
 	r, err := f.CreateLogs(context.Background(), receivertest.NewNopSettings(f.Type()), cfg, consumertest.NewNop())
+	if runtime.GOOS != "windows" {
+		require.ErrorContains(t, err, "wineventlog is not supported outside Windows environments")
+		require.Nil(t, r)
+		return
+	}
 	require.NoError(t, err)
 	require.NotNil(t, r)
 }

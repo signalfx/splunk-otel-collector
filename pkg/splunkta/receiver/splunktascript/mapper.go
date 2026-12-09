@@ -1,7 +1,7 @@
 // Copyright Splunk, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package splunkscript
+package splunktascript
 
 import (
 	"go.opentelemetry.io/collector/component"

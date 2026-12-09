@@ -36,13 +36,13 @@ import (
 	"github.com/signalfx/splunk-otel-collector/internal/configconverter"
 	"github.com/signalfx/splunk-otel-collector/internal/confmapprovider/discovery"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/exporter/splunkhecout"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkbatch"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkmonitor"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkscript"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktcp"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkudp"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkwineventlog"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/exporter/splunktahecout"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktabatch"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktamonitor"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktascript"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktatcp"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktaudp"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktawineventlog"
 )
 
 // envVarWarnings is a map of warnings to be logged when a specific environment variable is used in a user config.
@@ -233,14 +233,14 @@ func (s *Settings) ConfMapProviderFactories() []confmap.ProviderFactory {
 func splunkConfProviderFactory() confmap.ProviderFactory {
 	return splunkconf.NewFactory(
 		splunkconf.WithInputMappers(
-			splunkmonitor.NewFactory(),
-			splunktcp.NewFactory(),
-			splunkudp.NewFactory(),
-			splunkscript.NewFactory(),
-			splunkbatch.NewFactory(),
-			splunkwineventlog.NewFactory(),
+			splunktamonitor.NewFactory(),
+			splunktatcp.NewFactory(),
+			splunktaudp.NewFactory(),
+			splunktascript.NewFactory(),
+			splunktabatch.NewFactory(),
+			splunktawineventlog.NewFactory(),
 		),
-		splunkconf.WithOutputMappers(splunkhecout.NewFactory()),
+		splunkconf.WithOutputMappers(splunktahecout.NewFactory()),
 	)
 }
 

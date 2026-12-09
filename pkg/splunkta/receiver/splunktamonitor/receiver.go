@@ -1,14 +1,14 @@
 // Copyright Splunk, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Package splunkmonitor is a UF-native monitor receiver wrapper. Its confmap
+// Package splunktamonitor is a UF-native monitor receiver wrapper. Its confmap
 // config carries the fields of a resolved [monitor://...] stanza
 // (include/exclude/truncate/event_breaker plus the resource attrs) and
 // rebuilds the underlying monitorreceiver by delegating to tabuilder.
 //
 // The type is registered so a .conf config source can emit it. It is
 // undocumented and not intended to be written by hand in YAML.
-package splunkmonitor
+package splunktamonitor
 
 import (
 	"context"
@@ -27,7 +27,7 @@ import (
 )
 
 // TypeStr is the UF-native monitor receiver type.
-const TypeStr = "splunk_monitor"
+const TypeStr = "splunk_ta_monitor"
 
 // Config is the UF-native, confmap-serializable monitor config. Stanza params
 // with no modeled field land in Extra and are passed through to tabuilder, so an
@@ -51,10 +51,10 @@ type Config struct {
 // the wrong thing.
 func (c *Config) Validate() error {
 	if strings.TrimSpace(c.Path) == "" {
-		return errors.New("splunk_monitor: path is required")
+		return errors.New(TypeStr + ": path is required")
 	}
 	if c.Truncate < 0 {
-		return fmt.Errorf("splunk_monitor: truncate must not be negative, got %d", c.Truncate)
+		return fmt.Errorf(TypeStr+": truncate must not be negative, got %d", c.Truncate)
 	}
 	return nil
 }

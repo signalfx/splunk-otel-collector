@@ -1,7 +1,7 @@
 // Copyright Splunk, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package splunkhecout_test
+package splunktahecout_test
 
 import (
 	"testing"
@@ -12,7 +12,7 @@ import (
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/stanza"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/exporter/splunkhecout"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/exporter/splunktahecout"
 )
 
 func output(t *testing.T, name string, params ...conf.Param) splunkconf.Output {
@@ -40,18 +40,18 @@ func TestMapOutputs(t *testing.T) {
 		output(t, "tcpout:primary", conf.Param{Name: "server", Value: "idx1:9997"}),
 	}
 
-	got, err := splunkhecout.NewFactory().MapOutputs(outputs)
+	got, err := splunktahecout.NewFactory().MapOutputs(outputs)
 	require.NoError(t, err)
 
 	require.Equal(t, map[string]component.Config{
-		"hecout": &splunkhecout.Config{
+		"hecout": &splunktahecout.Config{
 			Endpoint: "https://hec:8088",
 			Token:    "tok",
-			TLS:      splunkhecout.TLS{InsecureSkipVerify: true},
+			TLS:      splunktahecout.TLS{InsecureSkipVerify: true},
 		},
-		"hecout:second": &splunkhecout.Config{
+		"hecout:second": &splunktahecout.Config{
 			Endpoint: "https://other:8088",
-			TLS:      splunkhecout.TLS{InsecureSkipVerify: true},
+			TLS:      splunktahecout.TLS{InsecureSkipVerify: true},
 		},
 	}, got)
 }
@@ -72,7 +72,7 @@ func TestSSLVerifyServerCert(t *testing.T) {
 				params = append(params, conf.Param{Name: "sslVerifyServerCert", Value: tt.value})
 			}
 			out := output(t, "hecout", params...)
-			cfg := splunkhecout.ConfigFromOutput(out.Output)
+			cfg := splunktahecout.ConfigFromOutput(out.Output)
 			require.Equal(t, tt.insecureSkipVerify, cfg.TLS.InsecureSkipVerify)
 		})
 	}
@@ -84,20 +84,20 @@ func TestConfigValidate(t *testing.T) {
 	for _, tt := range []struct {
 		name   string
 		errMsg string
-		cfg    splunkhecout.Config
+		cfg    splunktahecout.Config
 	}{
 		{
 			name: "complete",
-			cfg:  splunkhecout.Config{Endpoint: "https://hec:8088", Token: "tok"},
+			cfg:  splunktahecout.Config{Endpoint: "https://hec:8088", Token: "tok"},
 		},
 		{
 			name:   "missing endpoint",
-			cfg:    splunkhecout.Config{Token: "tok"},
+			cfg:    splunktahecout.Config{Token: "tok"},
 			errMsg: "endpoint is required",
 		},
 		{
 			name:   "missing token",
-			cfg:    splunkhecout.Config{Endpoint: "https://hec:8088"},
+			cfg:    splunktahecout.Config{Endpoint: "https://hec:8088"},
 			errMsg: "token is required",
 		},
 	} {

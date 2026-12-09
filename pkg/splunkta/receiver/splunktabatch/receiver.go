@@ -1,13 +1,13 @@
 // Copyright Splunk, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Package splunkbatch is a UF-native batch input receiver wrapper. Its confmap
+// Package splunktabatch is a UF-native batch input receiver wrapper. Its confmap
 // config carries the fields of a resolved [batch://...] stanza and rebuilds the
 // underlying batchreceiver by delegating to tabuilder.
 //
 // The type is registered so a .conf config source can emit it. It is
 // undocumented and not intended to be written by hand in YAML.
-package splunkbatch
+package splunktabatch
 
 import (
 	"context"
@@ -24,7 +24,7 @@ import (
 )
 
 // TypeStr is the UF-native batch input receiver type.
-const TypeStr = "splunk_batch"
+const TypeStr = "splunk_ta_batch"
 
 // Config is the UF-native, confmap-serializable batch receiver config. Stanza
 // params with no modeled field land in Extra and are passed through to
@@ -44,7 +44,7 @@ type Config struct {
 // meaningful default.
 func (c *Config) Validate() error {
 	if strings.TrimSpace(c.FilePath) == "" {
-		return errors.New("splunk_batch: file_path is required")
+		return errors.New(TypeStr + ": file_path is required")
 	}
 	return nil
 }

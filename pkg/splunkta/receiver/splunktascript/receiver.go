@@ -51,10 +51,10 @@ type Config struct {
 // against the collector's working directory instead.
 func (c *Config) Validate() error {
 	if strings.TrimSpace(c.ScriptFilename) == "" {
-		return errors.New("splunk_ta_script: script_filename is required")
+		return errors.New(TypeStr + ": script_filename is required")
 	}
 	if !filepath.IsAbs(c.ScriptFilename) && strings.TrimSpace(c.AppDir) == "" {
-		return fmt.Errorf("splunk_ta_script: app_dir is required to resolve the relative script_filename %q", c.ScriptFilename)
+		return fmt.Errorf(TypeStr+": app_dir is required to resolve the relative script_filename %q", c.ScriptFilename)
 	}
 	return nil
 }

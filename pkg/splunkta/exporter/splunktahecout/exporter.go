@@ -57,10 +57,10 @@ func ConfigFromOutput(out conf.Output) *Config {
 
 func (c *Config) Validate() error {
 	if c.Endpoint == "" {
-		return errors.New("splunk_ta_hec_out: endpoint is required")
+		return errors.New(TypeStr + ": endpoint is required")
 	}
 	if c.Token == "" {
-		return errors.New("splunk_ta_hec_out: token is required")
+		return errors.New(TypeStr + ": token is required")
 	}
 	return nil
 }
@@ -77,13 +77,13 @@ func (c *Config) hecConfig(f exporter.Factory) (component.Config, error) {
 		},
 	})
 	if err := sub.Unmarshal(hecCfg); err != nil {
-		return nil, fmt.Errorf("splunk_ta_hec_out: build splunkhec config: %w", err)
+		return nil, fmt.Errorf(TypeStr+": build splunkhec config: %w", err)
 	}
 	// Core validates this wrapper's Config, not the delegate's, so without this
 	// splunkhec's own checks (a malformed endpoint URL among them) never run.
 	if v, ok := hecCfg.(interface{ Validate() error }); ok {
 		if err := v.Validate(); err != nil {
-			return nil, fmt.Errorf("splunk_ta_hec_out: invalid splunkhec config: %w", err)
+			return nil, fmt.Errorf(TypeStr+": invalid splunkhec config: %w", err)
 		}
 	}
 	return hecCfg, nil

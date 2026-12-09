@@ -44,7 +44,7 @@ type Config struct {
 // meaningful default.
 func (c *Config) Validate() error {
 	if strings.TrimSpace(c.EventLogName) == "" {
-		return errors.New("splunk_ta_win_event_log: event_log_name is required")
+		return errors.New(TypeStr + ": event_log_name is required")
 	}
 	return nil
 }

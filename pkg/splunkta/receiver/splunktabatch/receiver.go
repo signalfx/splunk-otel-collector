@@ -44,7 +44,7 @@ type Config struct {
 // meaningful default.
 func (c *Config) Validate() error {
 	if strings.TrimSpace(c.FilePath) == "" {
-		return errors.New("splunk_ta_batch: file_path is required")
+		return errors.New(TypeStr + ": file_path is required")
 	}
 	return nil
 }

@@ -51,10 +51,10 @@ type Config struct {
 // the wrong thing.
 func (c *Config) Validate() error {
 	if strings.TrimSpace(c.Path) == "" {
-		return errors.New("splunk_ta_monitor: path is required")
+		return errors.New(TypeStr + ": path is required")
 	}
 	if c.Truncate < 0 {
-		return fmt.Errorf("splunk_ta_monitor: truncate must not be negative, got %d", c.Truncate)
+		return fmt.Errorf(TypeStr+": truncate must not be negative, got %d", c.Truncate)
 	}
 	return nil
 }

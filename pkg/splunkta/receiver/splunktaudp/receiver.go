@@ -48,7 +48,7 @@ type Config struct {
 // one.
 func (c *Config) Validate() error {
 	if c.Port <= 0 || c.Port > 65535 {
-		return fmt.Errorf("splunk_ta_udp: port must be between 1 and 65535, got %d", c.Port)
+		return fmt.Errorf(TypeStr+": port must be between 1 and 65535, got %d", c.Port)
 	}
 	return nil
 }

@@ -24,7 +24,7 @@ import (
 )
 
 // TypeStr is the UF-native Windows Event Log receiver type.
-const TypeStr = "splunk_ta_wineventlog"
+const TypeStr = "splunk_ta_win_event_log"
 
 // Config is the UF-native, confmap-serializable wineventlog receiver config.
 // Stanza params with no modeled field land in Extra and are passed through to
@@ -44,7 +44,7 @@ type Config struct {
 // meaningful default.
 func (c *Config) Validate() error {
 	if strings.TrimSpace(c.EventLogName) == "" {
-		return errors.New("splunk_ta_wineventlog: event_log_name is required")
+		return errors.New("splunk_ta_win_event_log: event_log_name is required")
 	}
 	return nil
 }

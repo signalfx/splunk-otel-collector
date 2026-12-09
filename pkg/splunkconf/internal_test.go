@@ -303,8 +303,8 @@ func TestMapOutputs(t *testing.T) {
 		{
 			name:        "a stanza nobody claims is skipped alongside one that maps",
 			merged:      conf.Map{hecout: hecStanza, tcpout: tcpStanza},
-			mappers:     []MappingExporterFactory{outStub("splunk_ta_hecout", map[string]component.Config{hecout: &struct{}{}}, nil)},
-			wantIDs:     []string{"splunk_ta_hecout/hecout-d6a24a0d"},
+			mappers:     []MappingExporterFactory{outStub("splunk_ta_hec_out", map[string]component.Config{hecout: &struct{}{}}, nil)},
+			wantIDs:     []string{"splunk_ta_hec_out/hecout-d6a24a0d"},
 			wantSkipped: []string{tcpout},
 		},
 		{

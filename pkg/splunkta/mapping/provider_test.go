@@ -52,9 +52,9 @@ var (
 		"splunk_ta_tcp/tcp-0-0-0-0-5514-4c1c5e09",
 		"splunk_ta_udp/udp-1-5516-3417bfdb",
 		"splunk_ta_udp/udp-5515-016ce446",
-		"splunk_ta_wineventlog/wineventlog-application-9a1a225b",
+		"splunk_ta_win_event_log/wineventlog-application-9a1a225b",
 	}
-	wantExporters = []string{"splunk_ta_hecout/hecout-d6a24a0d"}
+	wantExporters = []string{"splunk_ta_hec_out/hecout-d6a24a0d"}
 )
 
 func receiverFactories() map[string]receiver.Factory {
@@ -245,7 +245,7 @@ func TestEmittedFields(t *testing.T) {
 			// [WinEventLog://...] is the only input kind whose canonical spelling
 			// is not lowercase, and was previously dropped entirely.
 			name: "WinEventLog stanza maps despite its mixed-case kind",
-			id:   "splunk_ta_wineventlog/wineventlog-application-9a1a225b",
+			id:   "splunk_ta_win_event_log/wineventlog-application-9a1a225b",
 			want: map[string]any{
 				"event_log_name": "Application",
 				"index":          "wineventlog",
@@ -545,7 +545,7 @@ func TestNoUsableInputsReadsFromNop(t *testing.T) {
 
 			recvIDs, expIDs := pipelineIDs(t, resolved, "logs/uf")
 			require.Equal(t, []string{"nop"}, recvIDs)
-			require.Equal(t, []string{"splunk_ta_hecout/hecout-d6a24a0d"}, expIDs)
+			require.Equal(t, []string{"splunk_ta_hec_out/hecout-d6a24a0d"}, expIDs)
 
 			receivers, err := resolved.Sub("receivers")
 			require.NoError(t, err)
@@ -784,7 +784,7 @@ func TestRegisteredOutputMapper(t *testing.T) {
 
 	const s2sID = "splunk_s2s/tcpout-primary-bc98bd6f"
 	_, expIDs := pipelineIDs(t, resolved, "logs/uf")
-	require.Equal(t, []string{s2sID, "splunk_ta_hecout/hecout-d6a24a0d"}, expIDs)
+	require.Equal(t, []string{s2sID, "splunk_ta_hec_out/hecout-d6a24a0d"}, expIDs)
 
 	exporters, err := resolved.Sub("exporters")
 	require.NoError(t, err)
@@ -813,7 +813,7 @@ func TestUnclaimedOutputStanzaIsSkipped(t *testing.T) {
 	require.NoError(t, err)
 
 	_, expIDs := pipelineIDs(t, resolved, "logs/uf")
-	require.Equal(t, []string{"splunk_ta_hecout/hecout-d6a24a0d"}, expIDs)
+	require.Equal(t, []string{"splunk_ta_hec_out/hecout-d6a24a0d"}, expIDs)
 }
 
 func TestShutdownIsANoop(t *testing.T) {

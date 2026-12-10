@@ -1,7 +1,7 @@
 // Copyright Splunk, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-package splunkudp
+package splunktatcp
 
 import (
 	"context"
@@ -30,28 +30,28 @@ func TestConfigToStanza(t *testing.T) {
 		{
 			name: "every modeled field plus an unmodeled one",
 			yaml: map[string]any{
-				"listen_address":  "10.0.0.5",
-				"port":            45515,
-				"index":           "net",
-				"source":          "udp:45515",
-				"sourcetype":      "syslog",
-				"host":            "h1",
-				"connection_host": "ip",
+				"listen_address": "10.0.0.5",
+				"port":           45514,
+				"index":          "net",
+				"source":         "tcp:45514",
+				"sourcetype":     "tcp_raw",
+				"host":           "h1",
+				"queueSize":      "500KB",
 			},
-			extra:  map[string]string{"connection_host": "ip"},
-			stanza: "udp://10.0.0.5:45515",
+			extra:  map[string]string{"queueSize": "500KB"},
+			stanza: "tcp://10.0.0.5:45514",
 			params: conf.Params{
 				{Name: "index", Value: "net"},
-				{Name: "source", Value: "udp:45515"},
-				{Name: "sourcetype", Value: "syslog"},
+				{Name: "source", Value: "tcp:45514"},
+				{Name: "sourcetype", Value: "tcp_raw"},
 				{Name: "host", Value: "h1"},
-				{Name: "connection_host", Value: "ip"},
+				{Name: "queueSize", Value: "500KB"},
 			},
 		},
 		{
 			name:   "port-only form, so every interface and nothing overrides a props.conf default",
-			yaml:   map[string]any{"port": 45515},
-			stanza: "udp://0.0.0.0:45515",
+			yaml:   map[string]any{"port": 45514},
+			stanza: "tcp://0.0.0.0:45514",
 			params: conf.Params{},
 		},
 	} {
@@ -75,7 +75,7 @@ func TestValidate(t *testing.T) {
 	}{
 		{
 			name: "valid",
-			cfg:  Config{Port: 45515},
+			cfg:  Config{Port: 45514},
 		},
 		{
 			name:   "zero port",
@@ -106,7 +106,7 @@ func TestValidate(t *testing.T) {
 
 func TestFactory(t *testing.T) {
 	f := NewFactory()
-	cfg := &Config{Port: 45515, Index: "net"}
+	cfg := &Config{Port: 45514, Index: "net"}
 	r, err := f.CreateLogs(context.Background(), receivertest.NewNopSettings(f.Type()), cfg, consumertest.NewNop())
 	require.NoError(t, err)
 	require.NotNil(t, r)

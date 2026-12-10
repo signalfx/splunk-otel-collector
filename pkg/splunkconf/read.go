@@ -57,6 +57,17 @@ func SystemConfRootDirs(confRoot string) []string {
 // ReadInputs discovers and merges inputs.conf files from the given search
 // directories. Returns nil (no error) when no inputs.conf files are found.
 func ReadInputs(dirs []string) ([]conf.Input, map[string]conf.Input, error) {
+	merged, err := readMergedInputs(dirs)
+	if err != nil {
+		return nil, nil, err
+	}
+	out, schemeDefaults := conf.ApplyGlobals(merged)
+	return out, schemeDefaults, nil
+}
+
+// readMergedInputs resolves stanza values across layers before global folding,
+// so a stanza's own value takes precedence over an inherited default.
+func readMergedInputs(dirs []string) ([]conf.Input, error) {
 	var layers [][]conf.Input
 	for _, path := range confFilePaths(dirs, "inputs.conf") {
 		b, err := os.ReadFile(path)
@@ -64,20 +75,16 @@ func ReadInputs(dirs []string) ([]conf.Input, map[string]conf.Input, error) {
 			continue
 		}
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		appDir := filepath.Dir(filepath.Dir(path)) // strip /default or /local
 		inputs, err := conf.ReadInput(b, appDir)
 		if err != nil {
-			return nil, nil, fmt.Errorf("parse %s: %w", path, err)
+			return nil, fmt.Errorf("parse %s: %w", path, err)
 		}
 		layers = append(layers, inputs)
 	}
-	// Globals are folded after the layers merge, not per file: stanza
-	// specificity outranks layer precedence, so each stanza has to be resolved
-	// across layers before a global can fill in what it leaves unset.
-	out, schemeDefaults := conf.ApplyGlobals(conf.MergeInputs(layers))
-	return out, schemeDefaults, nil
+	return conf.MergeInputs(layers), nil
 }
 
 // ReadProps discovers and merges props.conf files from the given search

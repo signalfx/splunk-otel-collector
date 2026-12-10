@@ -1,13 +1,13 @@
 // Copyright Splunk, Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-// Package splunkudp is a UF-native UDP receiver wrapper. Its confmap config
-// carries the fields of a resolved [udp://...] stanza and rebuilds the
-// underlying udpreceiver by delegating to tabuilder.
+// Package splunktatcp is a UF-native TCP receiver wrapper. Its confmap config
+// carries the fields of a resolved [tcp://...] stanza and rebuilds the
+// underlying tcpreceiver by delegating to tabuilder.
 //
 // The type is registered so a .conf config source can emit it. It is
 // undocumented and not intended to be written by hand in YAML.
-package splunkudp
+package splunktatcp
 
 import (
 	"context"
@@ -24,10 +24,10 @@ import (
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/tabuilder"
 )
 
-// TypeStr is the UF-native UDP receiver type.
-const TypeStr = "splunk_udp"
+// TypeStr is the UF-native TCP receiver type.
+const TypeStr = "splunk_ta_tcp"
 
-// Config is the UF-native, confmap-serializable UDP receiver config. Stanza
+// Config is the UF-native, confmap-serializable TCP receiver config. Stanza
 // params with no modeled field land in Extra and are passed through to
 // tabuilder. Props and Transforms carry the resolved props/transforms set.
 type Config struct {
@@ -42,20 +42,20 @@ type Config struct {
 	Port          int               `mapstructure:"port,omitempty"`
 }
 
-// Validate requires a usable port. UF's port-only stanza form ([udp://5514])
+// Validate requires a usable port. UF's port-only stanza form ([tcp://5514])
 // leaves the address empty, which means every interface, so an empty
 // ListenAddress is valid; a zero port is not, since it would bind an arbitrary
 // one.
 func (c *Config) Validate() error {
 	if c.Port <= 0 || c.Port > 65535 {
-		return fmt.Errorf("splunk_udp: port must be between 1 and 65535, got %d", c.Port)
+		return fmt.Errorf(TypeStr+": port must be between 1 and 65535, got %d", c.Port)
 	}
 	return nil
 }
 
-type splunkUDP struct{}
+type splunkTCP struct{}
 
-func (splunkUDP) CreateLogs(ctx context.Context, set receiver.Settings, cfg component.Config, nextConsumer consumer.Logs) (receiver.Logs, error) {
+func (splunkTCP) CreateLogs(ctx context.Context, set receiver.Settings, cfg component.Config, nextConsumer consumer.Logs) (receiver.Logs, error) {
 	c := cfg.(*Config)
 	return tabuilder.CreateReceiver(ctx, "", nextConsumer, c.input(), c.Transforms, c.Props, set.TelemetrySettings)
 }
@@ -71,7 +71,7 @@ func (c *Config) input() conf.Input {
 	return conf.Input{
 		Configuration: conf.Configuration{
 			Stanza: conf.Stanza{
-				Name: "udp://" + net.JoinHostPort(addr, strconv.Itoa(c.Port)),
+				Name: "tcp://" + net.JoinHostPort(addr, strconv.Itoa(c.Port)),
 				Params: conf.InputParams(conf.ResourceAttrs{
 					Index:      c.Index,
 					Source:     c.Source,
@@ -83,13 +83,13 @@ func (c *Config) input() conf.Input {
 	}
 }
 
-// NewFactory returns the UF-native UDP receiver factory.
-// It maps its own [udp://...] stanzas, so the .conf provider models no input
+// NewFactory returns the UF-native TCP receiver factory.
+// It maps its own [tcp://...] stanzas, so the .conf provider models no input
 // kind itself.
 func NewFactory() splunkconf.MappingReceiverFactory {
 	return splunkconf.NewMappingReceiver(receiver.NewFactory(
 		component.MustNewType(TypeStr),
 		func() component.Config { return &Config{} },
-		receiver.WithLogs(splunkUDP{}.CreateLogs, component.StabilityLevelAlpha),
+		receiver.WithLogs(splunkTCP{}.CreateLogs, component.StabilityLevelAlpha),
 	), mapInputs)
 }

@@ -6,9 +6,12 @@ package splunkconf
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
-	"sort"
+	"reflect"
+	"slices"
 	"strings"
 
 	"go.opentelemetry.io/collector/component"
@@ -47,12 +50,12 @@ func slug(raw string) string {
 	return strings.Trim(b.String(), "-")
 }
 
-// stableName produces a collision-free component name segment for a stanza.
+// stableName derives a readable component name segment from a stanza or key.
 // slug alone is not injective: distinct targets can reduce to the same readable
 // string, which would collapse two stanzas onto one component ID and silently
-// merge their checkpoints and receiver hashes. A short hash of the raw stanza
-// name keeps the name readable but unique, and stable across reloads, which the
-// partial-reload hash key requires.
+// merge their checkpoints and receiver hashes. A short hash reduces collision
+// risk while keeping the name stable across reloads, which the partial-reload
+// hash key requires.
 func stableName(raw string) string {
 	sum := sha256.Sum256([]byte(raw))
 	h := hex.EncodeToString(sum[:])[:8]
@@ -91,11 +94,7 @@ func newConf(confRoot string, inputs []conf.Input, schemeDefaults map[string]con
 
 	// Fixed order so the emitted set, and the error naming an unmappable
 	// stanza, do not depend on map iteration.
-	appDirs := make([]string, 0, len(byApp))
-	for appDir := range byApp {
-		appDirs = append(appDirs, appDir)
-	}
-	sort.Strings(appDirs)
+	appDirs := sortedKeys(byApp)
 
 	systemDir := filepath.Join(confRoot, "system")
 	var tree Conf
@@ -142,23 +141,40 @@ func newConf(confRoot string, inputs []conf.Input, schemeDefaults map[string]con
 }
 
 // mapInputs asks every registered mapper for the instances it owns. Each mapper
-// sees the whole tree and claims by stanza name, so this keeps the two things a
-// mapper must not decide: the component ID, which has to stay a pure function
-// of stanza identity, and ownership, which has to be exactly one mapper per
-// stanza.
-func (p *provider) mapInputs(tree Conf) (out []emitted, skipped []string, err error) {
+// sees the whole tree and claims by stanza name. The provider derives component
+// IDs from stable instance keys and rejects duplicate claims and IDs separately.
+func (p *provider) mapInputs(tree Conf, source inputSource) (out []emitted, skipped []string, err error) {
 	claimedBy := map[string]string{}
-	for _, m := range p.inputMappers {
-		typeStr := m.Type().String()
-		instances, mapErr := m.MapInputs(tree)
-		if mapErr != nil {
-			return nil, nil, fmt.Errorf("splunkconf: %s: %w", typeStr, mapErr)
+	for i, m := range p.inputMappers {
+		if isNil(m) {
+			return nil, nil, fmt.Errorf("splunkconf: input mapper %d is nil", i+1)
 		}
-		claimed, claimErr := claim(claimedBy, typeStr, instances)
-		if claimErr != nil {
-			return nil, nil, fmt.Errorf("splunkconf: %w", claimErr)
+		typeStr := m.Type().String()
+		if extended, ok := m.(InputMapperWithSettings); ok {
+			claimed, err := source.mapInputs(tree, extended, typeStr, claimedBy)
+			if err != nil {
+				return nil, nil, fmt.Errorf("splunkconf: %s: %w", typeStr, err)
+			}
+			out = append(out, claimed...)
+			continue
+		}
+		instances, err := m.MapInputs(tree)
+		if err != nil {
+			return nil, nil, fmt.Errorf("splunkconf: %s: %w", typeStr, err)
+		}
+		claimed, err := claim(claimedBy, typeStr, instances)
+		if err != nil {
+			return nil, nil, fmt.Errorf("splunkconf: %w", err)
 		}
 		out = append(out, claimed...)
+	}
+
+	seenIDs := make(map[string]struct{}, len(out))
+	for _, instance := range out {
+		if _, duplicate := seenIDs[instance.id]; duplicate {
+			return nil, nil, fmt.Errorf("splunkconf: duplicate receiver ID %q", instance.id)
+		}
+		seenIDs[instance.id] = struct{}{}
 	}
 
 	for i := range tree.Inputs {
@@ -181,7 +197,7 @@ func (p *provider) mapProcessors(tree Conf) ([]emitted, error) {
 		if err != nil {
 			return nil, fmt.Errorf("splunkconf: %s: %w", typeStr, err)
 		}
-		for _, name := range sortedNames(instances) {
+		for _, name := range sortedKeys(instances) {
 			marshaled, mErr := marshalConfig(instances[name])
 			if mErr != nil {
 				return nil, fmt.Errorf("splunkconf: %s: processor %q: %w", typeStr, name, mErr)
@@ -196,14 +212,8 @@ func (p *provider) mapProcessors(tree Conf) ([]emitted, error) {
 	return out, nil
 }
 
-// sortedNames keeps the emitted pipeline independent of map iteration.
-func sortedNames(m map[string]component.Config) []string {
-	names := make([]string, 0, len(m))
-	for name := range m {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names
+func sortedKeys[V any](m map[string]V) []string {
+	return slices.Sorted(maps.Keys(m))
 }
 
 // claim records the instances one mapper returned and assigns each the component
@@ -230,11 +240,27 @@ func claim(claimedBy map[string]string, typeStr string, instances map[string]com
 // same type. The round trip is what lets a mapper work in its own Config
 // instead of an untyped map it could misspell a key in unnoticed.
 func marshalConfig(cfg component.Config) (map[string]any, error) {
+	if isNil(cfg) {
+		return nil, errors.New("mapper returned a nil config")
+	}
 	cm := confmap.New()
 	if err := cm.Marshal(cfg); err != nil {
 		return nil, fmt.Errorf("marshal config: %w", err)
 	}
 	return cm.ToStringMap(), nil
+}
+
+// A factory or config interface can contain a nil pointer without being nil itself.
+func isNil(v any) bool {
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Invalid:
+		return true
+	case reflect.Chan, reflect.Func, reflect.Map, reflect.Pointer, reflect.Slice:
+		return rv.IsNil()
+	default:
+		return false
+	}
 }
 
 // parseOutputs builds the output stanzas handed to the mappers, parsing every

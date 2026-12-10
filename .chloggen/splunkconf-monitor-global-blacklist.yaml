@@ -1,4 +1,4 @@
 change_type: bug_fix
 component: splunkconf
 note: Apply global blacklist path rules to monitor inputs.
-issues: []
+issues: [8555]

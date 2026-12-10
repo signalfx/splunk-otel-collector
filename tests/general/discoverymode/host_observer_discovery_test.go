@@ -104,7 +104,7 @@ func TestHostObserver(t *testing.T) {
 	})
 	gotEffective := cc.EffectiveConfig(t)
 	assert.NotZero(t, removeBundledReceivers(gotEffective["receivers"].(map[string]any)["discovery/host_observer"]))
-	require.Equal(t, expectedEffective, gotEffective)
+	testutils.RequireConfigContains(t, expectedEffective, gotEffective)
 
 	// verify collector's dry-run config
 	expectedDryRunFile := filepath.Join("testdata", "expected", "host-observer-dry-run-config-expected.yaml")

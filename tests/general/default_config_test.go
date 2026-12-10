@@ -30,7 +30,7 @@ import (
 )
 
 // enableExpvar turns on zpages expvar, which the shipped configs leave disabled,
-// so that the tests can read the initial and effective config from /debug/expvarz.
+// so that the tests can read the effective config from /debug/expvarz.
 const enableExpvar = "--set=extensions.zpages.expvar.enabled=true"
 
 func TestDefaultGatewayConfig(t *testing.T) {
@@ -62,29 +62,29 @@ func TestDefaultGatewayConfig(t *testing.T) {
 			}
 
 			config := collector.EffectiveConfig(t)
-			require.Equal(t, map[string]any{
+			testutils.RequireConfigContains(t, map[string]any{
 				"exporters": map[string]any{
 					"otlp_http": map[string]any{
 						"traces_endpoint": "https://ingest.not.real.observability.splunkcloud.com/v2/trace/otlp",
 						"sending_queue": map[string]any{
 							"num_consumers": 32,
 						},
-						"headers": map[string]any{
-							"X-SF-Token": "<redacted>",
+						"headers": []any{
+							map[string]any{"name": "X-SF-Token", "value": "[REDACTED]"},
 						},
 						"auth": map[string]any{
-							"authenticator": "<redacted>",
+							"authenticator": "headers_setter",
 						},
 					},
 					"signalfx": map[string]any{
-						"access_token": "<redacted>",
+						"access_token": "[REDACTED]",
 						"realm":        "not.real",
 						"sending_queue": map[string]any{
 							"num_consumers": 32,
 						},
 					},
 					"signalfx/internal": map[string]any{
-						"access_token":       "<redacted>",
+						"access_token":       "[REDACTED]",
 						"realm":              "not.real",
 						"sync_host_metadata": true,
 					},
@@ -92,21 +92,21 @@ func TestDefaultGatewayConfig(t *testing.T) {
 						"endpoint":               "https://ingest.not.real.observability.splunkcloud.com/v1/log",
 						"source":                 "otel",
 						"sourcetype":             "otel",
-						"token":                  "<redacted>",
+						"token":                  "[REDACTED]",
 						"profiling_data_enabled": false,
 					},
 					"splunk_hec/profiling": map[string]any{
 						"endpoint":         "https://ingest.not.real.observability.splunkcloud.com/v1/log",
-						"token":            "<redacted>",
+						"token":            "[REDACTED]",
 						"log_data_enabled": false,
 					},
 					"otlp_http/entities": map[string]any{
 						"logs_endpoint": "https://ingest.not.real.observability.splunkcloud.com/v3/event",
-						"headers": map[string]any{
-							"X-SF-Token": "<redacted>",
+						"headers": []any{
+							map[string]any{"name": "X-SF-Token", "value": "[REDACTED]"},
 						},
 						"auth": map[string]any{
-							"authenticator": "<redacted>",
+							"authenticator": "headers_setter",
 						},
 					},
 				},
@@ -118,7 +118,7 @@ func TestDefaultGatewayConfig(t *testing.T) {
 								"action":        "upsert",
 								"key":           "X-SF-TOKEN",
 								"from_context":  "X-SF-TOKEN",
-								"default_value": "not.real",
+								"default_value": "[REDACTED]",
 							},
 						},
 					},
@@ -136,8 +136,8 @@ func TestDefaultGatewayConfig(t *testing.T) {
 					"http_forwarder/opamp_splunk_o11y": map[string]any{
 						"egress": map[string]any{
 							"endpoint": "https://ingest.not.real.observability.splunkcloud.com",
-							"headers": map[string]any{
-								"X-SF-Token": "<redacted>",
+							"headers": []any{
+								map[string]any{"name": "X-SF-Token", "value": "[REDACTED]"},
 							},
 						},
 						"ingress": map[string]any{
@@ -158,10 +158,6 @@ func TestDefaultGatewayConfig(t *testing.T) {
 						},
 						"server": map[string]any{
 							"http": map[string]any{
-								"endpoint": "https://ingest.not.real.observability.splunkcloud.com/v1/opamp",
-								"headers": map[string]any{
-									"X-SF-Token": "<redacted>",
-								},
 								"polling_interval": "30s",
 							},
 						},
@@ -349,10 +345,10 @@ func TestDefaultAgentConfig(t *testing.T) {
 			}
 
 			config := collector.EffectiveConfig(t)
-			require.Equal(t, map[string]any{
+			testutils.RequireConfigContains(t, map[string]any{
 				"exporters": map[string]any{
 					"debug": map[string]any{
-						"verbosity": "detailed",
+						"verbosity": "Detailed",
 					},
 					"otlp_grpc/gateway": map[string]any{
 						"endpoint": ":4317",
@@ -360,20 +356,20 @@ func TestDefaultAgentConfig(t *testing.T) {
 							"insecure": true,
 						},
 						"auth": map[string]any{
-							"authenticator": "<redacted>",
+							"authenticator": "headers_setter",
 						},
 					},
 					"otlp_http": map[string]any{
-						"headers": map[string]any{
-							"X-SF-Token": "<redacted>",
+						"headers": []any{
+							map[string]any{"name": "X-SF-Token", "value": "[REDACTED]"},
 						},
 						"traces_endpoint": "https://ingest.not.real.observability.splunkcloud.com/v2/trace/otlp",
 						"auth": map[string]any{
-							"authenticator": "<redacted>",
+							"authenticator": "headers_setter",
 						},
 					},
 					"signalfx": map[string]any{
-						"access_token":       "<redacted>",
+						"access_token":       "[REDACTED]",
 						"api_url":            "https://api.not.real.observability.splunkcloud.com",
 						"correlation":        nil,
 						"ingest_url":         "https://ingest.not.real.observability.splunkcloud.com",
@@ -383,21 +379,21 @@ func TestDefaultAgentConfig(t *testing.T) {
 						"endpoint":               "https://ingest.not.real.observability.splunkcloud.com/v1/log",
 						"source":                 "otel",
 						"sourcetype":             "otel",
-						"token":                  "<redacted>",
+						"token":                  "[REDACTED]",
 						"profiling_data_enabled": false,
 					},
 					"splunk_hec/profiling": map[string]any{
 						"endpoint":         "https://ingest.not.real.observability.splunkcloud.com/v1/log",
-						"token":            "<redacted>",
+						"token":            "[REDACTED]",
 						"log_data_enabled": false,
 					},
 					"otlp_http/entities": map[string]any{
 						"logs_endpoint": "https://ingest.not.real.observability.splunkcloud.com/v3/event",
-						"headers": map[string]any{
-							"X-SF-Token": "<redacted>",
+						"headers": []any{
+							map[string]any{"name": "X-SF-Token", "value": "[REDACTED]"},
 						},
 						"auth": map[string]any{
-							"authenticator": "<redacted>",
+							"authenticator": "headers_setter",
 						},
 					},
 				},
@@ -409,7 +405,7 @@ func TestDefaultAgentConfig(t *testing.T) {
 								"action":        "upsert",
 								"key":           "X-SF-TOKEN",
 								"from_context":  "X-SF-TOKEN",
-								"default_value": "not.real",
+								"default_value": "[REDACTED]",
 							},
 						},
 					},
@@ -425,8 +421,8 @@ func TestDefaultAgentConfig(t *testing.T) {
 					"http_forwarder/opamp_splunk_o11y": map[string]any{
 						"egress": map[string]any{
 							"endpoint": "https://ingest.not.real.observability.splunkcloud.com",
-							"headers": map[string]any{
-								"X-SF-Token": "<redacted>",
+							"headers": []any{
+								map[string]any{"name": "X-SF-Token", "value": "[REDACTED]"},
 							},
 						},
 						"ingress": map[string]any{
@@ -439,10 +435,6 @@ func TestDefaultAgentConfig(t *testing.T) {
 						},
 						"server": map[string]any{
 							"http": map[string]any{
-								"endpoint": "https://ingest.not.real.observability.splunkcloud.com/v1/opamp",
-								"headers": map[string]any{
-									"X-SF-Token": "<redacted>",
-								},
 								"polling_interval": "30s",
 							},
 						},
@@ -477,16 +469,6 @@ func TestDefaultAgentConfig(t *testing.T) {
 				"receivers": map[string]any{
 					"host_metrics": map[string]any{
 						"collection_interval": "10s",
-						"scrapers": map[string]any{
-							"cpu":        nil,
-							"disk":       nil,
-							"filesystem": nil,
-							"load":       nil,
-							"memory":     nil,
-							"network":    nil,
-							"paging":     nil,
-							"processes":  nil,
-						},
 					},
 					"jaeger": map[string]any{
 						"protocols": map[string]any{

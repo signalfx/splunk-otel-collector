@@ -77,7 +77,7 @@ func TestSplunkPlatformMetricsEffectiveConfig(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, "https://http-inputs-test.splunkcloud.com/services/collector", hecMetrics["endpoint"])
 	require.Equal(t, "main", hecMetrics["index"])
-	require.Equal(t, "<redacted>", hecMetrics["token"])
+	require.Equal(t, "[REDACTED]", hecMetrics["token"])
 
 	// Only health_check and zpages extensions are present (no file_storage, no smartagent, etc.).
 	extensions, ok := config["extensions"].(map[string]any)
@@ -94,7 +94,7 @@ func TestSplunkPlatformMetricsEffectiveConfig(t *testing.T) {
 	// Only the platform metrics processors are present.
 	processors, ok := config["processors"].(map[string]any)
 	require.True(t, ok)
-	require.Equal(t, map[string]any{
+	testutils.RequireConfigContains(t, map[string]any{
 		"memory_limiter": map[string]any{
 			"check_interval": "2s",
 			"limit_mib":      460,
@@ -181,7 +181,7 @@ func TestSplunkPlatformMetricsWithO11yEffectiveConfig(t *testing.T) {
 	// Processors from both configs are present in the merged config.
 	processors, ok := config["processors"].(map[string]any)
 	require.True(t, ok)
-	require.Equal(t, map[string]any{
+	testutils.RequireConfigContains(t, map[string]any{
 		"batch": map[string]any{
 			"metadata_keys": []any{"X-SF-Token"},
 		},

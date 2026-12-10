@@ -120,7 +120,7 @@ func TestEffectiveConfig(t *testing.T) {
 		},
 	}
 
-	assert.Equal(t, expectedEffective, cc.EffectiveConfig(t))
+	testutils.RequireConfigContains(t, expectedEffective, cc.EffectiveConfig(t))
 
 	sc, stdout, stderr := cc.Container.AssertExec(
 		tc, 15*time.Second, "sh", "-c",

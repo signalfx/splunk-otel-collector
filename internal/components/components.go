@@ -33,6 +33,7 @@ import (
 	"github.com/signalfx/splunk-otel-collector/pkg/receiver/smartagentreceiver"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/exporter/splunktahecout"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktabatch"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktafifo"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktamonitor"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktascript"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktatcp"
@@ -87,6 +88,7 @@ func Get() (otelcol.Factories, error) {
 			splunktaudp.NewFactory(),
 			splunktascript.NewFactory(),
 			splunktabatch.NewFactory(),
+			splunktafifo.NewFactory(),
 			splunktawineventlog.NewFactory(),
 		)
 

@@ -1,0 +1,16 @@
+[
+  {
+    "raw": "2026-01-02 03:04:05 first writer",
+    "host": "parityhost",
+    "source": "parity_fifo",
+    "sourcetype": "parity_fifo",
+    "index": "parity_fifo-events"
+  },
+  {
+    "raw": "2026-01-02 03:04:06 second writer",
+    "host": "parityhost",
+    "source": "parity_fifo",
+    "sourcetype": "parity_fifo",
+    "index": "parity_fifo-events"
+  }
+]

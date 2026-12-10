@@ -1,0 +1,31 @@
+name: "FIFO events"
+description: |
+  Lines written to a named pipe by successive writers arrive with the metadata
+  configured on the FIFO input.
+setup: |
+  mkfifo -m 600 feed.pipe
+script: |
+  write_line() {
+    (printf '%s\n' "$1" > feed.pipe) &
+    local writer=$!
+    for _ in $(seq 50); do
+      if ! kill -0 "$writer" 2>/dev/null; then
+        wait "$writer"
+        return
+      fi
+      sleep 0.2
+    done
+    kill "$writer"
+    wait "$writer" || true
+    return 1
+  }
+  write_line '2026-01-02 03:04:05 first writer' || exit 1
+  sleep 1
+  write_line '2026-01-02 03:04:06 second writer'
+expected:
+  raw: true
+  host: true
+  source: true
+  sourcetype: true
+  index: true
+os: ["linux"]

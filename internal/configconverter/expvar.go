@@ -18,12 +18,16 @@ import (
 	"context"
 	"expvar"
 	"fmt"
+	"log"
 	"sync"
 
+	"go.opentelemetry.io/collector/component"
 	"go.opentelemetry.io/collector/confmap"
 	"go.opentelemetry.io/collector/otelcol"
 	"gopkg.in/yaml.v2"
 )
+
+const effectiveConfigVar = "splunk.config.effective"
 
 var _ confmap.Converter = (*ExpvarConverter)(nil)
 
@@ -48,7 +52,7 @@ func GetExpvarConverter(componentFactories func() (otelcol.Factories, error)) *E
 			componentFactories: componentFactories,
 		}
 
-		expvar.Publish("splunk.config.effective", expvar.Func(func() any {
+		expvar.Publish(effectiveConfigVar, expvar.Func(func() any {
 			instance := expvarConverterInstance
 			instance.effectiveMutex.RLock()
 			defer instance.effectiveMutex.RUnlock()
@@ -59,10 +63,12 @@ func GetExpvarConverter(componentFactories func() (otelcol.Factories, error)) *E
 	return expvarConverterInstance
 }
 
-func (e *ExpvarConverter) Convert(ctx context.Context, conf *confmap.Conf) error {
-	cfg, err := redactedYAML(ctx, e.componentFactories, conf.ToStringMap())
+func (e *ExpvarConverter) Convert(_ context.Context, conf *confmap.Conf) error {
+	cfg, err := redactedYAML(e.componentFactories, conf.ToStringMap())
 	if err != nil {
-		return err
+		// Exposing the effective config is a diagnostic feature, it must not prevent the collector from starting.
+		log.Printf("WARNING: Unable to update %q, keeping the previous value: %v", effectiveConfigVar, err)
+		return nil
 	}
 	e.effectiveMutex.Lock()
 	defer e.effectiveMutex.Unlock()
@@ -70,57 +76,43 @@ func (e *ExpvarConverter) Convert(ctx context.Context, conf *confmap.Conf) error
 	return nil
 }
 
-const staticScheme = "static"
-
-type staticConfigProvider struct {
-	data map[string]any
-}
-
-func (e staticConfigProvider) Retrieve(_ context.Context, _ string, _ confmap.WatcherFunc) (*confmap.Retrieved, error) {
-	return confmap.NewRetrieved(e.data)
-}
-
-func (e staticConfigProvider) Scheme() string {
-	return staticScheme
-}
-
-func (e staticConfigProvider) Shutdown(_ context.Context) error {
-	return nil
-}
-
-func newStaticConfigFactory(data map[string]any) confmap.ProviderFactory {
-	return confmap.NewProviderFactory(func(_ confmap.ProviderSettings) confmap.Provider {
-		return staticConfigProvider{data: data}
-	})
-}
-
-func redactedYAML(ctx context.Context, factories func() (otelcol.Factories, error), config map[string]any) (string, error) {
+// redactedYAML unmarshals the component sections of the already resolved config into the typed configs
+// of their factories and encodes them back, so that `configopaque` types redact sensitive values.
+func redactedYAML(factories func() (otelcol.Factories, error), config map[string]any) (string, error) {
 	components, err := factories()
 	if err != nil {
 		return "", fmt.Errorf("failed to create component factories: %w", err)
 	}
 
-	provider, err := otelcol.NewConfigProvider(otelcol.ConfigProviderSettings{
-		ResolverSettings: confmap.ResolverSettings{
-			URIs:              []string{staticScheme + ":effective"},
-			ProviderFactories: []confmap.ProviderFactory{newStaticConfigFactory(config)},
-		},
-	})
+	conf := confmap.NewFromStringMap(config)
+
+	typed := make(map[string]any)
+	err = unmarshalComponents(conf, "receivers", components.Receivers, typed)
 	if err != nil {
-		return "", fmt.Errorf("failed to create config: %w", err)
+		return "", err
 	}
-
-	defer func() {
-		_ = provider.Shutdown(ctx)
-	}()
-
-	cfg, err := provider.Get(ctx, components)
+	err = unmarshalComponents(conf, "processors", components.Processors, typed)
 	if err != nil {
-		return "", fmt.Errorf("failed to get config: %w", err)
+		return "", err
+	}
+	err = unmarshalComponents(conf, "exporters", components.Exporters, typed)
+	if err != nil {
+		return "", err
+	}
+	err = unmarshalComponents(conf, "connectors", components.Connectors, typed)
+	if err != nil {
+		return "", err
+	}
+	err = unmarshalComponents(conf, "extensions", components.Extensions, typed)
+	if err != nil {
+		return "", err
+	}
+	if service := conf.Get("service"); service != nil {
+		typed["service"] = service
 	}
 
 	redacted := confmap.New()
-	err = redacted.Marshal(cfg)
+	err = redacted.Marshal(typed)
 	if err != nil {
 		return "", fmt.Errorf("failed to marshal redacted config: %w", err)
 	}
@@ -131,4 +123,45 @@ func redactedYAML(ctx context.Context, factories func() (otelcol.Factories, erro
 	}
 
 	return string(out), nil
+}
+
+func unmarshalComponents[F configFactory](conf *confmap.Conf, key string, factories map[component.Type]F, out map[string]any) error {
+	section, err := conf.Sub(key)
+	if err != nil {
+		return fmt.Errorf("failed to read %q: %w", key, err)
+	}
+
+	ids := make(map[component.ID]map[string]any)
+	if err = section.Unmarshal(&ids); err != nil {
+		return fmt.Errorf("failed to read %q: %w", key, err)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+
+	configs := make(map[component.ID]component.Config, len(ids))
+	for id := range ids {
+		factory, ok := factories[id.Type()]
+		if !ok {
+			return fmt.Errorf("unknown type: %q for id: %q in %q", id.Type(), id, key)
+		}
+
+		sub, err := section.Sub(id.String())
+		if err != nil {
+			return fmt.Errorf("failed to read %q in %q: %w", id, key, err)
+		}
+
+		cfg := factory.CreateDefaultConfig()
+		if err = sub.Unmarshal(&cfg); err != nil {
+			return fmt.Errorf("failed to unmarshal %q in %q: %w", id, key, err)
+		}
+		configs[id] = cfg
+	}
+
+	out[key] = configs
+	return nil
+}
+
+type configFactory interface {
+	CreateDefaultConfig() component.Config
 }

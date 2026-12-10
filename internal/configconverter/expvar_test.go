@@ -15,10 +15,13 @@
 package configconverter
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"expvar"
+	"log"
+	"os"
 	"testing"
 
 	"github.com/open-telemetry/opentelemetry-collector-contrib/extension/headerssetterextension"
@@ -32,6 +35,7 @@ import (
 	"go.opentelemetry.io/collector/receiver"
 	"go.opentelemetry.io/collector/receiver/otlpreceiver"
 	"go.opentelemetry.io/collector/service/telemetry/otelconftelemetry"
+	"gopkg.in/yaml.v2"
 )
 
 func TestGetExpvarConverter(t *testing.T) {
@@ -123,12 +127,18 @@ func TestExpvarConverter_ConvertInvalidConfig(t *testing.T) {
 		},
 	}
 
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
 	conf := confmap.NewFromStringMap(configData)
 	err := converter.Convert(context.Background(), conf)
 
-	require.Error(t, err)
-	assert.NotContains(t, err.Error(), "top_secret")
-	assert.ErrorContains(t, err, "debug")
+	require.NoError(t, err)
+	assert.Contains(t, logs.String(), "WARNING")
+	assert.Contains(t, logs.String(), "debug")
+	assert.NotContains(t, logs.String(), "top_secret")
+	assert.NotContains(t, publishedEffectiveConfig(t), "top_secret")
 }
 
 func TestExpvarConverter_ConvertKeepsLastSuccessful(t *testing.T) {
@@ -169,10 +179,12 @@ func TestExpvarConverter_ConvertKeepsLastSuccessful(t *testing.T) {
 	before := publishedEffectiveConfig(t)
 
 	conf = confmap.NewFromStringMap(map[string]any{
-		"error": true,
+		"exporters": map[string]any{
+			"unknown": map[string]any{},
+		},
 	})
 	err = converter.Convert(context.Background(), conf)
-	require.Error(t, err)
+	require.NoError(t, err)
 	assert.Equal(t, before, publishedEffectiveConfig(t))
 }
 
@@ -231,7 +243,7 @@ func TestRedactedYAML_OpaqueValuesRedacted(t *testing.T) {
 		},
 	}
 
-	out, err := redactedYAML(context.Background(), getComponentFactories, config)
+	out, err := redactedYAML(getComponentFactories, config)
 	require.NoError(t, err)
 	assert.NotContains(t, out, "top_secret")
 	assert.Contains(t, out, "[REDACTED]")
@@ -260,7 +272,7 @@ func TestRedactedYAML_InvalidConfig(t *testing.T) {
 		},
 	}
 
-	out, err := redactedYAML(context.Background(), getComponentFactories, config)
+	out, err := redactedYAML(getComponentFactories, config)
 	require.Error(t, err)
 	require.ErrorContains(t, err, "unknown type: \"signalfx\"")
 	assert.NotContains(t, err.Error(), "top_secret")
@@ -294,7 +306,7 @@ func TestRedactedYAML_InvalidFactories(t *testing.T) {
 		},
 	}
 
-	out, err := redactedYAML(context.Background(), getComponentFactories, config)
+	out, err := redactedYAML(getComponentFactories, config)
 	require.Error(t, err)
 	require.ErrorContains(t, err, "factories error")
 	assert.Empty(t, out)
@@ -320,11 +332,78 @@ func TestRedactedYAML_HeadersSetterRedacted(t *testing.T) {
 		},
 	}
 
-	out, err := redactedYAML(context.Background(), getComponentFactories, config)
+	out, err := redactedYAML(getComponentFactories, config)
 	require.NoError(t, err)
 	assert.NotContains(t, out, "SHOULD_NOT_BE_VISIBLE")
 	assert.Contains(t, out, "X-SF-TOKEN")
 	assert.Contains(t, out, "[REDACTED]")
+}
+
+func TestRedactedYAML_DollarSignsPreserved(t *testing.T) {
+	// Values arrive already expanded, so `$${env:HOME}` in the user config is the literal `${env:HOME}` here.
+	tests := map[string]string{
+		"escaped reference": "${env:HOME}:4317",
+		"lone dollar":       "host$name:4317",
+		"trailing dollar":   "host$",
+		"double dollar":     "host$$name:4317",
+		"escaped default":   "${env:UNSET_VAR:-fallback}:4317",
+	}
+
+	for name, endpoint := range tests {
+		t.Run(name, func(t *testing.T) {
+			config := map[string]any{
+				"receivers": map[string]any{"otlp": map[string]any{}},
+				"exporters": map[string]any{
+					"otlp": map[string]any{"endpoint": endpoint},
+				},
+				"service": map[string]any{
+					"pipelines": map[string]any{
+						"traces": map[string]any{
+							"receivers": []any{"otlp"},
+							"exporters": []any{"otlp"},
+						},
+					},
+				},
+			}
+
+			out, err := redactedYAML(testFactories(t), config)
+			require.NoError(t, err)
+
+			var parsed struct {
+				Exporters struct {
+					OTLP struct {
+						Endpoint string `yaml:"endpoint"`
+					} `yaml:"otlp"`
+				} `yaml:"exporters"`
+			}
+			require.NoError(t, yaml.Unmarshal([]byte(out), &parsed))
+			assert.Equal(t, endpoint, parsed.Exporters.OTLP.Endpoint)
+		})
+	}
+}
+
+func TestRedactedYAML_DollarSignsInListsPreserved(t *testing.T) {
+	config := map[string]any{
+		"extensions": map[string]any{
+			"headers_setter": map[string]any{
+				"headers": []any{
+					map[string]any{
+						"action":       "upsert",
+						"key":          "X-${env:HOME}",
+						"from_context": "X-$ctx",
+					},
+				},
+			},
+		},
+		"service": map[string]any{
+			"extensions": []any{"headers_setter"},
+		},
+	}
+
+	out, err := redactedYAML(testFactories(t), config)
+	require.NoError(t, err)
+	assert.Contains(t, out, "X-${env:HOME}")
+	assert.Contains(t, out, "X-$ctx")
 }
 
 func publishedEffectiveConfig(t *testing.T) string {

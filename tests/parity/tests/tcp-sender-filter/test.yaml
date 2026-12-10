@@ -1,0 +1,34 @@
+name: "TCP sender filter"
+description: |
+  Raw TCP stanzas share the configured port. A matching sender gets its own
+  metadata, and a port with only a nonmatching sender forwards no records.
+script: |
+  python3 - <<'PY'
+  import socket
+  import time
+
+  def send(port, record):
+      deadline = time.monotonic() + 60
+      while True:
+          try:
+              conn = socket.create_connection(("127.0.0.1", port), timeout=1)
+              break
+          except OSError:
+              if time.monotonic() >= deadline:
+                  raise
+              time.sleep(0.2)
+      with conn:
+          try:
+              conn.sendall(record)
+          except (BrokenPipeError, ConnectionResetError):
+              if port != 19102:
+                  raise
+
+  send(19102, b"2026-01-02 03:04:05 excluded sender\n")
+  send(19101, b"2026-01-02 03:04:05 matching sender\n")
+  PY
+expected:
+  raw: true
+  host: true
+  source: true
+  index: true

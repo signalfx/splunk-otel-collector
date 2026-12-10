@@ -19,6 +19,8 @@ import (
 	"go.opentelemetry.io/collector/consumer"
 	"go.opentelemetry.io/collector/receiver"
 
+	"go.opentelemetry.io/collector/config/configtls"
+
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/netinput"
 )
@@ -53,7 +55,7 @@ var peerAuthenticatorID = component.MustNewID("splunk_ta_tcp_peer")
 
 // CreateListener builds a TCP listener which runs the sender policy before
 // decoding input and selects the stanza's metadata and parsing for each peer.
-func CreateListener(ctx context.Context, set receiver.Settings, address, acceptFrom string, peers []PeerConfig, next consumer.Logs) (receiver.Logs, error) {
+func CreateListener(ctx context.Context, set receiver.Settings, address, acceptFrom string, tls *configtls.ServerConfig, peers []PeerConfig, next consumer.Logs) (receiver.Logs, error) {
 	if len(peers) == 0 {
 		return nil, errors.New("TCP listener requires at least one sender route")
 	}
@@ -112,7 +114,7 @@ func CreateListener(ctx context.Context, set receiver.Settings, address, acceptF
 
 	f := NewFactory()
 	set.ID = component.NewIDWithName(f.Type(), set.ID.Name())
-	r, err := f.CreateLogs(ctx, set, Config{listener: auth, address: address}, next)
+	r, err := f.CreateLogs(ctx, set, Config{listener: auth, address: address, tls: tls}, next)
 	if err != nil {
 		return nil, err
 	}

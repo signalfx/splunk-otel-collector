@@ -67,6 +67,7 @@ func (t monitor) InputConfig(config component.Config) operator.Config {
 	oc := tcp.NewConfig()
 	if rcfg.listener != nil {
 		oc.ListenAddress = rcfg.address
+		oc.TLS = rcfg.tls
 		oc.Encoding = "nop"
 		oc.Auth = &helper.AuthConfig{Config: configauth.Config{AuthenticatorID: peerAuthenticatorID}}
 		return operator.NewConfig(oc)

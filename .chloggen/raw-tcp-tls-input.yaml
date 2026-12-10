@@ -1,0 +1,4 @@
+change_type: enhancement
+component: splunkconf
+note: Translate raw tcp-ssl inputs, including TLS policy, client CA verification, and sender filtering.
+issues: []

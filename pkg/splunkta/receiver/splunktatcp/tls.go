@@ -1,0 +1,218 @@
+// Copyright Splunk, Inc.
+// SPDX-License-Identifier: Apache-2.0
+
+package splunktatcp
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"go.opentelemetry.io/collector/config/configtls"
+
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
+)
+
+var tlsSettings = []string{
+	"serverCert", "privKeyPath", "sslRootCAPath", "rootCA", "sslPassword", "password",
+	"requireClientCert", "sslVersions", "cipherSuite", "ecdhCurves", "ecdhCurveName",
+	"sslCommonNameToCheck", "sslAltNameToCheck", "dhFile", "dhfile", "supportSSLV3Only",
+	"allowSslRenegotiation", "useSSLCompression", "sslQuietShutdown",
+	"sslServerHandshakeTimeout", "logCertificateData", "certLogMaxCacheEntries", "certLogRepeatFrequency",
+}
+
+func mapTLS(root string, local, global conf.Params, server map[string]string) (*configtls.ServerConfig, error) {
+	value := func(key string) string {
+		if p := local.Get(key); p != nil {
+			return p.Value
+		}
+		if p := global.Get(key); p != nil {
+			return p.Value
+		}
+		return ""
+	}
+	for _, key := range []string{"sslPassword", "password", "sslCommonNameToCheck", "sslAltNameToCheck", "dhFile", "dhfile"} {
+		if value(key) != "" {
+			// The setting may contain a password, so only report its name.
+			return nil, fmt.Errorf("%s is unsupported for raw TCP TLS", key)
+		}
+	}
+	for _, key := range []string{"supportSSLV3Only", "useSSLCompression"} {
+		if setting := strings.ToLower(value(key)); setting != "" && !falseValue(setting) {
+			return nil, fmt.Errorf("%s is unsupported for raw TCP TLS", key)
+		}
+	}
+
+	cfg := configtls.NewDefaultServerConfig()
+	var err error
+	cfg.CertFile, err = tlsPath(root, "serverCert", value("serverCert"))
+	if err != nil {
+		return nil, err
+	}
+
+	cfg.KeyFile = cfg.CertFile
+	if key := value("privKeyPath"); key != "" {
+		cfg.KeyFile, err = tlsPath(root, "privKeyPath", key)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	switch requireCert := strings.ToLower(value("requireClientCert")); {
+	case requireCert == "true" || requireCert == "yes" || requireCert == "1" || requireCert == "on":
+		ca := value("sslRootCAPath")
+		if ca == "" {
+			ca = value("rootCA")
+		}
+		if ca == "" {
+			ca = server["sslRootCAPath"]
+		}
+		cfg.ClientCAFile, err = tlsPath(root, "sslRootCAPath for requireClientCert", ca)
+		if err != nil {
+			return nil, err
+		}
+	case requireCert == "" || falseValue(requireCert):
+		// With explicitly supplied certificate material the default is
+		// server-only TLS. Keep client authentication off unless requested.
+	default:
+		return nil, errors.New("invalid requireClientCert value")
+	}
+
+	cfg.MinVersion, cfg.MaxVersion, err = tlsVersions(value("sslVersions"))
+	if err != nil {
+		return nil, err
+	}
+	cfg.CipherSuites, err = tlsCipherSuites(value("cipherSuite"))
+	if err != nil {
+		return nil, err
+	}
+	curves := value("ecdhCurves")
+	if curves == "" {
+		curves = value("ecdhCurveName")
+	}
+	cfg.CurvePreferences, err = tlsCurves(curves)
+	if err != nil {
+		return nil, err
+	}
+	return &cfg, nil
+}
+
+func falseValue(v string) bool {
+	switch v {
+	case "false", "no", "0", "off":
+		return true
+	default:
+		return false
+	}
+}
+
+func tlsPath(root, setting, value string) (string, error) {
+	if value == "" {
+		return "", fmt.Errorf("%s is required for raw TCP TLS", setting)
+	}
+	tokens := []struct {
+		name string
+		path string
+	}{
+		{"${SPLUNK_HOME}", filepath.Dir(root)},
+		{"$SPLUNK_HOME", filepath.Dir(root)},
+		{"${SPLUNK_ETC}", root},
+		{"$SPLUNK_ETC", root},
+	}
+	for _, token := range tokens {
+		rest, matches := strings.CutPrefix(value, token.name)
+		if matches && root != "" && len(rest) > 0 && os.IsPathSeparator(rest[0]) {
+			value = filepath.Join(token.path, rest[1:])
+			break
+		}
+	}
+	if !filepath.IsAbs(value) {
+		return "", fmt.Errorf("%s must use an absolute path", setting)
+	}
+	return filepath.Clean(value), nil
+}
+
+func tlsVersions(raw string) (string, string, error) {
+	if raw == "" {
+		return "1.2", "1.3", nil
+	}
+	var tls12, tls13 bool
+	for item := range strings.SplitSeq(strings.ToLower(raw), ",") {
+		switch strings.TrimSpace(item) {
+		case "*", "tls":
+			tls12, tls13 = true, true
+		case "tls1.2":
+			tls12 = true
+		case "tls1.3":
+			tls13 = true
+		case "-tls1.2":
+			tls12 = false
+		case "-tls1.3":
+			tls13 = false
+		case "-ssl2", "-ssl3", "-tls1.0", "-tls1.1":
+			// These protocol versions cannot be enabled.
+		default:
+			return "", "", errors.New("sslVersions must select TLS 1.2 or TLS 1.3")
+		}
+	}
+	switch {
+	case tls12 && tls13:
+		return "1.2", "1.3", nil
+	case tls12:
+		return "1.2", "1.2", nil
+	case tls13:
+		return "1.3", "1.3", nil
+	default:
+		return "", "", errors.New("sslVersions disables all supported TLS versions")
+	}
+}
+
+func tlsCipherSuites(raw string) ([]string, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	var suites []string
+	for item := range strings.SplitSeq(raw, ":") {
+		switch strings.TrimSpace(item) {
+		case "ECDHE-ECDSA-AES256-GCM-SHA384":
+			suites = append(suites, "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384")
+		case "ECDHE-RSA-AES256-GCM-SHA384":
+			suites = append(suites, "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384")
+		case "ECDHE-ECDSA-AES128-GCM-SHA256":
+			suites = append(suites, "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256")
+		case "ECDHE-RSA-AES128-GCM-SHA256":
+			suites = append(suites, "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256")
+		case "ECDHE-ECDSA-AES256-SHA384", "ECDHE-RSA-AES256-SHA384", "ECDHE-ECDSA-AES128-SHA256", "ECDHE-RSA-AES128-SHA256":
+			// These CBC suites are present in packaged UF defaults. Their
+			// omission narrows the configured set.
+		default:
+			return nil, errors.New("cipherSuite contains an unsupported OpenSSL cipher or expression")
+		}
+	}
+	if len(suites) == 0 {
+		return nil, errors.New("cipherSuite requires at least one supported ECDHE AES-GCM cipher")
+	}
+	return suites, nil
+}
+
+func tlsCurves(raw string) ([]string, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	var curves []string
+	for item := range strings.SplitSeq(strings.ToLower(raw), ",") {
+		switch strings.TrimSpace(item) {
+		case "prime256v1", "secp256r1":
+			curves = append(curves, "P256")
+		case "secp384r1":
+			curves = append(curves, "P384")
+		case "secp521r1":
+			curves = append(curves, "P521")
+		default:
+			return nil, errors.New("ecdhCurves contains an unsupported curve")
+		}
+	}
+	return curves, nil
+}

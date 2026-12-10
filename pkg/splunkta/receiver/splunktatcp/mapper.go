@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net"
 	"net/netip"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,7 +23,10 @@ import (
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/netinput"
 )
 
-const kind = "tcp"
+const (
+	kind    = "tcp"
+	tlsKind = "tcp-ssl"
+)
 
 type mappingFactory struct {
 	receiver.Factory
@@ -31,10 +35,17 @@ type mappingFactory struct {
 var _ splunkconf.InputMapperWithSettings = mappingFactory{}
 
 func (mappingFactory) InputMapperSettings(c splunkconf.Conf) ([]string, []string, bool) {
+	var raw bool
 	for _, input := range c.Inputs {
-		if input.Name.Kind == kind {
-			return []string{"splunktcp"}, []string{"general"}, true
+		switch input.Name.Kind {
+		case tlsKind:
+			return []string{"splunktcp", "SSL"}, []string{"general", "sslConfig"}, true
+		case kind:
+			raw = true
 		}
+	}
+	if raw {
+		return []string{"splunktcp"}, []string{"general"}, true
 	}
 	return nil, nil, false
 }
@@ -44,10 +55,10 @@ func (m mappingFactory) MapInputs(c splunkconf.Conf) (map[string]component.Confi
 	return configs, err
 }
 
-func (mappingFactory) MapInputsWithSettings(c splunkconf.Conf, _ string, globals map[string]conf.Params, server conf.Map, bindIP string) (map[string]component.Config, map[string][]string, error) {
+func (mappingFactory) MapInputsWithSettings(c splunkconf.Conf, root string, globals map[string]conf.Params, server conf.Map, bindIP string) (map[string]component.Config, map[string][]string, error) {
 	inputByName := make(map[string]splunkconf.Input)
 	for _, input := range c.Inputs {
-		if input.Name.Kind == kind {
+		if input.Name.Kind == kind || input.Name.Kind == tlsKind {
 			inputByName[input.Configuration.Stanza.Name] = input
 		}
 	}
@@ -66,12 +77,25 @@ func (mappingFactory) MapInputsWithSettings(c splunkconf.Conf, _ string, globals
 	// supplies metadata and the last stanza on a port sets its shared ACL.
 	keys := make(map[int]string)
 	for _, name := range slices.Sorted(maps.Keys(inputByName)) {
-		cfg, err := mapRawInput(inputByName[name], globals["splunktcp"], server["general"]["listenOnIPv6"], bindIP, bind)
+		input := inputByName[name]
+		cfg, err := mapRawInput(input, globals["splunktcp"], server["general"]["listenOnIPv6"], bindIP, bind)
 		if err != nil {
 			return nil, nil, fmt.Errorf("[%s]: %w", name, err)
 		}
+		if input.Name.Kind == tlsKind {
+			cfg.TLS, err = mapTLS(root, input.Configuration.Stanza.Params, globals["SSL"], server["sslConfig"])
+			if err != nil {
+				return nil, nil, fmt.Errorf("[%s]: %w", name, err)
+			}
+			for _, key := range tlsSettings {
+				delete(cfg.Extra, key)
+			}
+		}
 		if key, exists := keys[cfg.Port]; exists {
 			primary := out[key].(*Config)
+			if !reflect.DeepEqual(primary.TLS, cfg.TLS) {
+				return nil, nil, fmt.Errorf("[%s]: conflicting TLS configuration with [%s] on port %d", name, key, cfg.Port)
+			}
 			primary.AcceptFrom = cfg.AcceptFrom
 			primary.AdditionalPeers = append(primary.AdditionalPeers, PeerConfig{
 				Sender: cfg.Sender, ConnectionHost: cfg.ConnectionHost, Index: cfg.Index,

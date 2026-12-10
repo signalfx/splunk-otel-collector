@@ -41,6 +41,41 @@ queue and required raw stream header produce configuration errors when
 requested. Queue sizing and UF's end-of-event idle timer are omitted. An
 explicit IPv6 `SPLUNK_BINDIP` selects a local IPv6 address. Wildcard IPv6
 modes without an explicit local address produce a configuration error.
-TLS and cooked Splunk-to-Splunk stanzas use separate input behavior.
+Cooked Splunk-to-Splunk stanzas have a separate wire protocol.
 
 See the [sender-filter parity case](../../../../tests/parity/tests/tcp-sender-filter).
+
+## TLS input
+
+Use `[tcp-ssl:<port>]` to receive the same raw records over TLS. Port settings
+override `[SSL]` in `inputs.conf`.
+
+```ini
+[SSL]
+serverCert = $SPLUNK_HOME/etc/auth/input-server.pem
+requireClientCert = true
+sslRootCAPath = $SPLUNK_HOME/etc/auth/input-client-ca.pem
+sslVersions = tls1.2, tls1.3
+
+[tcp-ssl:1515]
+connection_host = ip
+index = network
+```
+
+Supply a PEM certificate and unencrypted key in `serverCert`, or set
+`privKeyPath` for a separate key file. Paths can use `$SPLUNK_HOME` relative
+to the translated installation or `$SPLUNK_ETC` for the configuration root.
+When `requireClientCert` is enabled, the client CA must be supplied through
+the port or `[SSL]` settings, or through
+`server.conf [sslConfig]/sslRootCAPath` as a fallback.
+
+The receiver uses TLS 1.2 and 1.3 and recognizes the supported version names
+and exclusions. It supports the ECDHE AES-GCM ciphers and P-256, P-384, and
+P-521 curves from UF's packaged configuration. UF's CBC entries are omitted,
+and an unsupported cipher expression produces an error. Encrypted keys,
+certificate name constraints, custom Diffie-Hellman parameters, and TLS
+compression produce configuration errors. The Collector uses its own TLS
+shutdown behavior and omits UF's handshake timer and certificate logging.
+A port cannot mix plaintext and TLS stanzas or conflicting TLS policies.
+
+See the [TLS parity case](../../../../tests/parity/tests/tcp-ssl-event).

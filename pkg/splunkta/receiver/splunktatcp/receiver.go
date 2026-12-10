@@ -16,6 +16,7 @@ import (
 	"strconv"
 
 	"go.opentelemetry.io/collector/component"
+	"go.opentelemetry.io/collector/config/configtls"
 	"go.opentelemetry.io/collector/consumer"
 	"go.opentelemetry.io/collector/receiver"
 
@@ -31,19 +32,20 @@ const TypeStr = "splunk_ta_tcp"
 // params with no modeled field land in Extra. Props and Transforms carry the
 // resolved props/transforms set for the first stanza on the listener.
 type Config struct {
-	Extra           map[string]string `mapstructure:",remain"`
-	ListenAddress   string            `mapstructure:"listen_address,omitempty"`
-	Index           string            `mapstructure:"index,omitempty"`
-	Source          string            `mapstructure:"source,omitempty"`
-	Sourcetype      string            `mapstructure:"sourcetype,omitempty"`
-	Host            string            `mapstructure:"host,omitempty"`
-	Sender          string            `mapstructure:"sender,omitempty"`
-	AcceptFrom      string            `mapstructure:"accept_from,omitempty"`
-	ConnectionHost  string            `mapstructure:"connection_host_mode,omitempty"`
-	Props           []conf.Prop       `mapstructure:"props,omitempty"`
-	Transforms      []conf.Transform  `mapstructure:"transforms,omitempty"`
-	AdditionalPeers []PeerConfig      `mapstructure:"additional_peers,omitempty"`
-	Port            int               `mapstructure:"port,omitempty"`
+	TLS             *configtls.ServerConfig `mapstructure:"tls,omitempty"`
+	Extra           map[string]string       `mapstructure:",remain"`
+	ListenAddress   string                  `mapstructure:"listen_address,omitempty"`
+	Index           string                  `mapstructure:"index,omitempty"`
+	Source          string                  `mapstructure:"source,omitempty"`
+	Sourcetype      string                  `mapstructure:"sourcetype,omitempty"`
+	Host            string                  `mapstructure:"host,omitempty"`
+	Sender          string                  `mapstructure:"sender,omitempty"`
+	AcceptFrom      string                  `mapstructure:"accept_from,omitempty"`
+	ConnectionHost  string                  `mapstructure:"connection_host_mode,omitempty"`
+	Props           []conf.Prop             `mapstructure:"props,omitempty"`
+	Transforms      []conf.Transform        `mapstructure:"transforms,omitempty"`
+	AdditionalPeers []PeerConfig            `mapstructure:"additional_peers,omitempty"`
+	Port            int                     `mapstructure:"port,omitempty"`
 }
 
 // PeerConfig holds the metadata preferences for another stanza on the same TCP port.
@@ -65,6 +67,11 @@ type PeerConfig struct {
 func (c *Config) Validate() error {
 	if c.Port <= 0 || c.Port > 65535 {
 		return fmt.Errorf(TypeStr+": port must be between 1 and 65535, got %d", c.Port)
+	}
+	if c.TLS != nil {
+		if err := c.TLS.Validate(); err != nil {
+			return fmt.Errorf("%s: %w", TypeStr, err)
+		}
 	}
 	return nil
 }
@@ -103,7 +110,7 @@ func (splunkTCP) CreateLogs(ctx context.Context, set receiver.Settings, cfg comp
 			Transforms: peer.Transforms,
 		})
 	}
-	return tcpreceiver.CreateListener(ctx, set, c.listenAddress(), c.AcceptFrom, peers, nextConsumer)
+	return tcpreceiver.CreateListener(ctx, set, c.listenAddress(), c.AcceptFrom, c.TLS, peers, nextConsumer)
 }
 
 func (c *Config) listenAddress() string {

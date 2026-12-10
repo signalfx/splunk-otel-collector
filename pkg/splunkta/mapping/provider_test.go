@@ -292,9 +292,9 @@ func TestStanzasNotEmitted(t *testing.T) {
 			why:  "disabled = 1 gates emission",
 		},
 		{
-			name: "unsupported kind",
+			name: "disabled TLS stanza",
 			slug: "tcp-ssl",
-			why:  "[tcp-ssl:<port>] has no mapping yet",
+			why:  "a disabled TLS stanza never opens a listener",
 		},
 		{
 			name: "unprefixed stanza name",

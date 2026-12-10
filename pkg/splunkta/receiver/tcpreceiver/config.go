@@ -5,12 +5,15 @@
 package tcpreceiver
 
 import (
+	"go.opentelemetry.io/collector/config/configtls"
+
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/stanza"
 )
 
 // Config holds the configuration for the TCP receiver.
 type Config struct {
+	tls        *configtls.ServerConfig
 	Input      conf.Input `mapstructure:"-"`
 	BaseDir    string     `mapstructure:"-"`
 	listener   *peerAuthenticator

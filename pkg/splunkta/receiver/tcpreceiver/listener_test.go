@@ -91,7 +91,7 @@ func startListener(t *testing.T, policy string, peers []PeerConfig, sink *consum
 	require.NoError(t, reserved.Close())
 
 	settings := receivertest.NewNopSettings(NewFactory().Type())
-	rcvr, err := CreateListener(t.Context(), settings, address, policy, peers, sink)
+	rcvr, err := CreateListener(t.Context(), settings, address, policy, nil, peers, sink)
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		require.NoError(t, rcvr.Shutdown(context.Background()))

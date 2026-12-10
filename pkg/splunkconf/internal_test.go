@@ -112,7 +112,7 @@ func TestMapInputsAssignsIDs(t *testing.T) {
 	p := &provider{inputMappers: []MappingReceiverFactory{
 		stub("splunk_a", map[string]component.Config{"monitor:///var/log/foo": &struct{}{}}, nil),
 	}}
-	out, skipped, err := p.mapInputs(Conf{})
+	out, skipped, err := p.mapInputs(Conf{}, inputSource{})
 	require.NoError(t, err)
 	require.Empty(t, skipped)
 	require.Len(t, out, 1)
@@ -127,7 +127,7 @@ func TestMapInputsRejectsDoubleClaim(t *testing.T) {
 		stub("splunk_a", cfg, nil),
 		stub("splunk_b", cfg, nil),
 	}}
-	_, _, err := p.mapInputs(Conf{})
+	_, _, err := p.mapInputs(Conf{}, inputSource{})
 	require.ErrorContains(t, err, "claimed by both")
 }
 
@@ -140,7 +140,7 @@ func TestMapInputsReportsUnclaimed(t *testing.T) {
 	require.NoError(t, err)
 
 	p := &provider{inputMappers: []MappingReceiverFactory{stub("splunk_a", nil, nil)}}
-	out, skipped, err := p.mapInputs(tree)
+	out, skipped, err := p.mapInputs(tree, inputSource{})
 	require.NoError(t, err)
 	require.Empty(t, out)
 	require.Equal(t, []string{"tcp-ssl://9998"}, skipped)
@@ -151,7 +151,7 @@ func TestMapInputsWrapsMapperError(t *testing.T) {
 	p := &provider{inputMappers: []MappingReceiverFactory{
 		stub("splunk_a", nil, errors.New("boom")),
 	}}
-	_, _, err := p.mapInputs(Conf{})
+	_, _, err := p.mapInputs(Conf{}, inputSource{})
 	require.ErrorContains(t, err, "splunk_a: boom")
 }
 
@@ -303,8 +303,8 @@ func TestMapOutputs(t *testing.T) {
 		{
 			name:        "a stanza nobody claims is skipped alongside one that maps",
 			merged:      conf.Map{hecout: hecStanza, tcpout: tcpStanza},
-			mappers:     []MappingExporterFactory{outStub("splunk_hecout", map[string]component.Config{hecout: &struct{}{}}, nil)},
-			wantIDs:     []string{"splunk_hecout/hecout-d6a24a0d"},
+			mappers:     []MappingExporterFactory{outStub("splunk_ta_hec_out", map[string]component.Config{hecout: &struct{}{}}, nil)},
+			wantIDs:     []string{"splunk_ta_hec_out/hecout-d6a24a0d"},
 			wantSkipped: []string{tcpout},
 		},
 		{

@@ -4,6 +4,7 @@
 package splunktamonitor_test
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -73,4 +74,34 @@ func TestMapInputsIgnoresOtherKinds(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Empty(t, got)
+}
+
+func TestMapInputsAppliesGlobalBlacklistToEveryMonitor(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "etc")
+	t.Setenv("SPLUNK_HOME", "")
+	want := filepath.Join(filepath.Dir(root), "private")
+	blacklist := input(t, "blacklist:$SPLUNK_HOME"+string(filepath.Separator)+"private", nil)
+	first := input(t, "monitor:///var/log/a", nil)
+	second := input(t, "monitor:///var/log/b", nil)
+	mapper := splunktamonitor.NewFactory().(splunkconf.InputMapperWithSettings)
+	got, claims, err := mapper.MapInputsWithSettings(splunkconf.Conf{
+		Inputs: []splunkconf.Input{first, blacklist, second},
+	}, root, nil, nil, "")
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	for _, in := range []splunkconf.Input{first, second} {
+		require.Equal(t, []string{want}, got[in.Configuration.Stanza.Name].(*splunktamonitor.Config).BlacklistPaths)
+	}
+	require.Equal(t, []string{first.Configuration.Stanza.Name, blacklist.Configuration.Stanza.Name}, claims[first.Configuration.Stanza.Name])
+	require.Equal(t, []string{second.Configuration.Stanza.Name}, claims[second.Configuration.Stanza.Name])
+}
+
+func TestMapInputsRejectsUnresolvedBlacklistVariables(t *testing.T) {
+	_, err := splunktamonitor.NewFactory().MapInputs(splunkconf.Conf{
+		Inputs: []splunkconf.Input{
+			input(t, "monitor:///var/log/a", nil),
+			input(t, "blacklist:$UNSUPPORTED_VARIABLE/private", nil),
+		},
+	})
+	require.ErrorContains(t, err, "global blacklist path contains an unresolved variable")
 }

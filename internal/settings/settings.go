@@ -38,6 +38,7 @@ import (
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/exporter/splunktahecout"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktabatch"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktafifo"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktamonitor"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktascript"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktatcp"
@@ -238,6 +239,7 @@ func splunkConfProviderFactory() confmap.ProviderFactory {
 			splunktaudp.NewFactory(),
 			splunktascript.NewFactory(),
 			splunktabatch.NewFactory(),
+			splunktafifo.NewFactory(),
 			splunktawineventlog.NewFactory(),
 		),
 		splunkconf.WithOutputMappers(splunktahecout.NewFactory()),

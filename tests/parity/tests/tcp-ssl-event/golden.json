@@ -1,0 +1,8 @@
+[
+  {
+    "raw": "2026-01-02 03:04:05 verified TLS sender",
+    "host": "parity-verified",
+    "source": "parity_tcp_tls",
+    "index": "parity_tcp-ssl-event"
+  }
+]

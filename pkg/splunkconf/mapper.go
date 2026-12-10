@@ -59,8 +59,8 @@ type Conf struct {
 // repo registers through the same interface as the built-in ones, so a
 // closed-source input needs no hook here.
 //
-// MapInputs returns one config per instance the receiver owns, keyed by the raw
-// stanza name it was built from, and ignores every stanza it does not own. The
+// MapInputs returns one non-nil config per instance the receiver owns, keyed by
+// the raw stanza name it was built from. It ignores stanzas it does not own. The
 // key is the raw name rather than a component ID because two invariants stay
 // with the provider instead of being reimplemented per receiver: component IDs
 // are a pure function of stanza identity, which partial reload's hash key
@@ -68,6 +68,25 @@ type Conf struct {
 // dropped.
 type InputMapper interface {
 	MapInputs(Conf) (map[string]component.Config, error)
+}
+
+// InputMapperWithSettings is an optional extension for receivers that need
+// effective shared policy or group multiple input stanzas into one instance.
+// InputMapperSettings declares which shared inputs.conf and server.conf stanzas
+// to load and whether to resolve SPLUNK_BINDIP. Shared inputs.conf settings are
+// available even if disabled filtering removed them from the input tree. The
+// [default] and bare modular-input defaults stanzas use their merged values
+// before defaults are folded into individual inputs.
+// A mapper can request no settings when it has no matching enabled inputs.
+//
+// MapInputsWithSettings receives the absolute configuration root and the
+// requested settings. It returns a non-nil config for each stable instance key
+// and the contributing input stanza names for that key. A stanza may be claimed
+// only once.
+type InputMapperWithSettings interface {
+	InputMapper
+	InputMapperSettings(Conf) (inputGlobals, serverStanzas []string, bindIP bool)
+	MapInputsWithSettings(tree Conf, root string, inputGlobals map[string]conf.Params, server conf.Map, bindIP string) (map[string]component.Config, map[string][]string, error)
 }
 
 // MappingReceiverFactory is a receiver factory that maps its own .conf inputs.

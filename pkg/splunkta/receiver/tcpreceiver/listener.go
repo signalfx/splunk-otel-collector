@@ -96,9 +96,9 @@ func CreateListener(ctx context.Context, set receiver.Settings, address, acceptF
 			continue
 		}
 
-		addresses, err := netinput.ResolvePeer(ctx, route.Sender)
-		if err != nil {
-			return nil, fmt.Errorf("resolve TCP sender %q: %w", route.Sender, err)
+		addresses, lookupErr := netinput.ResolvePeer(ctx, route.Sender)
+		if lookupErr != nil {
+			return nil, fmt.Errorf("resolve TCP sender %q: %w", route.Sender, lookupErr)
 		}
 		for _, ip := range addresses {
 			if _, found := auth.byIP[ip]; !found {

@@ -58,7 +58,7 @@ func TestListenerRejectsBeforeReading(t *testing.T) {
 			sink := new(consumertest.LogsSink)
 			address := startListener(t, test.policy, []PeerConfig{{Sender: test.peer, ConnectionHost: "none"}}, sink)
 			conn := dialTCP(t, address)
-			defer conn.Close()
+			t.Cleanup(func() { require.NoError(t, conn.Close()) })
 			require.NoError(t, conn.SetReadDeadline(time.Now().Add(2*time.Second)))
 			// Send no data. Closing immediately proves the socket was rejected
 			// before the TCP operator needed to read or assemble a record.

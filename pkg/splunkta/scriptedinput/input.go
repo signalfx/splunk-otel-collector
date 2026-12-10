@@ -4,182 +4,128 @@
 package scriptedinput
 
 import (
+	"bufio"
 	"context"
+	"errors"
 	"fmt"
-	"io"
+	"math"
 	"os/exec"
 	"strconv"
-	"syscall"
 	"time"
 
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/stanza"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/script"
-
-	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/entry"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator/helper"
 	"go.uber.org/zap"
 
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/script"
 )
 
-// ScriptedInput is an operator that executes scripts and processes their output.
+const (
+	defaultInterval = time.Minute
+	maxLineBytes    = 1024 * 1024
+)
+
+// ScriptedInput executes a configured command and reads its stdout.
 type ScriptedInput struct {
-	logger   *zap.Logger
-	doneChan chan struct{}
-	command  *exec.Cmd
-	cfg      Config
+	logger *zap.Logger
+	cancel context.CancelFunc
+	done   chan struct{}
+	cfg    Config
 	helper.InputOperator
 }
 
-// Start starts the ScriptedInput.
 func (si *ScriptedInput) Start(_ operator.Persister) error {
-	if _, err := si.scheduleInput(si.cfg.BaseDir, si.cfg.Input); err != nil {
+	stanza := &si.cfg.Input.Configuration.Stanza
+	if stanza.IsDisabled() {
+		return nil
+	}
+	if param := stanza.Params.Get("passAuth"); param != nil && param.Value != "" {
+		return errors.New("scripted input passAuth requires a Splunk session and is unsupported")
+	}
+
+	interval := defaultInterval
+	var once bool
+	if param := stanza.Params.Get("interval"); param != nil {
+		seconds, err := strconv.ParseFloat(param.Value, 64)
+		if err != nil || math.IsNaN(seconds) || seconds >= float64(math.MaxInt64)/float64(time.Second) {
+			return errors.New("scripted input interval must be a finite number of seconds")
+		}
+		if seconds < 0 && seconds != -1 {
+			return errors.New("scripted input interval must be -1 or nonnegative")
+		}
+		once = seconds == -1
+		interval = time.Duration(seconds * float64(time.Second))
+	}
+	command, err := script.DetermineCommandName(si.cfg.BaseDir, si.cfg.Input)
+	if err != nil {
 		return err
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	si.cancel = cancel
+	si.done = make(chan struct{})
+	go si.run(ctx, command, interval, once)
 	return nil
 }
 
-// Stop stops the ScriptedInput.
 func (si *ScriptedInput) Stop() error {
-	if si.command != nil {
-		_ = si.command.Process.Signal(syscall.SIGTERM)
+	if si.cancel != nil {
+		si.cancel()
+		<-si.done
 	}
-	close(si.doneChan)
-
 	return nil
 }
 
-func (si *ScriptedInput) scheduleInput(baseDir string, input conf.Input) (bool, error) {
-	parsed, err := stanza.ParseName(input.Configuration.Stanza.Name)
-	if err != nil {
-		return false, err
-	}
-	switch parsed.Kind {
-	case "script":
-		return si.scheduleScriptedInput(baseDir, input)
-	case "":
-		return si.scheduleScriptedInput(baseDir, input)
-	default:
-		return false, fmt.Errorf("unknown scheme %q", parsed.Kind)
-	}
-}
-
-func (si *ScriptedInput) scheduleScriptedInput(baseDir string, input conf.Input) (bool, error) {
-	intervalS := 3600.0
-	for _, p := range input.Configuration.Stanza.Params {
-		if p.Name == "interval" {
-			var err error
-			intervalS, err = strconv.ParseFloat(p.Value, 64)
-			if err != nil {
-				// TODO: cron schedule support not yet implemented
-				return false, err
-			}
+func (si *ScriptedInput) run(ctx context.Context, command string, interval time.Duration, once bool) {
+	defer close(si.done)
+	for ctx.Err() == nil {
+		delay := interval
+		if err := si.execute(ctx, command); err != nil && ctx.Err() == nil {
+			si.logger.Error("Scripted input failed", zap.Error(err))
+			delay = max(delay, time.Second)
 		}
-		if p.Name == "disabled" && p.Value == "1" {
-			return false, nil
+		if once {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(delay):
 		}
 	}
-	if intervalS == -1 {
-		return false, nil
-	}
-	if intervalS == 0 {
-		go func() {
-			for {
-				select {
-				case <-si.doneChan:
-					return
-				default:
-					si.execute(baseDir, input)
-				}
-			}
-		}()
-	} else {
-		interval := time.Duration(intervalS * float64(time.Second))
-		go func() {
-			si.execute(baseDir, input)
-
-			for {
-				select {
-				case <-time.After(interval):
-					si.execute(baseDir, input)
-				case <-si.doneChan:
-					return
-				}
-			}
-		}()
-	}
-	return true, nil
 }
 
-func (si *ScriptedInput) execute(baseDir string, input conf.Input) {
-	if err := si._execute(baseDir, input); err != nil {
-		si.logger.Error("Error executing input", zap.String("input", input.Configuration.Stanza.Name), zap.String("error", err.Error()))
-	}
-}
-
-func (si *ScriptedInput) _execute(baseDir string, input conf.Input) error {
-	command, err := script.DetermineCommandName(baseDir, input)
+func (si *ScriptedInput) execute(ctx context.Context, command string) error {
+	// The configured path is passed as the executable itself. No shell is used.
+	cmd := exec.CommandContext(ctx, command) //nolint:gosec // The configuration explicitly selects a local executable.
+	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(command)
-	var stdin io.WriteCloser
-	var stdout io.ReadCloser
-	if stdin, err = cmd.StdinPipe(); err != nil {
+	defer stdout.Close()
+	if err := cmd.Start(); err != nil {
 		return err
 	}
-	if stdout, err = cmd.StdoutPipe(); err != nil {
-		return err
-	}
+	// A descendant may inherit stdout. Closing the pipe on cancellation allows
+	// shutdown even if that descendant still holds the write end.
+	stopClose := context.AfterFunc(ctx, func() { _ = stdout.Close() })
+	defer stopClose()
 
-	stopRead := make(chan struct{})
-	go func() {
-		for {
-			select {
-			case <-si.doneChan:
-				return
-			case <-stopRead:
-				return
-			default:
-				b, ioErr := io.ReadAll(stdout)
-				if len(b) == 0 {
-					return
-				}
-				e := entry.New()
-				e.Body = string(b)
-				if attrErr := si.Attribute(e); attrErr != nil {
-					si.logger.Error("Error setting attributes", zap.Error(attrErr))
-				}
-
-				if err = si.Write(context.Background(), e); err != nil {
-					si.logger.Error("Error consuming logs", zap.Error(err))
-				}
-				if ioErr != nil {
-					return
-				}
-			}
+	scanner := bufio.NewScanner(stdout)
+	scanner.Buffer(make([]byte, 4096), maxLineBytes)
+	for scanner.Scan() {
+		event, err := si.NewEntry(scanner.Text())
+		if err != nil {
+			si.logger.Error("Failed to create scripted input record", zap.Error(err))
+			continue
 		}
-	}()
-
-	var inputXML []byte
-	if inputXML, err = input.ToXML(); err != nil {
-		return err
+		if err := si.Write(ctx, event); err != nil {
+			si.logger.Error("Failed to deliver scripted input record", zap.Error(err))
+		}
 	}
-	if _, err = stdin.Write(inputXML); err != nil {
-		return err
+	if err := scanner.Err(); err != nil && ctx.Err() == nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return fmt.Errorf("read script stdout: %w", err)
 	}
-	if err = stdin.Close(); err != nil {
-		return err
-	}
-
-	if err = cmd.Start(); err != nil {
-		return err
-	}
-	si.command = cmd
-
-	err = cmd.Wait()
-	close(stopRead)
-
-	return err
+	return cmd.Wait()
 }

@@ -165,12 +165,22 @@ func (p *provider) build(confRoot, pipeline string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Input names can include script arguments, so only log their kinds.
+	unclaimedKinds := map[string]struct{}{}
+	for _, name := range skipped {
+		if kind, _, ok := strings.Cut(name, ":"); ok {
+			unclaimedKinds[kind] = struct{}{}
+		}
+	}
+	if len(unclaimedKinds) > 0 {
+		p.logger.Warn("splunkconf: enabled input stanzas were not claimed by a receiver mapper",
+			zap.Strings("kinds", sortedKeys(unclaimedKinds)))
+	}
 	// An idle agent is a normal state, so a tree with nothing to read still
 	// resolves rather than refusing to start.
 	if len(recvs) == 0 {
 		p.logger.Info("splunkconf: no supported input stanzas, reading from nop",
-			zap.String("config_root", confRoot),
-			zap.Strings("skipped", skipped))
+			zap.String("config_root", confRoot))
 		recvs = []emitted{{id: nopReceiverID, cfg: map[string]any{}}}
 	}
 

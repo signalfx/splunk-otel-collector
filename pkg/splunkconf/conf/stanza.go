@@ -30,7 +30,11 @@ func (p Params) Bool(name string, def bool) bool {
 	if param == nil {
 		return def
 	}
-	switch strings.ToLower(param.Value) {
+	return boolValue(param.Value, def)
+}
+
+func boolValue(value string, def bool) bool {
+	switch strings.ToLower(value) {
 	case "f", "false", "no", "0":
 		return false
 	case "t", "true", "yes", "1":

@@ -151,9 +151,16 @@ func TestIsDisabled(t *testing.T) {
 	}{
 		{"1", true},
 		{"true", true},
+		{"TRUE", true},
+		{"t", true},
+		{"Yes", true},
 		{"0", false},
 		{"false", false},
+		{"FALSE", false},
+		{"f", false},
+		{"no", false},
 		{"", false},
+		{"invalid", true},
 	}
 	for _, tc := range cases {
 		s := Stanza{Params: Params{{Name: "disabled", Value: tc.value}}}

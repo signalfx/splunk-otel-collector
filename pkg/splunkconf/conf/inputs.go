@@ -26,10 +26,11 @@ type Input struct {
 	Configuration Configuration `xml:"configuration"`
 }
 
-// IsDisabled reports whether the stanza has disabled=1 or disabled=true.
+// IsDisabled reports whether UF would disable the stanza. An empty or missing
+// value leaves it enabled, and an unrecognized non-empty value disables it.
 func (s *Stanza) IsDisabled() bool {
 	p := s.Params.Get("disabled")
-	return p != nil && (p.Value == "1" || p.Value == "true")
+	return p != nil && p.Value != "" && boolValue(p.Value, true)
 }
 
 // ReadInput parses a payload of input configurations and returns them.

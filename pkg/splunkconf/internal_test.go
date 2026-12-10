@@ -16,6 +16,8 @@ import (
 	"go.opentelemetry.io/collector/exporter"
 	"go.opentelemetry.io/collector/processor"
 	"go.opentelemetry.io/collector/receiver"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
 )
@@ -144,6 +146,46 @@ func TestMapInputsReportsUnclaimed(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, out)
 	require.Equal(t, []string{"tcp-ssl://9998"}, skipped)
+}
+
+func TestBuildWarnsAboutUnclaimedInputKinds(t *testing.T) {
+	root := t.TempDir()
+	local := filepath.Join(root, "system", "local")
+	require.NoError(t, os.MkdirAll(local, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(local, "inputs.conf"), []byte(`[tcp]
+connection_host=ip
+
+[monitor:///mapped]
+
+[script://script.sh --flag=fixture-private-argument]
+
+[script://another.sh]
+
+[udp:1514]
+
+[fifo:///disabled]
+disabled=YES
+`), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(local, "outputs.conf"), []byte("[hecout]\n"), 0o600))
+
+	core, logs := observer.New(zap.WarnLevel)
+	p := &provider{
+		logger: zap.New(core),
+		inputMappers: []MappingReceiverFactory{
+			stub("splunk_a", map[string]component.Config{"monitor:///mapped": &struct{}{}}, nil),
+		},
+		outputMappers: []MappingExporterFactory{
+			outStub("test_hec", map[string]component.Config{"hecout": &struct{}{}}, nil),
+		},
+	}
+
+	fragment, err := p.build(root, "uf")
+	require.NoError(t, err)
+	require.Equal(t, map[string]any{"splunk_a/" + stableName("monitor:///mapped"): map[string]any{}}, fragment["receivers"])
+	entries := logs.All()
+	require.Len(t, entries, 1)
+	require.Equal(t, "splunkconf: enabled input stanzas were not claimed by a receiver mapper", entries[0].Message)
+	require.Equal(t, []zap.Field{zap.Strings("kinds", []string{"script", "udp"})}, entries[0].Context)
 }
 
 // A mapper's error names the type, so a bad out-of-repo mapper is attributable.

@@ -1,0 +1,4 @@
+change_type: bug_fix
+component: splunkconf
+note: Use the host in UDP input stanzas to select the remote sender and resolve the local bind address separately.
+issues: [8553]

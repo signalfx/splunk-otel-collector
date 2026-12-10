@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/collector/client"
 	"go.opentelemetry.io/collector/component/componenttest"
 	"go.opentelemetry.io/collector/consumer/consumertest"
 	"go.opentelemetry.io/collector/receiver/receivertest"
@@ -70,6 +71,15 @@ func TestListenerRejectsBeforeReading(t *testing.T) {
 			require.Empty(t, sink.AllLogs())
 		})
 	}
+}
+
+func TestIPv4ListenerRejectsIPv6Peer(t *testing.T) {
+	ctx := client.NewContext(t.Context(), client.Info{
+		Addr: &net.TCPAddr{IP: net.IPv6loopback, Port: 1234},
+	})
+	auth := &peerAuthenticator{ipv4Only: true}
+	_, err := auth.Authenticate(ctx, nil)
+	require.ErrorContains(t, err, "IPv6 sender rejected")
 }
 
 func startListener(t *testing.T, policy string, peers []PeerConfig, sink *consumertest.LogsSink) string {

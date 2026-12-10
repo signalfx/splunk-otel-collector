@@ -39,6 +39,7 @@ type peerAuthenticator struct {
 	routes       []PeerConfig
 	policy       netinput.PeerPolicy
 	defaultRoute int
+	ipv4Only     bool
 }
 
 type selectedPeerKey struct{}
@@ -64,15 +65,17 @@ func CreateListener(ctx context.Context, set receiver.Settings, address, acceptF
 		return nil, err
 	}
 
-	_, port, err := net.SplitHostPort(address)
+	local, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, fmt.Errorf("invalid TCP listen address: %w", err)
 	}
+	localIP, _ := netip.ParseAddr(local)
 	auth := &peerAuthenticator{
 		defaultRoute: -1,
 		byIP:         make(map[netip.Addr]int),
 		policy:       policy,
 		routes:       peers,
+		ipv4Only:     localIP.Unmap().Is4(),
 	}
 	for i := range auth.routes {
 		route := &auth.routes[i]
@@ -122,6 +125,11 @@ func (a *peerAuthenticator) Authenticate(ctx context.Context, _ map[string][]str
 		return nil, errors.New("missing TCP sender address")
 	}
 	ip := addr.AddrPort().Addr().WithZone("").Unmap()
+	// The stanza socket can be dual-stack when Go opens an IPv4 wildcard.
+	// Preserve the UF listener's selected family at the connection boundary.
+	if a.ipv4Only && !ip.Is4() {
+		return nil, errors.New("IPv6 sender rejected by the IPv4 TCP input")
+	}
 	if !a.policy.Allows(ip) {
 		return nil, errors.New("TCP sender rejected by acceptFrom")
 	}

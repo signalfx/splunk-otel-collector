@@ -15,7 +15,9 @@ acceptFrom = 192.0.2.0/24
 ```
 
 The receiver binds to `SPLUNK_BINDIP` from `splunk-launch.conf` or the
-environment, defaulting to all IPv4 interfaces. A host in the stanza matches a
+environment, defaulting to all IPv4 interfaces. The Collector may open a
+dual-stack wildcard socket. An IPv4 input rejects IPv6 peers before reading
+data. A host in the stanza matches a
 remote address. DNS names in the stanza are resolved when the receiver is built.
 Stanzas on the same port use one socket. The first matching sender-specific
 stanza supplies metadata and parsing, with the first port-only stanza as

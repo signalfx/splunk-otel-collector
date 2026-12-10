@@ -1,7 +1,7 @@
 # Baseline collector size checks
 
 The baseline collector links the shared [upstream component set](../baseline/components.go)
-and a small command with file, environment and inline YAML config providers.
+and a build-tagged entry point in the existing `cmd/otelcol` package with file, environment and inline YAML config providers.
 It is a diagnostic build for tracking executable size.
 
 ## Build and test locally

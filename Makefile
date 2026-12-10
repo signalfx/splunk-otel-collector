@@ -264,7 +264,7 @@ generate-metrics:
 .PHONY: otelcol
 otelcol:
 ifeq ($(BASELINE), true)
-	GO111MODULE=on CGO_ENABLED=$(CGO_ENABLED) go build -trimpath -o ./bin/otelcol_baseline_$(GOOS)_$(GOARCH)$(if $(filter windows,$(GOOS)),.exe) $(BUILD_INFO) ./cmd/otelcol-baseline
+	GO111MODULE=on CGO_ENABLED=$(CGO_ENABLED) go build -tags=baseline -trimpath -o ./bin/otelcol_baseline_$(GOOS)_$(GOARCH)$(if $(filter windows,$(GOOS)),.exe) $(BUILD_INFO) ./cmd/otelcol
 else
 	go generate ./...
 ifeq ($(COVER_TESTING), true)

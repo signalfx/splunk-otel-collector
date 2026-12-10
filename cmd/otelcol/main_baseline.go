@@ -9,7 +9,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Command otelcol-baseline builds a collector for tracking the size of the shared component set.
+//go:build baseline
+
 package main
 
 import (

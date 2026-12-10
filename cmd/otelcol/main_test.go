@@ -17,7 +17,7 @@
 // that no more data is going to be sent after shutdown is called. This can cause data races with
 // processors and exporters that have been shut down. See https://github.com/signalfx/splunk-otel-collector/pull/7265.
 // The build directive below should be removed once the monitors are not supported anymore.
-//go:build !race
+//go:build !race && !baseline
 
 package main
 

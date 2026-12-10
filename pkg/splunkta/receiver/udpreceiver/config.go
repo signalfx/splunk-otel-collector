@@ -11,14 +11,21 @@ import (
 
 // Config holds the configuration for the UDP receiver.
 type Config struct {
-	Input      conf.Input       `mapstructure:"-"`
-	BaseDir    string           `mapstructure:"-"`
-	Transforms []conf.Transform `mapstructure:"-"`
-	Props      []conf.Prop      `mapstructure:"-"`
+	AcceptFrom     *string          `mapstructure:"-"`
+	RemoteAddress  string           `mapstructure:"-"`
+	ConnectionHost string           `mapstructure:"-"`
+	Input          conf.Input       `mapstructure:"-"`
+	BaseDir        string           `mapstructure:"-"`
+	Transforms     []conf.Transform `mapstructure:"-"`
+	Props          []conf.Prop      `mapstructure:"-"`
 }
 
 // Validate validates the Config.
 func (cfg *Config) Validate() error {
 	_, err := stanza.ParseName(cfg.Input.Configuration.Stanza.Name)
 	return err
+}
+
+func (cfg Config) needsSender() bool {
+	return cfg.AcceptFrom != nil || cfg.RemoteAddress != "" || cfg.ConnectionHost == "ip" || cfg.ConnectionHost == "dns"
 }

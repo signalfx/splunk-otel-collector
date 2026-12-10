@@ -18,7 +18,7 @@ import (
 // Unmarshalling a provider-shaped fragment into the factory's default config and
 // translating it back to a stanza is one chain, and the one the collector drives:
 // the mapstructure keys are the contract with the .conf config source, and the
-// stanza is what tabuilder dispatches on.
+// stanza passes the listen endpoint to the receiver adapter.
 func TestConfigToStanza(t *testing.T) {
 	for _, tt := range []struct {
 		name   string
@@ -30,22 +30,22 @@ func TestConfigToStanza(t *testing.T) {
 		{
 			name: "every modeled field plus an unmodeled one",
 			yaml: map[string]any{
-				"listen_address":  "10.0.0.5",
-				"port":            45515,
-				"index":           "net",
-				"source":          "udp:45515",
-				"sourcetype":      "syslog",
-				"host":            "h1",
-				"connection_host": "ip",
+				"listen_address": "10.0.0.5",
+				"port":           45515,
+				"index":          "net",
+				"source":         "udp:45515",
+				"sourcetype":     "syslog",
+				"host":           "h1",
+				"queueSize":      "500KB",
 			},
-			extra:  map[string]string{"connection_host": "ip"},
+			extra:  map[string]string{"queueSize": "500KB"},
 			stanza: "udp://10.0.0.5:45515",
 			params: conf.Params{
 				{Name: "index", Value: "net"},
 				{Name: "source", Value: "udp:45515"},
 				{Name: "sourcetype", Value: "syslog"},
 				{Name: "host", Value: "h1"},
-				{Name: "connection_host", Value: "ip"},
+				{Name: "queueSize", Value: "500KB"},
 			},
 		},
 		{

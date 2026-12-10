@@ -38,7 +38,9 @@ sourcetype are `udp:<port>`.
   from multiple sender-specific stanzas on the same port.
 - The receiver supports explicit local IPs. A `listenOnIPv6` setting
   other than the IPv4 default requires an explicit bind IP. Wildcard socket
-  behavior follows the host OS and the upstream UDP operator.
+  behavior follows the host OS and the upstream UDP operator. The
+  receiver drops IPv6 datagrams from an IPv4-only bind, including when
+  the host opens a dual-stack wildcard socket.
 - UF DNS names and patterns in `acceptFrom` and DNS stanza senders are
   outside the supported address filters.
 - Record boundaries and whitespace trimming follow the upstream UDP

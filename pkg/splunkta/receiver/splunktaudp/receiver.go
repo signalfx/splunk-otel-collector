@@ -12,6 +12,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/netip"
 	"strconv"
 
 	"go.opentelemetry.io/collector/component"
@@ -68,6 +69,7 @@ func (splunkUDP) CreateLogs(ctx context.Context, set receiver.Settings, cfg comp
 	}
 	factory := udpreceiver.NewFactory()
 	set.ID = component.NewIDWithName(factory.Type(), set.ID.Name())
+	bindIP, _ := netip.ParseAddr(c.ListenAddress)
 	return factory.CreateLogs(ctx, set, udpreceiver.Config{
 		Input:          c.input(),
 		Props:          c.Props,
@@ -75,6 +77,7 @@ func (splunkUDP) CreateLogs(ctx context.Context, set receiver.Settings, cfg comp
 		AcceptFrom:     c.AcceptFrom,
 		RemoteAddress:  c.RemoteAddress,
 		ConnectionHost: c.ConnectionHost,
+		IPv4Only:       c.ListenAddress == "" || bindIP.Unmap().Is4(),
 	}, nextConsumer)
 }
 

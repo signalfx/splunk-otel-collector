@@ -47,6 +47,7 @@ func (monitor) BaseConfig(cfg component.Config) adapter.BaseConfig {
 			acceptFrom:        rcfg.AcceptFrom,
 			remoteAddress:     rcfg.RemoteAddress,
 			connectionHost:    rcfg.ConnectionHost,
+			ipv4Only:          rcfg.IPv4Only,
 		}))
 	}
 

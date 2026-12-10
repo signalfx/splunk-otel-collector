@@ -35,3 +35,14 @@ func TestUDPSenderUsesSocketAddress(t *testing.T) {
 		})
 	}
 }
+
+func TestUDPIPv4BindDropsIPv6Peers(t *testing.T) {
+	policy, err := netinput.ParsePeerPolicy("*")
+	require.NoError(t, err)
+	filter := senderFilter{policy: policy, ipv4Only: true}
+	peer := func(ip string) *entry.Entry {
+		return &entry.Entry{Attributes: map[string]any{"network.peer.address": ip}}
+	}
+	require.False(t, filter.apply(peer("::1")))
+	require.True(t, filter.apply(peer("::ffff:192.0.2.1")))
+}

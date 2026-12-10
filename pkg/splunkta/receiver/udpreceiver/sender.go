@@ -21,6 +21,7 @@ type senderConfig struct {
 	acceptFrom     *string
 	remoteAddress  string
 	connectionHost string
+	ipv4Only       bool
 }
 
 func (c senderConfig) Build(set component.TelemetrySettings) (operator.Operator, error) {
@@ -45,7 +46,7 @@ func (c senderConfig) Build(set component.TelemetrySettings) (operator.Operator,
 	if err != nil {
 		return nil, err
 	}
-	return &senderFilter{TransformerOperator: transformer, policy: policy, remote: remote, connectionHost: c.connectionHost}, nil
+	return &senderFilter{TransformerOperator: transformer, policy: policy, remote: remote, connectionHost: c.connectionHost, ipv4Only: c.ipv4Only}, nil
 }
 
 type senderFilter struct {
@@ -53,6 +54,7 @@ type senderFilter struct {
 	policy         netinput.PeerPolicy
 	remote         netip.Addr
 	connectionHost string
+	ipv4Only       bool
 }
 
 func (f *senderFilter) Process(ctx context.Context, ent *entry.Entry) error {
@@ -84,7 +86,7 @@ func (f *senderFilter) apply(ent *entry.Entry) bool {
 		return false
 	}
 	addr = addr.WithZone("").Unmap()
-	if (f.remote.IsValid() && f.remote != addr) || !f.policy.Allows(addr) {
+	if (f.ipv4Only && !addr.Is4()) || (f.remote.IsValid() && f.remote != addr) || !f.policy.Allows(addr) {
 		return false
 	}
 

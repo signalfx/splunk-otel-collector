@@ -18,6 +18,7 @@ type Config struct {
 	BaseDir        string           `mapstructure:"-"`
 	Transforms     []conf.Transform `mapstructure:"-"`
 	Props          []conf.Prop      `mapstructure:"-"`
+	IPv4Only       bool             `mapstructure:"-"`
 }
 
 // Validate validates the Config.
@@ -27,5 +28,5 @@ func (cfg *Config) Validate() error {
 }
 
 func (cfg Config) needsSender() bool {
-	return cfg.AcceptFrom != nil || cfg.RemoteAddress != "" || cfg.ConnectionHost == "ip" || cfg.ConnectionHost == "dns"
+	return cfg.IPv4Only || cfg.AcceptFrom != nil || cfg.RemoteAddress != "" || cfg.ConnectionHost == "ip" || cfg.ConnectionHost == "dns"
 }

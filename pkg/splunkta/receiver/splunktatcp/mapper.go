@@ -39,7 +39,7 @@ func (mappingFactory) InputMapperSettings(c splunkconf.Conf) ([]string, []string
 	for _, input := range c.Inputs {
 		switch input.Name.Kind {
 		case tlsKind:
-			return []string{"splunktcp", "SSL"}, []string{"general", "sslConfig"}, true
+			return []string{"splunktcp", "SSL"}, []string{"general", "sslConfig", "tls1.3"}, true
 		case kind:
 			raw = true
 		}
@@ -83,7 +83,7 @@ func (mappingFactory) MapInputsWithSettings(c splunkconf.Conf, root string, glob
 			return nil, nil, fmt.Errorf("[%s]: %w", name, err)
 		}
 		if input.Name.Kind == tlsKind {
-			cfg.TLS, err = mapTLS(root, input.Configuration.Stanza.Params, globals["SSL"], server["sslConfig"])
+			cfg.TLS, err = mapTLS(root, input.Configuration.Stanza.Params, globals["SSL"], server)
 			if err != nil {
 				return nil, nil, fmt.Errorf("[%s]: %w", name, err)
 			}

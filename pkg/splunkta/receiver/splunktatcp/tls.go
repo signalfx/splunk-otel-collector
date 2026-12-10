@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.opentelemetry.io/collector/config/configtls"
@@ -23,7 +24,7 @@ var tlsSettings = []string{
 	"sslServerHandshakeTimeout", "logCertificateData", "certLogMaxCacheEntries", "certLogRepeatFrequency",
 }
 
-func mapTLS(root string, local, global conf.Params, server map[string]string) (*configtls.ServerConfig, error) {
+func mapTLS(root string, local, global conf.Params, server conf.Map) (*configtls.ServerConfig, error) {
 	value := func(key string) string {
 		if p := local.Get(key); p != nil {
 			return p.Value
@@ -67,7 +68,7 @@ func mapTLS(root string, local, global conf.Params, server map[string]string) (*
 			ca = value("rootCA")
 		}
 		if ca == "" {
-			ca = server["sslRootCAPath"]
+			ca = server["sslConfig"]["sslRootCAPath"]
 		}
 		cfg.ClientCAFile, err = tlsPath(root, "sslRootCAPath for requireClientCert", ca)
 		if err != nil {
@@ -95,6 +96,11 @@ func mapTLS(root string, local, global conf.Params, server map[string]string) (*
 	cfg.CurvePreferences, err = tlsCurves(curves)
 	if err != nil {
 		return nil, err
+	}
+	if cfg.MaxVersion == "1.3" {
+		if err := applyTLS13Policy(&cfg, server["tls1.3"]); err != nil {
+			return nil, err
+		}
 	}
 	return &cfg, nil
 }
@@ -215,4 +221,38 @@ func tlsCurves(raw string) ([]string, error) {
 		}
 	}
 	return curves, nil
+}
+
+func applyTLS13Policy(cfg *configtls.ServerConfig, settings map[string]string) error {
+	if raw := settings["cipherSuite"]; raw != "" {
+		// Go selects its TLS 1.3 ciphers. The packaged UF list names the
+		// same ciphers, but a narrower configured list cannot be enforced.
+		required := []string{"TLS_AES_128_GCM_SHA256", "TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256"}
+		configured := strings.Split(raw, ":")
+		for i := range configured {
+			configured[i] = strings.TrimSpace(configured[i])
+		}
+		slices.Sort(configured)
+		if !slices.Equal(configured, required) {
+			return errors.New("custom server.conf [tls1.3]/cipherSuite is unsupported for raw TCP TLS")
+		}
+	}
+	if raw := settings["groups"]; raw != "" {
+		curves, err := tlsCurves(raw)
+		if err != nil {
+			return fmt.Errorf("server.conf [tls1.3]/groups: %w", err)
+		}
+		if cfg.MinVersion == "1.2" && len(cfg.CurvePreferences) > 0 {
+			// Go uses one group list for both versions. Restrict it to
+			// groups allowed by both configured policies.
+			curves = slices.DeleteFunc(curves, func(curve string) bool {
+				return !slices.Contains(cfg.CurvePreferences, curve)
+			})
+			if len(curves) == 0 {
+				return errors.New("configured TLS 1.2 and TLS 1.3 curves have no common supported group")
+			}
+		}
+		cfg.CurvePreferences = curves
+	}
+	return nil
 }

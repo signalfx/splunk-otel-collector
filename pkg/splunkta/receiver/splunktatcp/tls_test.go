@@ -34,7 +34,7 @@ func TestMapTCPSSLStanza(t *testing.T) {
 	mapper := NewFactory().(splunkconf.InputMapperWithSettings)
 	globalNames, serverNames, wantsBind := mapper.InputMapperSettings(tree)
 	require.Equal(t, []string{"splunktcp", "SSL"}, globalNames)
-	require.Equal(t, []string{"general", "sslConfig"}, serverNames)
+	require.Equal(t, []string{"general", "sslConfig", "tls1.3"}, serverNames)
 	require.True(t, wantsBind)
 	mapped, claims, err := mapper.MapInputsWithSettings(tree, root, globals, server, "127.0.0.1")
 	require.NoError(t, err)
@@ -86,4 +86,24 @@ func TestMapRejectsPlainAndTLSSamePort(t *testing.T) {
 	}
 	_, _, err := mapper.MapInputsWithSettings(tree, root, globals, nil, "")
 	require.ErrorContains(t, err, "conflicting TLS configuration")
+}
+
+func TestMapServerTLS13Policy(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "etc")
+	params := conf.Params{
+		{Name: "serverCert", Value: filepath.Join(root, "auth", "server.pem")},
+		{Name: "ecdhCurves", Value: "prime256v1, secp384r1"},
+	}
+	server := conf.Map{
+		"tls1.3": {
+			"groups":      "secp384r1, secp521r1",
+			"cipherSuite": "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256",
+		},
+	}
+	c, err := mapTLS(root, params, nil, server)
+	require.NoError(t, err)
+	require.Equal(t, []string{"P384"}, c.CurvePreferences)
+	server["tls1.3"]["cipherSuite"] = "TLS_AES_256_GCM_SHA384"
+	_, err = mapTLS(root, params, nil, server)
+	require.ErrorContains(t, err, "[tls1.3]/cipherSuite")
 }

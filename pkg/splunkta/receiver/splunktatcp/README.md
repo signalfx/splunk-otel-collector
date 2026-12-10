@@ -73,8 +73,10 @@ The receiver uses TLS 1.2 and 1.3 and recognizes the supported version names
 and exclusions. It supports the ECDHE AES-GCM ciphers and P-256, P-384, and
 P-521 curves from UF's packaged configuration. UF's CBC entries are omitted,
 and an unsupported cipher expression produces an error. Encrypted keys,
-certificate name constraints, custom Diffie-Hellman parameters, and TLS
-compression produce configuration errors. The Collector uses its own TLS
+certificate name constraints, custom Diffie-Hellman parameters, TLS
+compression, and custom TLS 1.3 cipher lists produce configuration errors.
+If the TLS 1.2 and TLS 1.3 group lists differ, the receiver uses their common
+supported groups. The Collector uses its own TLS
 shutdown behavior and omits UF's handshake timer and certificate logging.
 A port cannot mix plaintext and TLS stanzas or conflicting TLS policies.
 

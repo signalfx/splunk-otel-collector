@@ -21,6 +21,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -58,13 +59,19 @@ func indexFor(casePath string) string {
 func TestParity(t *testing.T) {
 	if *update {
 		ufAdapter := uf.New("")
-		if _, err := os.Stat(ufAdapter.InstallDir()); err != nil {
-			t.Skipf("-update needs a UF install; not found at %s: %v", ufAdapter.InstallDir(), err)
+		if ufAdapter.InstallDir() == "" {
+			t.Fatalf("-update needs a UF install (set %s or run make update-goldens)", uf.EnvInstallDir)
+		}
+		if _, err := exec.LookPath(ufAdapter.BinaryPath()); err != nil {
+			t.Fatalf("UF binary unavailable at %s: %v", ufAdapter.BinaryPath(), err)
 		}
 	} else {
 		ocAdapter := otelcol.New("")
-		if _, err := os.Stat(ocAdapter.InstallDir()); err != nil {
-			t.Skipf("otelcol binary dir not found at %s (run `make otelcol`): %v", ocAdapter.InstallDir(), err)
+		if _, err := exec.LookPath(ocAdapter.BinaryPath()); err != nil {
+			if os.Getenv(otelcol.EnvBin) == "" && (errors.Is(err, fs.ErrNotExist) || errors.Is(err, exec.ErrNotFound)) {
+				t.Skipf("default otelcol binary unavailable at %s (run make otelcol)", ocAdapter.BinaryPath())
+			}
+			t.Fatalf("otelcol binary unavailable at %s: %v", ocAdapter.BinaryPath(), err)
 		}
 	}
 

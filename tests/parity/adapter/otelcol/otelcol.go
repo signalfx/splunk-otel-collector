@@ -25,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"syscall"
@@ -33,7 +34,7 @@ import (
 
 // DefaultBin is the built binary used when PARITY_OTELCOL_BIN is unset. It is
 // relative to the test working directory (tests/parity), pointing at the repo
-// root's bin/otelcol produced by `make otelcol`.
+// root's bin/otelcol produced by `make otelcol`, with .exe appended on Windows.
 const DefaultBin = "../../bin/otelcol"
 
 // EnvBin overrides the otelcol binary location.
@@ -69,6 +70,9 @@ func New(bin string) *Adapter {
 	}
 	if bin == "" {
 		bin = DefaultBin
+		if runtime.GOOS == "windows" {
+			bin += ".exe"
+		}
 	}
 	return &Adapter{bin: bin}
 }
@@ -84,6 +88,9 @@ func (a *Adapter) Name() string { return "otelcol" }
 
 // InstallDir is the directory holding the binary.
 func (a *Adapter) InstallDir() string { return filepath.Dir(a.bin) }
+
+// BinaryPath is the path to the collector command.
+func (a *Adapter) BinaryPath() string { return a.bin }
 
 // Prepare collects every *.yaml/*.yml file the runner wrote into configDir as a
 // --config source, sorted for a deterministic merge order. Everything else goes

@@ -1,4 +1,4 @@
 change_type: new_component
 component: splunk_ta_fifo
 note: Support Universal Forwarder FIFO inputs in the splunkconf provider on Linux.
-issues: []
+issues: [8557]

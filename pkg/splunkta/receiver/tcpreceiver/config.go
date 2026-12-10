@@ -11,8 +11,10 @@ import (
 
 // Config holds the configuration for the TCP receiver.
 type Config struct {
-	Input      conf.Input       `mapstructure:"-"`
-	BaseDir    string           `mapstructure:"-"`
+	Input      conf.Input `mapstructure:"-"`
+	BaseDir    string     `mapstructure:"-"`
+	listener   *peerAuthenticator
+	address    string
 	Transforms []conf.Transform `mapstructure:"-"`
 	Props      []conf.Prop      `mapstructure:"-"`
 }

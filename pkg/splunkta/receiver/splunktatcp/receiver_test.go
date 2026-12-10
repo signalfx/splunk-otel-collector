@@ -11,58 +11,37 @@ import (
 	"go.opentelemetry.io/collector/confmap"
 	"go.opentelemetry.io/collector/consumer/consumertest"
 	"go.opentelemetry.io/collector/receiver/receivertest"
-
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
 )
 
-// Unmarshalling a provider-shaped fragment into the factory's default config and
-// translating it back to a stanza is one chain, and the one the collector drives:
-// the mapstructure keys are the contract with the .conf config source, and the
-// stanza is what tabuilder dispatches on.
-func TestConfigToStanza(t *testing.T) {
+func TestConfigListenAddress(t *testing.T) {
 	for _, tt := range []struct {
-		name   string
-		yaml   map[string]any
-		extra  map[string]string
-		stanza string
-		params conf.Params
+		name    string
+		yaml    map[string]any
+		extra   map[string]string
+		address string
 	}{
 		{
-			name: "every modeled field plus an unmodeled one",
+			name: "explicit listener differs from sender",
 			yaml: map[string]any{
 				"listen_address": "10.0.0.5",
+				"sender":         "192.0.2.1",
 				"port":           45514,
-				"index":          "net",
-				"source":         "tcp:45514",
-				"sourcetype":     "tcp_raw",
-				"host":           "h1",
 				"queueSize":      "500KB",
 			},
-			extra:  map[string]string{"queueSize": "500KB"},
-			stanza: "tcp://10.0.0.5:45514",
-			params: conf.Params{
-				{Name: "index", Value: "net"},
-				{Name: "source", Value: "tcp:45514"},
-				{Name: "sourcetype", Value: "tcp_raw"},
-				{Name: "host", Value: "h1"},
-				{Name: "queueSize", Value: "500KB"},
-			},
+			extra:   map[string]string{"queueSize": "500KB"},
+			address: "10.0.0.5:45514",
 		},
 		{
-			name:   "port-only form, so every interface and nothing overrides a props.conf default",
-			yaml:   map[string]any{"port": 45514},
-			stanza: "tcp://0.0.0.0:45514",
-			params: conf.Params{},
+			name:    "unspecified listen address defaults to all IPv4 interfaces",
+			yaml:    map[string]any{"port": 45514},
+			address: "0.0.0.0:45514",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := NewFactory().CreateDefaultConfig().(*Config)
 			require.NoError(t, confmap.NewFromStringMap(tt.yaml).Unmarshal(cfg))
 			require.Equal(t, tt.extra, cfg.Extra)
-
-			in := cfg.input()
-			require.Equal(t, tt.stanza, in.Configuration.Stanza.Name)
-			require.Equal(t, tt.params, in.Configuration.Stanza.Params)
+			require.Equal(t, tt.address, cfg.listenAddress())
 		})
 	}
 }

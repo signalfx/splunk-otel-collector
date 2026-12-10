@@ -4,6 +4,7 @@
 package splunkconf
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,10 +19,10 @@ import (
 
 type settingsMapper struct {
 	receiver.Factory
+	mapResolved   func(Conf, string, map[string]conf.Params, conf.Map, string) (map[string]component.Config, map[string][]string, error)
 	inputGlobals  []string
 	serverStanzas []string
 	bindIP        bool
-	mapResolved   func(Conf, string, map[string]conf.Params, conf.Map, string) (map[string]component.Config, map[string][]string, error)
 }
 
 func (m settingsMapper) MapInputs(Conf) (map[string]component.Config, error) {
@@ -59,7 +60,7 @@ func TestInputSettingsAndGroupedClaims(t *testing.T) {
 	mapper := settingsMapper{
 		Factory:       receiver.NewFactory(typeID, func() component.Config { return &struct{}{} }),
 		inputGlobals:  []string{"SSL", "splunktcp"},
-		serverStanzas: []string{"general", "sslConfig"},
+		serverStanzas: []string{"general", "sslConfig", "missing"},
 		bindIP:        true,
 	}
 	mapper.mapResolved = func(got Conf, confRoot string, globals map[string]conf.Params, server conf.Map, bindIP string) (map[string]component.Config, map[string][]string, error) {
@@ -153,6 +154,85 @@ func TestMapInputsRejectsNilMapper(t *testing.T) {
 	}
 }
 
+func TestMapInputsRejectsInvalidSettingsFiles(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		file    string
+		wantErr string
+		dir     bool
+	}{
+		{name: "unreadable server settings", file: "server.conf", wantErr: "read server.conf:", dir: true},
+		{name: "malformed server settings", file: "server.conf", wantErr: "cannot parse server.conf"},
+		{name: "unreadable bind settings", file: "splunk-launch.conf", wantErr: "read splunk-launch.conf:", dir: true},
+		{name: "malformed bind settings", file: "splunk-launch.conf", wantErr: "cannot parse splunk-launch.conf"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			path := filepath.Join(root, tt.file)
+			if tt.dir {
+				require.NoError(t, os.Mkdir(path, 0o700))
+			} else {
+				require.NoError(t, os.WriteFile(path, []byte("[unclosed\n"), 0o600))
+			}
+			mapper := settingsMapper{
+				Factory: receiver.NewFactory(component.MustNewType("test_raw"), func() component.Config { return &struct{}{} }),
+				mapResolved: func(Conf, string, map[string]conf.Params, conf.Map, string) (map[string]component.Config, map[string][]string, error) {
+					t.Fatal("mapper must not run after requested settings fail to load")
+					return nil, nil, nil
+				},
+				bindIP: tt.file == "splunk-launch.conf",
+			}
+			if tt.file == "server.conf" {
+				mapper.serverStanzas = []string{"sslConfig"}
+			}
+			p := &provider{inputMappers: []MappingReceiverFactory{mapper}}
+			out, _, err := p.mapInputs(Conf{}, inputSource{root: root, dirs: []string{root}})
+			require.ErrorContains(t, err, "splunkconf: test_raw: "+tt.wantErr)
+			require.Nil(t, out)
+		})
+	}
+}
+
+func TestMapInputsRejectsInvalidSettingsClaims(t *testing.T) {
+	const stanza = "tcp:1514"
+	root := t.TempDir()
+	tree, err := newConf(root, []conf.Input{
+		{Configuration: conf.Configuration{Stanza: conf.Stanza{Name: stanza}}},
+	}, nil)
+	require.NoError(t, err)
+	mapperErr := errors.New("invalid receiver settings")
+	for _, tt := range []struct {
+		mapErr  error
+		claims  map[string][]string
+		name    string
+		key     string
+		wantErr string
+	}{
+		{name: "mapper error", mapErr: mapperErr, wantErr: "invalid receiver settings"},
+		{name: "no claim list", key: "socket", wantErr: "one stanza claim list per instance"},
+		{name: "missing instance key", claims: map[string][]string{"": {stanza}}, wantErr: "requires a stable key"},
+		{name: "claims for the wrong instance", key: "socket", claims: map[string][]string{"other": {stanza}}, wantErr: "at least one stanza claim"},
+		{name: "claims a stanza not in the tree", key: "socket", claims: map[string][]string{"socket": {"tcp:1515"}}, wantErr: "unknown input stanza [tcp:1515]"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			mapper := settingsMapper{
+				Factory: receiver.NewFactory(component.MustNewType("test_raw"), func() component.Config { return &struct{}{} }),
+				mapResolved: func(Conf, string, map[string]conf.Params, conf.Map, string) (map[string]component.Config, map[string][]string, error) {
+					return map[string]component.Config{tt.key: &struct{}{}}, tt.claims, tt.mapErr
+				},
+			}
+			p := &provider{inputMappers: []MappingReceiverFactory{mapper}}
+			out, _, err := p.mapInputs(tree, inputSource{root: root})
+			require.ErrorContains(t, err, tt.wantErr)
+			require.ErrorContains(t, err, "splunkconf: test_raw:")
+			if tt.mapErr != nil {
+				require.ErrorIs(t, err, tt.mapErr)
+			}
+			require.Nil(t, out)
+		})
+	}
+}
+
 func TestMapInputsRejectsDuplicateReceiverIDs(t *testing.T) {
 	const (
 		firstStanza  = "tcp:1514"
@@ -169,7 +249,7 @@ func TestMapInputsRejectsDuplicateReceiverIDs(t *testing.T) {
 		return settingsMapper{
 			Factory: receiver.NewFactory(component.MustNewType(typeName), func() component.Config { return &struct{}{} }),
 			mapResolved: func(Conf, string, map[string]conf.Params, conf.Map, string) (map[string]component.Config, map[string][]string, error) {
-				return map[string]component.Config{key: &struct{}{}}, map[string][]string{key: {stanzaName}}, nil
+				return map[string]component.Config{key: struct{}{}}, map[string][]string{key: {stanzaName}}, nil
 			},
 		}
 	}
@@ -273,6 +353,7 @@ func TestReadBindIP(t *testing.T) {
 	}{
 		{name: "missing launch file", want: "127.0.0.2"},
 		{name: "missing launch setting", launch: "SPLUNK_HOME=/opt/splunk\n", want: "127.0.0.2"},
+		{name: "launch setting in named section ignored", launch: "[unrelated]\nSPLUNK_BINDIP=127.0.0.1\n", want: "127.0.0.2"},
 		{name: "launch setting overrides environment", launch: "SPLUNK_BINDIP=127.0.0.1\n", want: "127.0.0.1"},
 		{name: "empty launch setting clears environment", launch: "SPLUNK_BINDIP=\n"},
 	} {

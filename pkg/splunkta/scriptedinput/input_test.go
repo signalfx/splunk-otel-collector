@@ -25,7 +25,7 @@ func TestScriptedInputRunsOnceAtStartup(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("startup script did not exit")
 	}
-	output, err := os.ReadFile(tf.cfg.Input.AppDir + "/test.sh.calls")
+	output, err := os.ReadFile(filepath.Join(tf.cfg.AppDir, "test.sh.calls"))
 	require.NoError(t, err)
 	require.Equal(t, "ran\n", string(output))
 }
@@ -35,7 +35,7 @@ func TestScriptedInputStopCancelsRunningScript(t *testing.T) {
 	require.NoError(t, tf.Start(nil))
 	t.Cleanup(func() { require.NoError(t, tf.Stop()) })
 	require.Eventually(t, func() bool {
-		_, err := os.Stat(tf.cfg.Input.AppDir + "/test.sh.calls")
+		_, err := os.Stat(filepath.Join(tf.cfg.AppDir, "test.sh.calls"))
 		return err == nil
 	}, 5*time.Second, 20*time.Millisecond)
 
@@ -58,8 +58,8 @@ func testScriptInput(t *testing.T, body string) *ScriptedInput {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "test.sh"), []byte("#!/bin/sh\n"+body+"\n"), 0o700))
 
 	config := NewConfig()
-	config.Input.AppDir = dir
-	config.Input.Configuration.Stanza = conf.Stanza{
+	config.AppDir = dir
+	config.Configuration.Stanza = conf.Stanza{
 		Name:   "script://./test.sh",
 		Params: conf.Params{{Name: "interval", Value: "-1"}},
 	}

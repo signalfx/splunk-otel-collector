@@ -35,7 +35,7 @@ type ScriptedInput struct {
 }
 
 func (si *ScriptedInput) Start(_ operator.Persister) error {
-	stanza := &si.cfg.Input.Configuration.Stanza
+	stanza := &si.cfg.Configuration.Stanza
 	if stanza.IsDisabled() {
 		return nil
 	}
@@ -101,7 +101,7 @@ func (si *ScriptedInput) execute(ctx context.Context, command string) error {
 	if err != nil {
 		return err
 	}
-	defer stdout.Close()
+	defer func() { _ = stdout.Close() }()
 	if err := cmd.Start(); err != nil {
 		return err
 	}

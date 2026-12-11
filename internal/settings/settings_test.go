@@ -33,8 +33,8 @@ import (
 var (
 	configPath           = filepath.Join(".", "testdata", "config.yaml")
 	anotherConfigPath    = filepath.Join(".", "testdata", "another-config.yaml")
-	localGatewayConfig   = filepath.Join("..", "..", "cmd/otelcol/config/collector/gateway_config.yaml")
-	localOTLPLinuxConfig = filepath.Join("..", "..", "cmd/otelcol/config/collector/otlp_config_linux.yaml")
+	localGatewayConfig   = filepath.Join("..", "..", "pkg/otelcol/config/collector/gateway_config.yaml")
+	localOTLPLinuxConfig = filepath.Join("..", "..", "pkg/otelcol/config/collector/otlp_config_linux.yaml")
 	propertiesPath       = filepath.Join(".", "testdata", "properties.yaml")
 )
 

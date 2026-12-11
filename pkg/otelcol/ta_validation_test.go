@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package main
+package otelcol
 
 import (
 	"bytes"
@@ -68,7 +68,7 @@ const validationModeXML = `<items>
 </items>`
 
 // setupValidationModeTest sets up the package-level variables needed to run
-// runFromCmdLine in TA validation mode during tests. It returns a *bytes.Buffer
+// RunFromCmdLine in TA validation mode during tests. It returns a *bytes.Buffer
 // that captures anything written to stdoutWriter, and a cleanup function.
 func setupValidationModeTest(t *testing.T, stdinData string) *bytes.Buffer {
 	t.Helper()
@@ -102,13 +102,13 @@ func setupValidationModeTest(t *testing.T, stdinData string) *bytes.Buffer {
 // exitCodePanic is used to distinguish an intercepted os.Exit call from other panics.
 type exitCodePanic int
 
-// runValidationModeExpectingExit calls runFromCmdLine and expects it to call
+// runValidationModeExpectingExit calls RunFromCmdLine and expects it to call
 // exitFn(1). It returns the exit code that was passed to exitFn.
 func runValidationModeExpectingExit(t *testing.T, args []string) {
 	t.Helper()
 	require.PanicsWithValue(t, exitCodePanic(1), func() {
-		runFromCmdLine(args)
-	}, "expected runFromCmdLine to call exitFn(1) in validation mode")
+		RunFromCmdLine(args, RunInteractive)
+	}, "expected RunFromCmdLine to call exitFn(1) in validation mode")
 }
 
 // TestRunFromCmdLine_ValidationMode_SettingsNewError verifies that when running

@@ -122,14 +122,14 @@ jobs:
       - name: Build docker image
         run: |
           $ErrorActionPreference = 'Stop'
-          Copy-Item .\bin\otelcol_windows_amd64.exe .\cmd\otelcol\otelcol.exe
+          Copy-Item .\bin\otelcol_windows_amd64.exe .\pkg\otelcol\otelcol.exe
           if ("${{ matrix.OS }}" -eq "windows-2025") {
             $base_image = "mcr.microsoft.com/windows/servercore:ltsc2025"
           } else {
             $base_image = "mcr.microsoft.com/windows/servercore:ltsc2022"
           }
-          docker build -t otelcol-windows --pull --build-arg BASE_IMAGE=${base_image} -f .\cmd\otelcol\Dockerfile.windows .\cmd\otelcol\
-          Remove-Item .\cmd\otelcol\otelcol.exe
+          docker build -t otelcol-windows --pull --build-arg BASE_IMAGE=${base_image} -f .\pkg\otelcol\Dockerfile.windows .\pkg\otelcol\
+          Remove-Item .\pkg\otelcol\otelcol.exe
       - uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         id: anchore-scan
         with:
@@ -217,7 +217,7 @@ jobs:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         with:
           image: "otelcol${{ matrix.FIPS == true && '-fips' || '' }}:latest"
-          args: --file=cmd/otelcol/Dockerfile --severity-threshold=high --exclude-app-vulns --sarif-file-output=snyk.sarif --policy-path=.snyk --platform=linux/${{ matrix.ARCH }}
+          args: --file=pkg/otelcol/Dockerfile --severity-threshold=high --exclude-app-vulns --sarif-file-output=snyk.sarif --policy-path=.snyk --platform=linux/${{ matrix.ARCH }}
       - name: Upload result to GitHub Code Scanning
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:

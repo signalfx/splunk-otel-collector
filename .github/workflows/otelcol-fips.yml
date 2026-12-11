@@ -142,7 +142,7 @@ jobs:
           docker rm -f otelcol-fips
       - name: Ensure the collector container can run with all included configs
         run: |
-          for config in cmd/otelcol/fips/config/*.yaml; do
+          for config in pkg/otelcol/fips/config/*.yaml; do
             docker run -d --name otelcol-fips -e SPLUNK_ACCESS_TOKEN=fake-token -e SPLUNK_REALM=fake-realm -e SPLUNK_CONFIG="/etc/otel/collector/$(basename "$config")" otelcol-fips:${{ matrix.ARCH }}
             sleep 30
             docker logs otelcol-fips
@@ -172,8 +172,8 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: otelcol-fips-windows-amd64
-          path: ./cmd/otelcol/fips/dist
-      - run: docker build --pull -t otelcol-fips:${{ matrix.WIN_VERSION }} --build-arg BASE_IMAGE=${env:BASE_IMAGE} -f .\cmd\otelcol\fips\Dockerfile.windows .\cmd\otelcol\fips
+          path: ./pkg/otelcol/fips/dist
+      - run: docker build --pull -t otelcol-fips:${{ matrix.WIN_VERSION }} --build-arg BASE_IMAGE=${env:BASE_IMAGE} -f .\pkg\otelcol\fips\Dockerfile.windows .\pkg\otelcol\fips
         env:
           BASE_IMAGE: mcr.microsoft.com/windows/servercore:ltsc${{ matrix.WIN_VERSION }}
       - name: Ensure the collector container can run with the default config
@@ -189,7 +189,7 @@ jobs:
       - name: Ensure the collector container can run with all included configs
         shell: bash
         run: |
-          for config in cmd/otelcol/fips/config/*.yaml; do
+          for config in pkg/otelcol/fips/config/*.yaml; do
             docker run -d --name otelcol-fips -e SPLUNK_ACCESS_TOKEN=fake-token -e SPLUNK_REALM=fake-realm -e SPLUNK_CONFIG="C:\\ProgramData\\Splunk\\OpenTelemetry Collector\\$(basename "$config")" otelcol-fips:${{ matrix.WIN_VERSION }}
             sleep 30
             docker logs otelcol-fips

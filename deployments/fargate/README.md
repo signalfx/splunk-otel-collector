@@ -42,8 +42,8 @@ JSON.
 
 In the above container definition the Collector is configured to use the default
 configuration file `/etc/otel/collector/fargate_config.yaml`. The Collector image Dockerfile
-is available [here](../../cmd/otelcol/Dockerfile) and the contents of the default
-configuration file can be seen [here](../../cmd/otelcol/config/collector/fargate_config.yaml).
+is available [here](../../pkg/otelcol/Dockerfile) and the contents of the default
+configuration file can be seen [here](../../pkg/otelcol/config/collector/fargate_config.yaml).
 Note that the receiver `awsecscontainermetrics` is enabled by default.
 
 In summary, the default Collector container definition does the following:

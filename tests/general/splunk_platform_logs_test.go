@@ -220,7 +220,7 @@ func TestSplunkPlatformLogsConfig(t *testing.T) {
 	defer tc.PrintLogsOnFailure()
 	defer tc.ShutdownHECReceiverSink()
 
-	path, err := filepath.Abs("../../cmd/otelcol/config/collector/splunk_logs_config_linux.yaml")
+	path, err := filepath.Abs("../../pkg/otelcol/config/collector/splunk_logs_config_linux.yaml")
 	require.NoError(t, err)
 
 	testMessage := fmt.Sprintf("splunk-platform-logs-test-message-%s", tc.ID)
@@ -265,9 +265,9 @@ func TestSplunkPlatformLogsWithO11yDataFlow(t *testing.T) {
 	defer func() { require.NoError(t, hecSink.Shutdown()) }()
 	hecEndpointForCollector := "http://127.0.0.1:" + strings.Split(hecSink.Endpoint, ":")[1]
 
-	agentPath, err := filepath.Abs("../../cmd/otelcol/config/collector/agent_config.yaml")
+	agentPath, err := filepath.Abs("../../pkg/otelcol/config/collector/agent_config.yaml")
 	require.NoError(t, err)
-	logsPath, err := filepath.Abs("../../cmd/otelcol/config/collector/splunk_logs_config_linux.yaml")
+	logsPath, err := filepath.Abs("../../pkg/otelcol/config/collector/splunk_logs_config_linux.yaml")
 	require.NoError(t, err)
 
 	testMessage := fmt.Sprintf("splunk-platform-logs-test-message-%s", tc.ID)

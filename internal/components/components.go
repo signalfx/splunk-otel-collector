@@ -16,6 +16,8 @@
 package components
 
 import (
+	"maps"
+
 	"go.opentelemetry.io/collector/featuregate"
 	"go.opentelemetry.io/collector/otelcol"
 
@@ -97,4 +99,24 @@ func Get() (otelcol.Factories, error) {
 	}
 
 	return b.Build()
+}
+
+// ApplyTARunnerFeatureGate removes UF-native factories when the feature is disabled.
+func ApplyTARunnerFeatureGate(factories otelcol.Factories) otelcol.Factories {
+	if enableTARunner.IsEnabled() {
+		return factories
+	}
+
+	factories.Exporters = maps.Clone(factories.Exporters)
+	delete(factories.Exporters, splunkhecout.NewFactory().Type())
+
+	factories.Receivers = maps.Clone(factories.Receivers)
+	delete(factories.Receivers, splunkmonitor.NewFactory().Type())
+	delete(factories.Receivers, splunktcp.NewFactory().Type())
+	delete(factories.Receivers, splunkudp.NewFactory().Type())
+	delete(factories.Receivers, splunkscript.NewFactory().Type())
+	delete(factories.Receivers, splunkbatch.NewFactory().Type())
+	delete(factories.Receivers, splunkwineventlog.NewFactory().Type())
+
+	return factories
 }

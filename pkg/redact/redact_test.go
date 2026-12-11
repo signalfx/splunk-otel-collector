@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package discoveryreceiver
+package redact
 
 import (
 	"testing"
@@ -20,7 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestRedactConfig(t *testing.T) {
+func TestMap(t *testing.T) {
 	tests := map[string]struct {
 		given    map[string]any
 		expected map[string]any
@@ -113,20 +113,20 @@ func TestRedactConfig(t *testing.T) {
 
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			redacted := redactConfig(test.given)
+			redacted := Map(test.given)
 
 			assert.Equal(t, test.expected, redacted)
 		})
 	}
 }
 
-func TestRedactConfig_OriginalNotMutated(t *testing.T) {
+func TestMap_OriginalNotMutated(t *testing.T) {
 	cfg := map[string]any{
 		"password": "s3cr3t",
 		"endpoint": "localhost:3306",
 	}
 
-	redactConfig(cfg)
+	Map(cfg)
 
 	assert.Equal(t, "s3cr3t", cfg["password"])
 }

@@ -27,6 +27,7 @@ import (
 	"go.uber.org/multierr"
 
 	"github.com/signalfx/splunk-otel-collector/internal/common/discovery"
+	"github.com/signalfx/splunk-otel-collector/pkg/redact"
 )
 
 var (
@@ -70,7 +71,7 @@ func (r ReceiverEntry) Marshal(conf *confmap.Conf) error {
 		return err
 	}
 	m := map[string]any{
-		"config":              redactConfig(r.Config),
+		"config":              redact.Map(r.Config),
 		"resource_attributes": r.ResourceAttributes,
 		"rule":                string(ruleText),
 	}

@@ -32,7 +32,6 @@ type Collector interface {
 	Build() (Collector, error)
 	Start() error
 	Shutdown() error
-	InitialConfig(t testing.TB) map[string]any
 	EffectiveConfig(t testing.TB) map[string]any
 }
 

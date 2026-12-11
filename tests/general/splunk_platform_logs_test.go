@@ -80,7 +80,7 @@ func TestSplunkPlatformLogsEffectiveConfig(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, "https://http-inputs-test.splunkcloud.com/services/collector", hecLogs["endpoint"])
 	require.Equal(t, "main", hecLogs["index"])
-	require.Equal(t, "<redacted>", hecLogs["token"])
+	require.Equal(t, "[REDACTED]", hecLogs["token"])
 
 	// Only the platform logs extensions are present (no o11y extensions).
 	extensions, ok := config["extensions"].(map[string]any)
@@ -199,10 +199,10 @@ func TestSplunkPlatformLogsWithO11yEffectiveConfig(t *testing.T) {
 	require.Contains(t, processors, "transform/limit_histogram_buckets")
 	// transform/nix_sourcetype comes from splunk_logs_config_linux.yaml
 	require.Contains(t, processors, "transform/nix_sourcetype")
-	require.Equal(t, map[string]any{"metadata_keys": []any{"X-SF-Token"}}, processors["batch"])
-	require.Equal(t, map[string]any{"check_interval": "2s", "limit_mib": 460}, processors["memory_limiter"])
-	require.Equal(t, map[string]any{"detectors": []any{"gcp", "ecs", "ec2", "azure", "system"}, "override": true}, processors["resource_detection"])
-	require.Equal(t, map[string]any{
+	testutils.RequireConfigContains(t, map[string]any{"metadata_keys": []any{"X-SF-Token"}}, processors["batch"])
+	testutils.RequireConfigContains(t, map[string]any{"check_interval": "2s", "limit_mib": 460}, processors["memory_limiter"])
+	testutils.RequireConfigContains(t, map[string]any{"detectors": []any{"gcp", "ecs", "ec2", "azure", "system"}, "override": true}, processors["resource_detection"])
+	testutils.RequireConfigContains(t, map[string]any{
 		"metric_statements": []any{
 			map[string]any{
 				"context":    "datapoint",

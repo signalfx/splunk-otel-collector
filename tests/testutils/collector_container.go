@@ -279,10 +279,6 @@ func (l collectorLogConsumer) Accept(log testcontainers.Log) {
 	}
 }
 
-func (collector *CollectorContainer) InitialConfig(tb testing.TB) map[string]any {
-	return collector.execConfigRequest(tb, "http://localhost:55679/debug/expvarz", "initial")
-}
-
 func (collector *CollectorContainer) EffectiveConfig(tb testing.TB) map[string]any {
 	return collector.execConfigRequest(tb, "http://localhost:55679/debug/expvarz", "effective")
 }

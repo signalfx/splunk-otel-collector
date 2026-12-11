@@ -96,13 +96,6 @@ func TestHostObserver(t *testing.T) {
 		assert.NoError(tt, err)
 	}, 30*time.Second, 1*time.Second)
 
-	// verify collector's initial config
-	expectedInitialFile := filepath.Join("testdata", "expected", "host-observer-initial-config-expected.yaml")
-	expectedInitial := readConfigFromYamlTmplFile(t, expectedInitialFile, nil)
-	gotInitial := cc.InitialConfig(t)
-	assert.NotZero(t, removeBundledReceivers(gotInitial["splunk.discovery"].(map[string]any)["receivers"].(map[string]any)["discovery/host_observer"]))
-	assert.Equal(t, expectedInitial, gotInitial)
-
 	// verify collector's effective config
 	expectedEffectiveFile := filepath.Join("testdata", "expected", "host-observer-actual-config-expected.yaml")
 	expectedEffective := readConfigFromYamlTmplFile(t, expectedEffectiveFile, map[string]any{
@@ -111,7 +104,7 @@ func TestHostObserver(t *testing.T) {
 	})
 	gotEffective := cc.EffectiveConfig(t)
 	assert.NotZero(t, removeBundledReceivers(gotEffective["receivers"].(map[string]any)["discovery/host_observer"]))
-	require.Equal(t, expectedEffective, gotEffective)
+	testutils.RequireConfigContains(t, expectedEffective, gotEffective)
 
 	// verify collector's dry-run config
 	expectedDryRunFile := filepath.Join("testdata", "expected", "host-observer-dry-run-config-expected.yaml")

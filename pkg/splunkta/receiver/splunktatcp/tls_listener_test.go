@@ -4,6 +4,7 @@
 package splunktatcp
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -83,19 +84,19 @@ func TestTLSListener(t *testing.T) {
 			rcvr, err := factory.CreateLogs(t.Context(), settings, cfg, sink)
 			require.NoError(t, err)
 			require.Len(t, warnings.FilterMessageSnippet(handshakeTimeoutKey).All(), 1)
-			t.Cleanup(func() { require.NoError(t, rcvr.Shutdown(t.Context())) })
+			t.Cleanup(func() { require.NoError(t, rcvr.Shutdown(context.Background())) })
 			require.NoError(t, rcvr.Start(t.Context(), componenttest.NewNopHost()))
 
 			dialer := net.Dialer{Timeout: 2 * time.Second}
 			if tc.acl == "!*" {
-				conn, err := dialer.DialContext(t.Context(), "tcp", endpoint)
-				require.NoError(t, err)
+				conn, dialErr := dialer.DialContext(t.Context(), "tcp", endpoint)
+				require.NoError(t, dialErr)
 				defer func() { _ = conn.Close() }()
 				require.NoError(t, conn.SetReadDeadline(time.Now().Add(2*time.Second)))
 				// A rejected peer is disconnected even if it sends no ClientHello.
-				_, err = conn.Read(make([]byte, 1))
-				require.Error(t, err)
-				require.NotErrorIs(t, err, os.ErrDeadlineExceeded)
+				_, readErr := conn.Read(make([]byte, 1))
+				require.Error(t, readErr)
+				require.NotErrorIs(t, readErr, os.ErrDeadlineExceeded)
 				require.Empty(t, sink.AllLogs())
 				return
 			}
@@ -148,8 +149,8 @@ func makeTLSCertificates(t *testing.T) (string, string, *x509.CertPool, tls.Cert
 
 	sign := func(serial int64, usage x509.ExtKeyUsage, ip net.IP) ([]byte, *ecdsa.PrivateKey) {
 		t.Helper()
-		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		require.NoError(t, err)
+		key, keyErr := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		require.NoError(t, keyErr)
 		cert := &x509.Certificate{
 			SerialNumber: big.NewInt(serial),
 			NotBefore:    ca.NotBefore,
@@ -160,8 +161,8 @@ func makeTLSCertificates(t *testing.T) (string, string, *x509.CertPool, tls.Cert
 		if ip != nil {
 			cert.IPAddresses = []net.IP{ip}
 		}
-		certDER, err := x509.CreateCertificate(rand.Reader, cert, root, &key.PublicKey, caKey)
-		require.NoError(t, err)
+		certDER, certErr := x509.CreateCertificate(rand.Reader, cert, root, &key.PublicKey, caKey)
+		require.NoError(t, certErr)
 		return certDER, key
 	}
 

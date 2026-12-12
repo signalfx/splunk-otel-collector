@@ -123,13 +123,8 @@ func udpBindAddress(params conf.Params, listenOnIPv6, bindIP string) (string, er
 		}
 		return address.Unmap().String(), nil
 	}
-	if p := params.Get("listenOnIPv6"); p != nil {
-		listenOnIPv6 = p.Value
+	if netinput.ListenOnIPv6Enabled(params, listenOnIPv6) {
+		return "", errors.New("UDP listenOnIPv6 requires an explicit SPLUNK_BINDIP")
 	}
-	switch strings.ToLower(listenOnIPv6) {
-	case "", "no", "false", "f", "0":
-		return "0.0.0.0", nil
-	default:
-		return "", fmt.Errorf("UDP listenOnIPv6=%q requires an explicit SPLUNK_BINDIP", listenOnIPv6)
-	}
+	return "0.0.0.0", nil
 }

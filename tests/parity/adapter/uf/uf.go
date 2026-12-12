@@ -29,7 +29,7 @@ import (
 )
 
 // EnvInstallDir sets the UF install location. There is no built-in default: a
-// run without it set has no UF to drive, so the test skips.
+// run that updates goldens needs an explicit UF install.
 const EnvInstallDir = "PARITY_UF_DIR"
 
 // Adapter drives one UF install through a case.
@@ -40,7 +40,7 @@ type Adapter struct {
 
 // New returns a UF adapter. installDir may be empty, in which case
 // PARITY_UF_DIR is used. If that is also unset, InstallDir is empty and the
-// caller is expected to skip.
+// caller must provide an installation before regenerating goldens.
 func New(installDir string) *Adapter {
 	if installDir == "" {
 		installDir = os.Getenv(EnvInstallDir)
@@ -115,7 +115,7 @@ func (a *Adapter) Cleanup() error {
 }
 
 func (a *Adapter) run(ctx context.Context, args ...string) error {
-	cmd := exec.CommandContext(ctx, a.executable(), args...) //nolint:gosec // G204: the UF binary path and args are test-controlled inputs
+	cmd := exec.CommandContext(ctx, a.BinaryPath(), args...) //nolint:gosec // G204: the UF binary path and args are test-controlled inputs
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("splunk %s: %w: %s", strings.Join(args, " "), err, out)
@@ -123,7 +123,8 @@ func (a *Adapter) run(ctx context.Context, args ...string) error {
 	return nil
 }
 
-func (a *Adapter) executable() string {
+// BinaryPath is the path to the Splunk command in the UF installation.
+func (a *Adapter) BinaryPath() string {
 	name := "splunk"
 	if runtime.GOOS == "windows" {
 		name += ".exe"

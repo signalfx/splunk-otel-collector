@@ -87,8 +87,8 @@ cd tests/parity
 make update-goldens
 ```
 
-The target downloads the UF version pinned in the `Makefile` into `.local/` and
-runs `go test -update` against it, so the oracle is the same build everywhere
+The target downloads the UF version pinned in the `Makefile` into a
+version-specific directory under `.local/` and runs `go test -update` against it, so the oracle is the same build everywhere
 instead of whatever is installed on the machine. Bumping `SPLUNK_UF_VERSION`
 means regenerating the goldens. To use an existing install instead, point
 `PARITY_UF_DIR` at it and run `go test -update` directly.
@@ -288,6 +288,8 @@ Prerequisites for a normal (replay) run:
   amd64-only; on Apple Silicon it runs under emulation), or an existing instance
   selected with `PARITY_SPLUNK_HEC_URL` and `PARITY_SPLUNK_MGMT_URL`.
 - The collector binary. Build it with `make otelcol` from the repo root.
+  If `PARITY_OTELCOL_BIN` is set, a missing or unusable binary fails the run.
+  Without it, the suite skips when the default binary is absent.
 
 Pointing at an existing Splunk is what lets the suite run where it cannot start
 its own — a GitHub-hosted Windows runner runs Windows containers and cannot host
@@ -295,12 +297,14 @@ the Linux image — and it takes the pull and boot out of the local loop.
 
 `make update-goldens` additionally downloads a UF, so it needs network access and
 a platform the pinned tarball is published for (Linux amd64/arm64, macOS).
+For an existing installation on Windows or another platform, set `PARITY_UF_DIR`
+and run `go test -update`. A missing UF executable fails goldens generation.
 
 Environment variables:
 
 | Variable                 | Purpose                                                                     |
 | ------------------------ | ---------------------------------------------------------------------------- |
-| `PARITY_OTELCOL_BIN`     | collector binary. Defaults to `../../bin/otelcol`.                          |
+| `PARITY_OTELCOL_BIN`     | collector binary. Defaults to `../../bin/otelcol` (`.exe` on Windows).                          |
 | `PARITY_UF_DIR`          | UF install root. Set by `make update-goldens`.                             |
 | `PARITY_SPLUNK_HEC_URL`  | HEC base URL of an existing Splunk, e.g. `https://splunk:8088`. Setting it skips the container. |
 | `PARITY_SPLUNK_MGMT_URL` | Management/search base URL, e.g. `https://splunk:8089`. Required alongside the above. |

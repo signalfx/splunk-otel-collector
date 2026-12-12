@@ -38,8 +38,12 @@ func TestNew(t *testing.T) {
 	}
 
 	os.Unsetenv(EnvBin)
-	if got := New(""); got.bin != DefaultBin {
-		t.Errorf("default bin = %q, want %q", got.bin, DefaultBin)
+	want := DefaultBin
+	if runtime.GOOS == "windows" {
+		want += ".exe"
+	}
+	if got := New("").BinaryPath(); got != want {
+		t.Errorf("default bin = %q, want %q", got, want)
 	}
 }
 

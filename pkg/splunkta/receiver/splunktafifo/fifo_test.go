@@ -4,6 +4,7 @@
 package splunktafifo
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -52,6 +53,14 @@ func TestMapInputs(t *testing.T) {
 	require.ErrorContains(t, err, "FIFO persistent queues are unsupported")
 }
 
-func TestValidateRequiresAbsolutePath(t *testing.T) {
+func TestValidateChecksPlatformBeforePath(t *testing.T) {
+	if runtime.GOOS == "linux" {
+		require.NoError(t, (&Config{Path: "/var/run/app.pipe"}).Validate())
+	} else {
+		for _, path := range []string{"/var/run/app.pipe", "relative.pipe"} {
+			require.ErrorContains(t, (&Config{Path: path}).Validate(), "FIFO collection is supported on Linux")
+		}
+		return
+	}
 	require.ErrorContains(t, (&Config{Path: "relative.pipe"}).Validate(), "path must be absolute")
 }

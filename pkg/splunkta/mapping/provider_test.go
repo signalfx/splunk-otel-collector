@@ -26,6 +26,7 @@ import (
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/exporter/splunktahecout"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktabatch"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktafifo"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktamonitor"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktascript"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktatcp"
@@ -45,6 +46,7 @@ const (
 var (
 	wantReceivers = []string{
 		splunktabatch.TypeStr + "/batch-var-lib-batch-txt-3fccdf42",
+		splunktafifo.TypeStr + "/fifo-var-run-app-pipe-c6f79f34",
 		splunktamonitor.TypeStr + "/monitor-var-log-bar-with-space-c81f7357",
 		splunktamonitor.TypeStr + "/monitor-var-log-foo-31463e8f",
 		splunktamonitor.TypeStr + "/monitor-var-log-other-log-44426e37",
@@ -64,6 +66,7 @@ func receiverFactories() map[string]receiver.Factory {
 		splunktaudp.TypeStr:         splunktaudp.NewFactory(),
 		splunktascript.TypeStr:      splunktascript.NewFactory(),
 		splunktabatch.TypeStr:       splunktabatch.NewFactory(),
+		splunktafifo.TypeStr:        splunktafifo.NewFactory(),
 		splunktawineventlog.TypeStr: splunktawineventlog.NewFactory(),
 	}
 }
@@ -78,6 +81,7 @@ func providerFactory() confmap.ProviderFactory {
 			splunktaudp.NewFactory(),
 			splunktascript.NewFactory(),
 			splunktabatch.NewFactory(),
+			splunktafifo.NewFactory(),
 			splunktawineventlog.NewFactory(),
 		),
 		splunkconf.WithOutputMappers(splunktahecout.NewFactory()),
@@ -155,6 +159,19 @@ func TestResolveAndBuild(t *testing.T) {
 			require.NoError(t, subErr)
 			cfg := f.CreateDefaultConfig()
 			require.NoError(t, sub.Unmarshal(cfg), "emitted config must unmarshal into the wrapper")
+			if fifoCfg, ok := cfg.(*splunktafifo.Config); ok {
+				require.Equal(t, &splunktafifo.Config{
+					Path: "/var/run/app.pipe", Index: "fifo_logs", Source: "fifo_app",
+					Sourcetype: "fifo_test", Host: "fifo_host",
+				}, fifoCfg)
+				if runtime.GOOS != "linux" {
+					require.ErrorContains(t, confmap.Validate(fifoCfg), "FIFO collection is supported on Linux")
+					r, buildErr := f.CreateLogs(ctx, receivertest.NewNopSettings(f.Type()), fifoCfg, consumertest.NewNop())
+					require.ErrorContains(t, buildErr, "FIFO collection is supported on Linux")
+					require.Nil(t, r)
+					return
+				}
+			}
 			require.NoError(t, confmap.Validate(cfg))
 
 			r, buildErr := f.CreateLogs(ctx, receivertest.NewNopSettings(f.Type()), cfg, consumertest.NewNop())

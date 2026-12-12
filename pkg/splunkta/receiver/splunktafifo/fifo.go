@@ -32,11 +32,11 @@ type Config struct {
 
 // Validate checks the path and whether the receiver is supported.
 func (c *Config) Validate() error {
-	if !filepath.IsAbs(c.Path) {
-		return errors.New("splunk_ta_fifo: path must be absolute")
-	}
 	if runtime.GOOS != "linux" {
 		return errors.New("splunk_ta_fifo: FIFO collection is supported on Linux")
+	}
+	if !filepath.IsAbs(c.Path) {
+		return errors.New("splunk_ta_fifo: path must be absolute")
 	}
 	return nil
 }

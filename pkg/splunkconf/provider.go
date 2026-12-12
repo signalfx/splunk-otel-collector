@@ -155,7 +155,7 @@ func (p *provider) build(confRoot, pipeline string) (map[string]any, error) {
 	}
 
 	inputs, schemeDefaults := conf.ApplyGlobals(mergedInputs)
-	tree, err := newConf(confRoot, inputs, schemeDefaults)
+	tree, err := newConf(confRoot, inputs, schemeDefaults, p.logger)
 	if err != nil {
 		return nil, err
 	}
@@ -165,10 +165,9 @@ func (p *provider) build(confRoot, pipeline string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Input names can include script arguments, so only log their kinds.
 	unclaimedKinds := map[string]struct{}{}
 	for _, name := range skipped {
-		if kind, _, ok := strings.Cut(name, ":"); ok {
+		if kind := inputKindForWarning(name); kind != "" {
 			unclaimedKinds[kind] = struct{}{}
 		}
 	}
@@ -248,6 +247,21 @@ func (p *provider) build(confRoot, pipeline string) (map[string]any, error) {
 		logs["processors"] = toAnySlice(procIDs)
 	}
 	return frag, nil
+}
+
+// Input names can include script arguments, so diagnostics use only the kind.
+// Bare sections and shared settings sections do not define receivers.
+func inputKindForWarning(name string) string {
+	kind, _, hasSeparator := strings.Cut(name, ":")
+	if !hasSeparator {
+		return ""
+	}
+	kind = strings.ToLower(kind)
+	switch kind {
+	case "blacklist", "filter", "splunktcptoken", "ssl":
+		return ""
+	}
+	return kind
 }
 
 func toAnySlice(s []string) []any {

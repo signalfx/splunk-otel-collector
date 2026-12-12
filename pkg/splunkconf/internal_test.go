@@ -138,7 +138,7 @@ func TestMapInputsRejectsDoubleClaim(t *testing.T) {
 func TestMapInputsReportsUnclaimed(t *testing.T) {
 	tree, err := newConf(t.TempDir(), []conf.Input{
 		{Configuration: conf.Configuration{Stanza: conf.Stanza{Name: "tcp-ssl://9998"}}},
-	}, nil)
+	}, nil, zap.NewNop())
 	require.NoError(t, err)
 
 	p := &provider{inputMappers: []MappingReceiverFactory{stub("splunk_a", nil, nil)}}
@@ -162,6 +162,16 @@ connection_host=ip
 [script://another.sh]
 
 [udp:1514]
+
+[UDP:1515]
+
+[blacklist:/var/log/excluded]
+
+[FILTER:blacklist:exclude]
+
+[splunktcptoken://private-token-name]
+
+[SSL]
 
 [fifo:///disabled]
 disabled=YES
@@ -200,14 +210,32 @@ func TestMapInputsWrapsMapperError(t *testing.T) {
 // A disabled stanza never reaches a mapper, so it is neither emitted nor
 // reported as unclaimed.
 func TestNewConfDropsDisabled(t *testing.T) {
+	core, logs := observer.New(zap.WarnLevel)
 	tree, err := newConf(t.TempDir(), []conf.Input{
 		{Configuration: conf.Configuration{Stanza: conf.Stanza{
-			Name:   "monitor:///off",
+			Name:   "script://off.sh",
 			Params: conf.Params{{Name: "disabled", Value: "1"}},
 		}}},
-	}, nil)
+		{Configuration: conf.Configuration{Stanza: conf.Stanza{
+			Name:   "monitor:///private-path",
+			Params: conf.Params{{Name: "disabled", Value: "private-value"}},
+		}}},
+		{Configuration: conf.Configuration{Stanza: conf.Stanza{
+			Name:   "MONITOR:///another-private-path",
+			Params: conf.Params{{Name: "disabled", Value: "another-private-value"}},
+		}}},
+		{Configuration: conf.Configuration{Stanza: conf.Stanza{
+			Name:   "monitor:///on",
+			Params: conf.Params{{Name: "disabled", Value: "No"}},
+		}}},
+	}, nil, zap.New(core))
 	require.NoError(t, err)
-	require.Empty(t, tree.Inputs)
+	require.Len(t, tree.Inputs, 1)
+	require.Equal(t, "monitor:///on", tree.Inputs[0].Configuration.Stanza.Name)
+	entries := logs.All()
+	require.Len(t, entries, 1)
+	require.Equal(t, "splunkconf: unrecognized disabled values were treated as disabled", entries[0].Message)
+	require.Equal(t, []zap.Field{zap.Strings("kinds", []string{"monitor"})}, entries[0].Context)
 }
 
 // A modular input carries the app that declares its scheme, wherever the stanza
@@ -227,7 +255,7 @@ func TestNewConfResolvesSchemeApp(t *testing.T) {
 		in("undeclared://x"),
 		in("blocked://y"),
 		in("monitor:///var/log"),
-	}, nil)
+	}, nil, zap.NewNop())
 	require.NoError(t, err)
 
 	got := map[string]string{}
@@ -250,7 +278,7 @@ func TestNewConfUnreadableApps(t *testing.T) {
 	confRoot := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(confRoot, "apps"), nil, 0o600))
 
-	_, err := newConf(confRoot, nil, nil)
+	_, err := newConf(confRoot, nil, nil, zap.NewNop())
 	require.ErrorContains(t, err, "splunkconf: read inputs.conf.spec")
 }
 

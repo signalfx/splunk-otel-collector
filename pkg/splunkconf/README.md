@@ -1,6 +1,6 @@
 # Splunk configuration provider
 
-The `splunkconf` provider reads a Splunk Universal Forwarder (UF) configuration directory and generates an OpenTelemetry Collector logs pipeline. Enable the experimental `enableTARunner` feature gate and launch the Collector with `--config=splunkconf:///path/to/etc`. The path is the directory containing `system/` and `apps/`, including when the UF configuration directory is relocated. Use `?pipeline=<name>` to set the pipeline name. The default is `logs/uf`.
+The `splunkconf` provider reads a Splunk Universal Forwarder (UF) configuration directory and generates an OpenTelemetry Collector logs pipeline. Enable the experimental `enableTARunner` feature gate and launch the Collector with `--config=splunkconf:///path/to/etc`. The path is the directory containing `system/` and `apps/`, including when the UF configuration directory is relocated. Use `?pipeline=<name>` to emit `logs/<name>`. The default pipeline name is `uf`.
 
 Configure `[hecout]` in `outputs.conf` with a destination URI and an HTTP Event Collector (HEC) token. Other UF output types and per-input routing to them are outside this provider's output support. A configuration with no supported inputs starts an idle pipeline. Review the provider's unclaimed-kind warning for configured inputs that did not get a receiver. The warning reports stanza kinds without logging targets or parameters.
 

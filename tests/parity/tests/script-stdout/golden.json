@@ -1,0 +1,9 @@
+[
+  {
+    "raw": "2026-01-02 03:04:05 script boot event",
+    "host": "parity_script_host",
+    "source": "parity_script_source",
+    "sourcetype": "parity_script_type",
+    "index": "parity_script-stdout"
+  }
+]

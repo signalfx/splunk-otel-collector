@@ -54,7 +54,7 @@ func (r *fifoReceiver) Start(ctx context.Context, host component.Host) error {
 		return err
 	}
 
-	r.settings.Logger.Warn("FIFO is missing; waiting for the pipe to be created")
+	r.settings.Logger.Warn("Waiting for the FIFO to be created")
 	waitCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	r.stopWait = cancel
 	r.waitDone = make(chan struct{})
@@ -99,8 +99,8 @@ func (r *fifoReceiver) startFIFO(ctx context.Context, host component.Host) (rece
 	}
 	defer func() { _ = unix.Close(fd) }()
 	var st unix.Stat_t
-	if err := unix.Fstat(fd, &st); err != nil {
-		return nil, fmt.Errorf("stat FIFO %q: %w", r.cfg.Path, err)
+	if statErr := unix.Fstat(fd, &st); statErr != nil {
+		return nil, fmt.Errorf("stat FIFO %q: %w", r.cfg.Path, statErr)
 	}
 	if st.Mode&unix.S_IFMT != unix.S_IFIFO {
 		return nil, fmt.Errorf("path %q is not a named pipe", r.cfg.Path)

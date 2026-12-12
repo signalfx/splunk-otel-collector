@@ -4,6 +4,7 @@
 package scriptedinput
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/entry"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator/helper"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/testutil"
@@ -119,6 +121,66 @@ printf '%s\n' ran >> "$0.calls"`)
 		record := <-output.Received
 		require.Equal(t, body, record.Body)
 		require.Equal(t, "script-stdout", record.Attributes["source"])
+	}
+}
+
+func TestScriptedInputDrainsNormalExitDespiteBackpressure(t *testing.T) {
+	cfg := testScriptConfig(t, `printf 'first\n'
+while [ ! -f "$0.continue" ]; do sleep 0.01; done
+printf 'middle\n'
+sleep 0.2
+printf 'last\n'
+touch "$0.exited"`)
+	o, err := cfg.Build(componenttest.NewNopTelemetrySettings())
+	require.NoError(t, err)
+	si := o.(*ScriptedInput)
+	output := &blockingOutput{FakeOutput: testutil.NewFakeOutput(t), release: make(chan struct{})}
+	si.OutputOperators = []operator.Operator{output}
+
+	const grace = 100 * time.Millisecond
+	command := filepath.Join(cfg.AppDir, "test.sh")
+	finished := make(chan error, 1)
+	ctx := t.Context()
+	go func() { finished <- si.execute(ctx, command, grace) }()
+	output.ExpectBody(t, "first")
+	require.NoError(t, os.WriteFile(command+".continue", nil, 0o600))
+	require.Eventually(t, func() bool {
+		_, statErr := os.Stat(command + ".exited")
+		return statErr == nil
+	}, 5*time.Second, 20*time.Millisecond)
+
+	// Keep the first downstream write blocked past the shutdown grace, even
+	// though the script has already written the final records and exited.
+	select {
+	case err := <-finished:
+		t.Fatalf("script finished while its output was blocked: %v", err)
+	case <-time.After(3 * grace):
+	}
+	close(output.release)
+	output.ExpectBody(t, "middle")
+	output.ExpectBody(t, "last")
+	select {
+	case err := <-finished:
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("script did not finish after downstream resumed")
+	}
+}
+
+type blockingOutput struct {
+	*testutil.FakeOutput
+	release chan struct{}
+}
+
+func (o *blockingOutput) Process(ctx context.Context, record *entry.Entry) error {
+	if err := o.FakeOutput.Process(ctx, record); err != nil {
+		return err
+	}
+	select {
+	case <-o.release:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 

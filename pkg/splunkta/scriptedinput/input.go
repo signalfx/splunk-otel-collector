@@ -9,7 +9,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"os"
 	"os/exec"
@@ -107,7 +106,7 @@ func (si *ScriptedInput) run(ctx context.Context, command string, interval time.
 	defer close(si.done)
 	for ctx.Err() == nil {
 		delay := interval
-		if err := si.execute(ctx, command); err != nil && ctx.Err() == nil {
+		if err := si.execute(ctx, command, shutdownGraceTime); err != nil && ctx.Err() == nil {
 			si.logger.Error("Scripted input failed", zap.Error(err))
 			delay = max(delay, time.Second)
 		}
@@ -122,20 +121,21 @@ func (si *ScriptedInput) run(ctx context.Context, command string, interval time.
 	}
 }
 
-func (si *ScriptedInput) execute(ctx context.Context, command string) error {
-	// The configured path is passed as the executable itself. No shell is used.
-	cmd := exec.CommandContext(ctx, command) //nolint:gosec // The configuration explicitly selects a local executable.
-	cmd.Cancel = func() error { return terminateProcess(cmd.Process) }
-	cmd.WaitDelay = shutdownGraceTime
-
-	// Let exec own the child pipe so WaitDelay can close it if a descendant
-	// still holds stdout. The scanner keeps draining it while the child handles
-	// termination, including any final writes from a SIGTERM handler.
-	stdout, writer := io.Pipe()
+func (si *ScriptedInput) execute(ctx context.Context, command string, grace time.Duration) error {
+	stdout, writer, err := os.Pipe()
+	if err != nil {
+		return fmt.Errorf("open script stdout pipe: %w", err)
+	}
 	defer func() { _ = stdout.Close() }()
-	defer func() { _ = writer.Close() }()
+
+	// Use an owned pipe so reaping an exited script cannot interrupt reading
+	// stdout, including when downstream is temporarily blocked.
+	cmd := exec.CommandContext(ctx, command) //nolint:gosec // The configuration explicitly selects a local executable.
+	cmd.Cancel = nil
 	cmd.Stdout = writer
-	if err := cmd.Start(); err != nil {
+	err = cmd.Start()
+	_ = writer.Close()
+	if err != nil {
 		// Both start error types can contain the executable path, including
 		// any unsupported arguments appended to the stanza target.
 		var pathErr *os.PathError
@@ -148,12 +148,23 @@ func (si *ScriptedInput) execute(ctx context.Context, command string) error {
 		}
 		return fmt.Errorf("start executable: %w", err)
 	}
-	done := make(chan error, 1)
-	go func() {
-		err := cmd.Wait()
-		_ = writer.Close()
-		done <- err
+	finished := make(chan struct{})
+	stopShutdown := context.AfterFunc(ctx, func() {
+		_ = terminateProcess(cmd.Process)
+		select {
+		case <-finished:
+		case <-time.After(grace):
+			_ = cmd.Process.Kill()
+			// A descendant can still hold the write end open after the script exits.
+			_ = stdout.Close()
+		}
+	})
+	defer func() {
+		close(finished)
+		stopShutdown()
 	}()
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
 
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 4096), maxLineBytes)
@@ -171,12 +182,10 @@ func (si *ScriptedInput) execute(ctx context.Context, command string) error {
 			si.logger.Error("Failed to deliver scripted input record", zap.Error(err))
 		}
 	}
-	if err := scanner.Err(); err != nil {
+	if readErr := scanner.Err(); readErr != nil && ctx.Err() == nil {
 		_ = cmd.Process.Kill()
-		// Unblock the stdout copier if it was writing the oversized record.
-		_ = stdout.Close()
 		<-done
-		return fmt.Errorf("read script stdout: %w", err)
+		return fmt.Errorf("read script stdout: %w", readErr)
 	}
 	return <-done
 }

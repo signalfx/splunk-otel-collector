@@ -57,9 +57,9 @@ func (mappingFactory) MapInputsWithSettings(c splunkconf.Conf, _ string, globals
 	if len(inputByName) == 0 {
 		return out, claims, nil
 	}
-	bind, err := localBindAddress(bindIP)
-	if err != nil {
-		return nil, nil, err
+	bind, bindErr := localBindAddress(bindIP)
+	if bindErr != nil {
+		return nil, nil, bindErr
 	}
 
 	// UF visits raw TCP stanzas in name order. The first matching sender
@@ -107,10 +107,11 @@ func (mappingFactory) MapInputsWithSettings(c splunkconf.Conf, _ string, globals
 			continue
 		}
 		if global := globals["splunktcp"].Get("acceptFrom"); global != nil {
-			cfg.AcceptFrom, err = explicitACL(global.Value)
+			acl, err := explicitACL(global.Value)
 			if err != nil {
 				return nil, nil, fmt.Errorf("[%s]: invalid [splunktcp] acceptFrom: %w", name, err)
 			}
+			cfg.AcceptFrom = acl
 		} else {
 			cfg.AcceptFrom = "*"
 		}
@@ -134,12 +135,12 @@ func localBindAddress(bindIP string) (string, error) {
 }
 
 func mapRawInput(in splunkconf.Input, ipv6, bindIP, bind string) (*Config, error) {
-	sender, targetPort, err := net.SplitHostPort(stanza.ListenAddress(in.Name.Target))
-	if err != nil {
-		return nil, fmt.Errorf("invalid TCP target: %w", err)
+	sender, targetPort, targetErr := net.SplitHostPort(stanza.ListenAddress(in.Name.Target))
+	if targetErr != nil {
+		return nil, fmt.Errorf("invalid TCP target: %w", targetErr)
 	}
-	port, err := strconv.ParseUint(strings.TrimSpace(targetPort), 10, 16)
-	if err != nil || port == 0 {
+	port, portErr := strconv.ParseUint(strings.TrimSpace(targetPort), 10, 16)
+	if portErr != nil || port == 0 {
 		return nil, errors.New("invalid TCP port")
 	}
 	if sender != "" {
@@ -163,10 +164,11 @@ func mapRawInput(in splunkconf.Input, ipv6, bindIP, bind string) (*Config, error
 
 	var acl string
 	if p := params.Get("acceptFrom"); p != nil {
-		acl, err = explicitACL(p.Value)
+		value, err := explicitACL(p.Value)
 		if err != nil {
 			return nil, err
 		}
+		acl = value
 	}
 
 	mode := "dns"

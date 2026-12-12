@@ -96,9 +96,9 @@ func CreateListener(ctx context.Context, set receiver.Settings, address, acceptF
 			continue
 		}
 
-		ip, err := netinput.ParseSenderIP(route.Sender)
-		if err != nil {
-			return nil, err
+		ip, senderErr := netinput.ParseSenderIP(route.Sender)
+		if senderErr != nil {
+			return nil, senderErr
 		}
 		if _, found := auth.byIP[ip]; !found {
 			auth.byIP[ip] = i

@@ -158,8 +158,8 @@ wait`)
 	t.Cleanup(func() { stopScript(t, si) })
 	var pid int
 	require.Eventually(t, func() bool {
-		content, err := os.ReadFile(filepath.Join(si.cfg.AppDir, "test.sh.child"))
-		if err == nil && len(content) != 0 && content[len(content)-1] == '\n' {
+		content, readErr := os.ReadFile(filepath.Join(si.cfg.AppDir, "test.sh.child"))
+		if readErr == nil && len(content) != 0 && content[len(content)-1] == '\n' {
 			pid, _ = strconv.Atoi(strings.TrimSpace(string(content)))
 		}
 		return pid > 0

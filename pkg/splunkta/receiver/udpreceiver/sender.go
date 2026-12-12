@@ -6,6 +6,7 @@ package udpreceiver
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/netip"
 
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/entry"
@@ -46,19 +47,30 @@ func (c senderConfig) Build(set component.TelemetrySettings) (operator.Operator,
 	if err != nil {
 		return nil, err
 	}
-	return &senderFilter{TransformerOperator: transformer, policy: policy, remote: remote, connectionHost: c.connectionHost, ipv4Only: c.ipv4Only}, nil
+	filter := &senderFilter{
+		TransformerOperator: transformer,
+		policy:              policy,
+		remote:              remote,
+		connectionHost:      c.connectionHost,
+		ipv4Only:            c.ipv4Only,
+	}
+	if c.connectionHost == "dns" {
+		filter.dns = netinput.NewReverseDNS(net.DefaultResolver.LookupAddr)
+	}
+	return filter, nil
 }
 
 type senderFilter struct {
 	helper.TransformerOperator
-	policy         netinput.PeerPolicy
 	remote         netip.Addr
+	dns            *netinput.ReverseDNS
 	connectionHost string
+	policy         netinput.PeerPolicy
 	ipv4Only       bool
 }
 
 func (f *senderFilter) Process(ctx context.Context, ent *entry.Entry) error {
-	if !f.apply(ent) {
+	if !f.apply(ctx, ent) {
 		return nil
 	}
 	return f.Write(ctx, ent)
@@ -67,14 +79,17 @@ func (f *senderFilter) Process(ctx context.Context, ent *entry.Entry) error {
 func (f *senderFilter) ProcessBatch(ctx context.Context, entries []*entry.Entry) error {
 	selected := make([]*entry.Entry, 0, len(entries))
 	for _, ent := range entries {
-		if f.apply(ent) {
+		if f.apply(ctx, ent) {
 			selected = append(selected, ent)
 		}
+	}
+	if len(selected) == 0 {
+		return nil
 	}
 	return f.WriteBatch(ctx, selected)
 }
 
-func (f *senderFilter) apply(ent *entry.Entry) bool {
+func (f *senderFilter) apply(ctx context.Context, ent *entry.Entry) bool {
 	// Stanza sets these from the socket before parsing the body. Accept both
 	// spellings so the upstream semantic convention gate can't disable filtering.
 	ip, ok := ent.Attributes["network.peer.address"].(string)
@@ -94,14 +109,7 @@ func (f *senderFilter) apply(ent *entry.Entry) bool {
 	case "ip":
 		ent.AddAttribute("host", addr.String())
 	case "dns":
-		name, _ := ent.Attributes["client.address"].(string)
-		if name == "" {
-			name, _ = ent.Attributes["net.peer.name"].(string)
-		}
-		if name == "" {
-			name = addr.String()
-		}
-		ent.AddAttribute("host", name)
+		ent.AddAttribute("host", f.dns.Lookup(ctx, addr))
 	}
 	// Network fields are internal to the sender policy; keep exported metadata
 	// compatible with the existing UDP receiver output.

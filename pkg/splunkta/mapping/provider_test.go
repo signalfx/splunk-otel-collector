@@ -50,8 +50,8 @@ var (
 		splunktamonitor.TypeStr + "/monitor-var-log-other-log-44426e37",
 		splunktascript.TypeStr + "/script-bin-collect-sh-55e5ff8f",
 		splunktatcp.TypeStr + "/tcp-0-0-0-0-5514-4c1c5e09",
-		splunktaudp.TypeStr + "/udp-1-5516-3417bfdb",
 		splunktaudp.TypeStr + "/udp-5515-016ce446",
+		splunktaudp.TypeStr + "/udp-ffff-192-0-2-3-5516-00a60eea",
 		splunktawineventlog.TypeStr + "/wineventlog-application-9a1a225b",
 	}
 	wantExporters = []string{splunktahecout.TypeStr + "/hecout-d6a24a0d"}
@@ -251,13 +251,11 @@ func TestEmittedFields(t *testing.T) {
 			},
 		},
 		{
-			// A bracketed IPv6 literal selects the sender. The local bind
-			// address is resolved independently.
-			name: "udp bracketed IPv6 literal selects the sender",
-			id:   splunktaudp.TypeStr + "/udp-1-5516-3417bfdb",
+			name: "udp IPv4-mapped IPv6 literal selects the IPv4 sender",
+			id:   splunktaudp.TypeStr + "/udp-ffff-192-0-2-3-5516-00a60eea",
 			want: map[string]any{
 				"listen_address": "0.0.0.0",
-				"remote_address": "::1",
+				"remote_address": "192.0.2.3",
 				"port":           5516,
 			},
 		},

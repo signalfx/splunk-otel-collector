@@ -74,11 +74,7 @@ func mapInput(in splunkconf.Input, listenOnIPv6, bindIP string) (*Config, error)
 	if err != nil {
 		return nil, fmt.Errorf("invalid UDP port %q", portText)
 	}
-	if sender != "" {
-		addr, parseErr := netip.ParseAddr(sender)
-		if parseErr != nil || addr.Zone() != "" {
-			return nil, fmt.Errorf("UDP sender %q must be an IP address", sender)
-		}
+	if addr, parseErr := netip.ParseAddr(sender); parseErr == nil && addr.Zone() == "" {
 		sender = addr.Unmap().String()
 	}
 

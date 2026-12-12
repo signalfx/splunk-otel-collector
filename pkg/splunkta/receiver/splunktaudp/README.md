@@ -15,8 +15,10 @@ index = main
 Configure `[hecout]` in `outputs.conf` to send the resulting records to
 Splunk. The host in a sender-qualified stanza selects a remote IP. Set
 `SPLUNK_BINDIP` in `splunk-launch.conf` or the process environment to
-select a local address. With neither setting the receiver uses the
-default wildcard bind. A literal IPv6 sender address uses brackets.
+select a local address. The receiver binds to `0.0.0.0` by default.
+Sender addresses must be specific IPs in the same address family as
+the local bind. Enclose IPv6 sender addresses in brackets and set
+`SPLUNK_BINDIP` to a specific IPv6 address.
 
 The receiver evaluates `acceptFrom` in order using the datagram's source
 IP. It supports IP addresses, CIDR prefixes, and `*`, with `!` to deny
@@ -26,9 +28,10 @@ and an access list, the sender must satisfy both. Unrecognized address
 rules and hostname sender selectors cause a configuration error.
 
 `connection_host = ip` uses the sender IP and is the default. With
-`dns`, the receiver uses the socket's reverse DNS result and falls
-back to the IP when a name is unavailable. With `none`, it keeps the
-configured host. Applicable `props.conf` and `transforms.conf`
+`dns`, the receiver looks up each permitted sender using reverse DNS.
+It limits each lookup to 500 milliseconds, falls back to the IP when
+a name is unavailable, and caches results for up to five minutes.
+With `none`, it keeps the configured host. Applicable `props.conf` and `transforms.conf`
 operators still run after sender selection. The default source and
 sourcetype are `udp:<port>`.
 

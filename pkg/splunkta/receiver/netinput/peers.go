@@ -5,12 +5,9 @@
 package netinput
 
 import (
-	"context"
 	"fmt"
-	"net"
 	"net/netip"
 	"strings"
-	"time"
 	"unicode"
 )
 
@@ -82,24 +79,4 @@ func (p PeerPolicy) Allows(addr netip.Addr) bool {
 		}
 	}
 	return false
-}
-
-// ResolvePeer resolves a legacy host selector for inputs that use forward DNS.
-func ResolvePeer(ctx context.Context, host string) ([]netip.Addr, error) {
-	if addr, err := netip.ParseAddr(host); err == nil {
-		return []netip.Addr{addr.WithZone("").Unmap()}, nil
-	}
-	lookupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	addrs, err := net.DefaultResolver.LookupNetIP(lookupCtx, "ip", host)
-	if err != nil {
-		return nil, err
-	}
-	if len(addrs) == 0 {
-		return nil, fmt.Errorf("no addresses found for sender %q", host)
-	}
-	for i := range addrs {
-		addrs[i] = addrs[i].Unmap()
-	}
-	return addrs, nil
 }

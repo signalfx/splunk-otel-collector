@@ -52,6 +52,20 @@ func (c *Config) Validate() error {
 	if c.Port <= 0 || c.Port > 65535 {
 		return fmt.Errorf(TypeStr+": port must be between 1 and 65535, got %d", c.Port)
 	}
+	if c.RemoteAddress != "" {
+		remote, err := netip.ParseAddr(c.RemoteAddress)
+		if err != nil || remote.Zone() != "" {
+			return fmt.Errorf("UDP sender %q must be an IP address", c.RemoteAddress)
+		}
+		remote = remote.Unmap()
+		if remote.IsUnspecified() {
+			return fmt.Errorf("UDP sender %q must be a specific IP address", c.RemoteAddress)
+		}
+		listenAddress := c.listenAddress()
+		if bindIP, err := netip.ParseAddr(listenAddress); err == nil && remote.Is4() != bindIP.Unmap().Is4() {
+			return fmt.Errorf("UDP sender %q and local bind %q must use the same address family", c.RemoteAddress, listenAddress)
+		}
+	}
 	switch c.ConnectionHost {
 	case "", "ip", "dns", "none":
 		return nil
@@ -69,7 +83,7 @@ func (splunkUDP) CreateLogs(ctx context.Context, set receiver.Settings, cfg comp
 	}
 	factory := udpreceiver.NewFactory()
 	set.ID = component.NewIDWithName(factory.Type(), set.ID.Name())
-	bindIP, _ := netip.ParseAddr(c.ListenAddress)
+	bindIP, _ := netip.ParseAddr(c.listenAddress())
 	return factory.CreateLogs(ctx, set, udpreceiver.Config{
 		Input:          c.input(),
 		Props:          c.Props,
@@ -77,20 +91,23 @@ func (splunkUDP) CreateLogs(ctx context.Context, set receiver.Settings, cfg comp
 		AcceptFrom:     c.AcceptFrom,
 		RemoteAddress:  c.RemoteAddress,
 		ConnectionHost: c.ConnectionHost,
-		IPv4Only:       c.ListenAddress == "" || bindIP.Unmap().Is4(),
+		IPv4Only:       bindIP.Unmap().Is4(),
 	}, nextConsumer)
+}
+
+func (c *Config) listenAddress() string {
+	if c.ListenAddress == "" {
+		return "0.0.0.0"
+	}
+	return c.ListenAddress
 }
 
 // input passes the local UDP endpoint and event metadata to the stanza adapter.
 func (c *Config) input() conf.Input {
-	addr := c.ListenAddress
-	if addr == "" {
-		addr = "0.0.0.0"
-	}
 	return conf.Input{
 		Configuration: conf.Configuration{
 			Stanza: conf.Stanza{
-				Name: "udp://" + net.JoinHostPort(addr, strconv.Itoa(c.Port)),
+				Name: "udp://" + net.JoinHostPort(c.listenAddress(), strconv.Itoa(c.Port)),
 				Params: conf.InputParams(conf.ResourceAttrs{
 					Index:      c.Index,
 					Source:     c.Source,

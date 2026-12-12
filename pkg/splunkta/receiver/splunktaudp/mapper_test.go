@@ -46,15 +46,30 @@ func TestUDPAcceptFromPreservesExplicitEmpty(t *testing.T) {
 	require.Empty(t, cfg.RemoteAddress)
 }
 
+func TestUDPMapsIPv6SenderWithIPv6Bind(t *testing.T) {
+	const name = "udp://[2001:db8::2]:1514"
+	factory := NewFactory().(mappingFactory)
+	configs, _, err := factory.MapInputsWithSettings(udpInputs(t, "["+name+"]"), "", nil, nil, "2001:db8::1")
+	require.NoError(t, err)
+	cfg := configs[name].(*Config)
+	require.Equal(t, "2001:db8::1", cfg.ListenAddress)
+	require.Equal(t, "2001:db8::2", cfg.RemoteAddress)
+}
+
 func TestUDPRejectsUnsupportedSenderPolicy(t *testing.T) {
-	for _, test := range []struct{ input, message string }{
-		{"[udp://host.example:1514]", "must be an IP address"},
-		{"[udp:1514]\nacceptFrom=*, !host.example", "acceptFrom rule"},
-		{"[udp:1514]\nlistenOnIPv6=only", "requires an explicit SPLUNK_BINDIP"},
-		{"[udp:1514]\n[udp://192.0.2.1:1514]", "multiple UDP stanzas on port"},
+	for _, test := range []struct{ name, input, bindIP, message string }{
+		{"hostname", "[udp://host.example:1514]", "", "must be an IP address"},
+		{"host in ACL", "[udp:1514]\nacceptFrom=*, !host.example", "", "acceptFrom rule"},
+		{"IPv6 mode without bind", "[udp:1514]\nlistenOnIPv6=only", "", "requires an explicit SPLUNK_BINDIP"},
+		{"duplicate port", "[udp:1514]\n[udp://192.0.2.1:1514]", "", "multiple UDP stanzas on port"},
+		{"IPv6 sender with default bind", "[udp://[::1]:1514]", "", "must use the same address family"},
+		{"IPv4 sender with IPv6 bind", "[udp://127.0.0.1:1514]", "::1", "must use the same address family"},
+		{"unspecified IPv4 sender", "[udp://0.0.0.0:1514]", "", "must be a specific IP address"},
+		{"unspecified IPv6 sender", "[udp://[::]:1514]", "::1", "must be a specific IP address"},
 	} {
-		t.Run(test.message, func(t *testing.T) {
-			_, err := NewFactory().MapInputs(udpInputs(t, test.input))
+		t.Run(test.name, func(t *testing.T) {
+			factory := NewFactory().(mappingFactory)
+			_, _, err := factory.MapInputsWithSettings(udpInputs(t, test.input), "", nil, nil, test.bindIP)
 			require.ErrorContains(t, err, test.message)
 		})
 	}

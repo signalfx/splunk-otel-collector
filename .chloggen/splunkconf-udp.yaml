@@ -2,3 +2,7 @@ change_type: bug_fix
 component: splunkconf
 note: Use the host in UDP input stanzas to select the remote sender and resolve the local bind address separately.
 issues: [8553]
+subtext: |
+  The receiver uses the IPv4 wildcard by default. Set SPLUNK_BINDIP to choose a
+  local address. Sender selectors must be specific IP addresses in the local
+  bind's address family. Hostname selectors cause a configuration error.

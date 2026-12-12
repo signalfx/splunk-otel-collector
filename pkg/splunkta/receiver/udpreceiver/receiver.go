@@ -74,7 +74,8 @@ func (t monitor) InputConfig(config component.Config) operator.Config {
 	listenAddress, _ := stanza.ParseName(rcfg.Input.Configuration.Stanza.Name)
 	oc.ListenAddress = stanza.ListenAddress(listenAddress.Target)
 	oc.AddAttributes = rcfg.needsSender()
-	oc.ResolveNames = configoptional.Some(rcfg.ConnectionHost == "dns")
+	// Resolve names in the sender filter after checking the socket peer.
+	oc.ResolveNames = configoptional.Some(false)
 	oc.Attributes = map[string]helper.ExprStringConfig{}
 	if hostParam := rcfg.Input.Configuration.Stanza.Params.Get("host"); hostParam != nil {
 		oc.Attributes["host"] = helper.ExprStringConfig(hostParam.Value)

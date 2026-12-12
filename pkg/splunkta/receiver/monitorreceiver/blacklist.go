@@ -16,6 +16,7 @@ import (
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator/helper"
 	"go.opentelemetry.io/collector/component"
+	"go.uber.org/zap"
 )
 
 type blacklistConfig struct {
@@ -36,14 +37,14 @@ func (c blacklistConfig) Build(set component.TelemetrySettings) (operator.Operat
 	if err != nil {
 		return nil, err
 	}
-	prefixes := make([]string, 0, 2*len(c.prefixes))
+	op := &blacklistOperator{TransformerOperator: transformer}
 	for _, prefix := range c.prefixes {
-		prefixes = append(prefixes, pathCase(prefix))
+		op.addPrefix(prefix)
 		if canonical := resolvePrefix(prefix); canonical != prefix {
-			prefixes = append(prefixes, pathCase(canonical))
+			op.addPrefix(canonical)
 		}
 	}
-	return &blacklistOperator{TransformerOperator: transformer, prefixes: prefixes}, nil
+	return op, nil
 }
 
 // resolvePrefix resolves even a partial filename, such as logs/private when
@@ -72,7 +73,16 @@ func resolvePrefix(prefix string) string {
 
 type blacklistOperator struct {
 	helper.TransformerOperator
-	prefixes []string
+	prefixes       []string
+	foldedPrefixes []string
+}
+
+func (o *blacklistOperator) addPrefix(prefix string) {
+	if pathCaseInsensitive(prefix) {
+		o.foldedPrefixes = append(o.foldedPrefixes, strings.ToLower(prefix))
+	} else {
+		o.prefixes = append(o.prefixes, prefix)
+	}
 }
 
 func (o *blacklistOperator) Process(ctx context.Context, e *entry.Entry) error {
@@ -106,30 +116,44 @@ func (o *blacklistOperator) allowed(e *entry.Entry, resolvedPaths map[string]str
 	if runtime.GOOS == "windows" {
 		// The upstream reader does not resolve links or junctions on Windows.
 		// Resolve each candidate once per batch and reject resolution errors.
-		var seen bool
-		if resolved, seen = resolvedPaths[name]; !seen {
-			resolved, _ = filepath.EvalSymlinks(name)
-			if resolvedPaths != nil {
-				resolvedPaths[name] = resolved
-			}
-		}
+		resolved = o.resolveFilePath(name, resolvedPaths)
 	}
 	absolute, err := filepath.Abs(name)
 	if err != nil || !filepath.IsAbs(resolved) {
 		return false
 	}
-	absolute, resolved = pathCase(absolute), pathCase(resolved)
-	for _, prefix := range o.prefixes {
-		if strings.HasPrefix(absolute, prefix) || strings.HasPrefix(resolved, prefix) {
-			return false
-		}
-	}
-	return true
+	return !o.isBlacklisted(absolute) && !o.isBlacklisted(resolved)
 }
 
-func pathCase(path string) string {
-	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
-		return strings.ToLower(path)
+func (o *blacklistOperator) resolveFilePath(name string, resolvedPaths map[string]string) string {
+	if resolved, seen := resolvedPaths[name]; seen {
+		return resolved
 	}
-	return path
+	resolved, err := filepath.EvalSymlinks(name)
+	if err != nil {
+		o.Logger().Debug("Dropping monitor events because the file path could not be resolved",
+			zap.String("path", name), zap.Error(err))
+		resolved = ""
+	}
+	if resolvedPaths != nil {
+		resolvedPaths[name] = resolved
+	}
+	return resolved
+}
+
+func (o *blacklistOperator) isBlacklisted(path string) bool {
+	for _, prefix := range o.prefixes {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	if len(o.foldedPrefixes) > 0 {
+		path = strings.ToLower(path)
+		for _, prefix := range o.foldedPrefixes {
+			if strings.HasPrefix(path, prefix) {
+				return true
+			}
+		}
+	}
+	return false
 }

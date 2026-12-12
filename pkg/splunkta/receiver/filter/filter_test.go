@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/bmatcuk/doublestar/v4"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator/helper"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator/input/file"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/split"
@@ -314,6 +315,43 @@ func TestApplyStanzaConfigCharset(t *testing.T) {
 			oc := file.NewConfig()
 			ApplyStanzaConfig(oc, conf.Stanza{Name: "monitor:///var/log/foo.log", Params: tt.params}, tt.props)
 			require.Equal(t, tt.want, oc.Encoding)
+		})
+	}
+}
+
+func TestAppendPathPrefixExcludes(t *testing.T) {
+	existing := []string{"*.tmp"}
+	if filepath.Separator != '/' {
+		require.Equal(t, existing, AppendPathPrefixExcludes(existing, []string{`C:\logs\private`}))
+		return
+	}
+
+	for _, tt := range []struct {
+		prefix  string
+		path    string
+		exclude bool
+	}{
+		{"/a/private", "/a/private", true},
+		{"/a/private", "/a/private.log", true},
+		{"/a/private", "/a/private/d/x.log", true},
+		{"/a/private", "/a/privateX/x.log", true},
+		{"/a/private", "/a/public.log", false},
+		{"/a/private/", "/a/private/d/x.log", true},
+		{"/a/private/", "/a/private.log", false},
+		{"/a/private/", "/a/privateX/x.log", false},
+		{"/a/priv[x]", "/a/priv[x].log", true},
+		{"/a/priv[x]", "/a/privx.log", false},
+	} {
+		t.Run(tt.prefix+" matches "+tt.path, func(t *testing.T) {
+			patterns := AppendPathPrefixExcludes(existing, []string{tt.prefix})
+			require.Equal(t, existing[0], patterns[0])
+			matched := false
+			for _, pattern := range patterns {
+				ok, err := doublestar.PathMatch(pattern, tt.path)
+				require.NoError(t, err)
+				matched = matched || ok
+			}
+			require.Equal(t, tt.exclude, matched)
 		})
 	}
 }

@@ -423,6 +423,7 @@ func TestGlobalBlacklistDropsDirectAndResolvedPaths(t *testing.T) {
 	entries := []*entry.Entry{
 		asEntry(blocked, realBlocked, "blocked"),
 		asEntry("", "", "no path"),
+		asEntry(filepath.Join(dir, "removed.log"), "", "unresolved path"),
 		asEntry(allowed, realAllowed, "allowed"),
 	}
 	if runtime.GOOS != "windows" {

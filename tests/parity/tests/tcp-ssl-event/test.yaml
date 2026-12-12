@@ -1,0 +1,65 @@
+name: "TCP TLS event"
+description: |
+  Raw TCP over TLS requires client certificates from the configured CA.
+  The verified client sends an event after an anonymous client is rejected.
+os: [linux, darwin]
+setup: |
+  set -eu
+  umask 077
+  openssl ecparam -name prime256v1 -genkey -noout -out ca.key
+  openssl req -new -x509 -sha256 -days 2 -key ca.key -out ca.crt \
+    -subj '/CN=Parity fixture CA' -addext 'basicConstraints=critical,CA:TRUE' \
+    -addext 'keyUsage=critical,keyCertSign,cRLSign' -addext 'subjectKeyIdentifier=hash'
+  for peer in server client; do
+    openssl ecparam -name prime256v1 -genkey -noout -out "$peer.key"
+    openssl req -new -sha256 -key "$peer.key" -out "$peer.csr" -subj "/CN=$peer"
+  done
+  printf 'subjectAltName=DNS:localhost\nextendedKeyUsage=serverAuth\n' > server.ext
+  printf 'extendedKeyUsage=clientAuth\n' > client.ext
+  for peer in server client; do
+    printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid,issuer\n' >> "$peer.ext"
+  done
+  for peer in server client; do
+    openssl x509 -req -sha256 -days 2 -CA ca.crt -CAkey ca.key -CAcreateserial \
+      -in "$peer.csr" -extfile "$peer.ext" -out "$peer.crt"
+  done
+  cat server.crt server.key > server.pem
+script: |
+  python3 - <<'PY'
+  import socket
+  import ssl
+  import time
+
+  def connect():
+      deadline = time.monotonic() + 60
+      while True:
+          try:
+              return socket.create_connection(("127.0.0.1", 19103), timeout=2)
+          except OSError:
+              if time.monotonic() >= deadline:
+                  raise
+              time.sleep(0.2)
+
+  context = ssl.create_default_context(cafile="ca.crt")
+  context.minimum_version = ssl.TLSVersion.TLSv1_2
+  context.maximum_version = ssl.TLSVersion.TLSv1_2
+  with connect() as sock:
+      try:
+          anonymous = context.wrap_socket(sock, server_hostname="localhost")
+      except ssl.SSLError:
+          pass
+      else:
+          with anonymous:
+              anonymous.sendall(b"2026-01-02 03:04:05 unauthorized TLS sender\n")
+          raise RuntimeError("client without a certificate completed TLS handshake")
+
+  context.load_cert_chain("client.crt", "client.key")
+  with connect() as sock:
+      with context.wrap_socket(sock, server_hostname="localhost") as authorized:
+          authorized.sendall(b"2026-01-02 03:04:05 verified TLS sender\n")
+  PY
+expected:
+  raw: true
+  host: true
+  source: true
+  index: true

@@ -202,6 +202,19 @@ func simpleLiteralBranch(re *syntax.Regexp) (literalBranch, bool) {
 	return branch, branch.literal != ""
 }
 
+// AppendPathPrefixExcludes avoids opening files matched by a literal prefix.
+// The resolved-path filter still handles aliases and case-insensitive paths.
+func AppendPathPrefixExcludes(excludes, prefixes []string) []string {
+	if filepath.Separator != '/' {
+		return excludes
+	}
+	for _, prefix := range prefixes {
+		pattern := escapeGlobLiteral(prefix) + "*"
+		excludes = append(excludes, pattern, pattern+"/**")
+	}
+	return excludes
+}
+
 func escapeGlobLiteral(value string) string {
 	replacer := strings.NewReplacer(
 		`\`, `\\`,

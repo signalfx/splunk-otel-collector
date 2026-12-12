@@ -4,7 +4,7 @@
 // Package splunktamonitor is a UF-native monitor receiver wrapper. Its confmap
 // config carries the fields of a resolved [monitor://...] stanza
 // (include/exclude/truncate/event_breaker plus the resource attrs) and
-// rebuilds the underlying monitorreceiver by delegating to tabuilder.
+// rebuilds the underlying monitorreceiver.
 //
 // The type is registered so a .conf config source can emit it. It is
 // undocumented and not intended to be written by hand in YAML.
@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -23,7 +24,7 @@ import (
 
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/tabuilder"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/monitorreceiver"
 )
 
 // TypeStr is the UF-native monitor receiver type.
@@ -34,16 +35,17 @@ const TypeStr = "splunk_ta_monitor"
 // unmodeled UF setting is neither dropped nor rejected by strict unmarshal.
 // Props and Transforms carry the resolved props/transforms set.
 type Config struct {
-	Extra        map[string]string `mapstructure:",remain"`
-	Index        string            `mapstructure:"index,omitempty"`
-	Source       string            `mapstructure:"source,omitempty"`
-	Sourcetype   string            `mapstructure:"sourcetype,omitempty"`
-	Host         string            `mapstructure:"host,omitempty"`
-	EventBreaker string            `mapstructure:"event_breaker,omitempty"`
-	Path         string            `mapstructure:"path"`
-	Props        []conf.Prop       `mapstructure:"props,omitempty"`
-	Transforms   []conf.Transform  `mapstructure:"transforms,omitempty"`
-	Truncate     int               `mapstructure:"truncate,omitempty"`
+	Extra          map[string]string `mapstructure:",remain"`
+	Index          string            `mapstructure:"index,omitempty"`
+	Source         string            `mapstructure:"source,omitempty"`
+	Sourcetype     string            `mapstructure:"sourcetype,omitempty"`
+	Host           string            `mapstructure:"host,omitempty"`
+	EventBreaker   string            `mapstructure:"event_breaker,omitempty"`
+	Path           string            `mapstructure:"path"`
+	BlacklistPaths []string          `mapstructure:"blacklist_paths,omitempty"`
+	Props          []conf.Prop       `mapstructure:"props,omitempty"`
+	Transforms     []conf.Transform  `mapstructure:"transforms,omitempty"`
+	Truncate       int               `mapstructure:"truncate,omitempty"`
 }
 
 // Validate rejects a config with no path. The path is the monitored target and
@@ -56,6 +58,11 @@ func (c *Config) Validate() error {
 	if c.Truncate < 0 {
 		return fmt.Errorf(TypeStr+": truncate must not be negative, got %d", c.Truncate)
 	}
+	for _, path := range c.BlacklistPaths {
+		if !filepath.IsAbs(path) {
+			return errors.New(TypeStr + ": global blacklist path must be absolute")
+		}
+	}
 	return nil
 }
 
@@ -63,7 +70,14 @@ type splunkMonitor struct{}
 
 func (splunkMonitor) CreateLogs(ctx context.Context, set receiver.Settings, cfg component.Config, nextConsumer consumer.Logs) (receiver.Logs, error) {
 	c := cfg.(*Config)
-	return tabuilder.CreateReceiver(ctx, "", nextConsumer, c.input(), c.Transforms, c.Props, set.TelemetrySettings)
+	f := monitorreceiver.NewFactory()
+	set.ID = component.NewIDWithName(f.Type(), c.Path)
+	return f.CreateLogs(ctx, set, monitorreceiver.Config{
+		Input:          c.input(),
+		Props:          c.Props,
+		Transforms:     c.Transforms,
+		BlacklistPaths: c.BlacklistPaths,
+	}, nextConsumer)
 }
 
 // input rebuilds the resolved stanza this config was emitted from, which is what
@@ -100,9 +114,9 @@ func (c *Config) params() conf.Params {
 // It maps its own [monitor://...] stanzas, so the .conf provider models no
 // input kind itself.
 func NewFactory() splunkconf.MappingReceiverFactory {
-	return splunkconf.NewMappingReceiver(receiver.NewFactory(
+	return mappingFactory{Factory: receiver.NewFactory(
 		component.MustNewType(TypeStr),
 		func() component.Config { return &Config{} },
 		receiver.WithLogs(splunkMonitor{}.CreateLogs, component.StabilityLevelAlpha),
-	), mapInputs)
+	)}
 }

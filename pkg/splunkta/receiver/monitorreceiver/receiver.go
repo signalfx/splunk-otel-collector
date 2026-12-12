@@ -4,6 +4,8 @@
 package monitorreceiver
 
 import (
+	"runtime"
+
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/adapter"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/entry"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator"
@@ -40,6 +42,10 @@ func createDefaultConfig() *Config {
 func (monitor) BaseConfig(cfg component.Config) adapter.BaseConfig {
 	rcfg := cfg.(Config)
 	var operators []operator.Config
+
+	if len(rcfg.BlacklistPaths) > 0 {
+		operators = append(operators, newBlacklistOperator(rcfg.BlacklistPaths))
+	}
 
 	// Insert PCRE whitelist/blacklist filters before any other processing.
 	// The log.file.path attribute is set by filelog and available here.
@@ -87,6 +93,10 @@ func (t monitor) InputConfig(config component.Config) operator.Config {
 	}
 	filter.ApplyIncludeExclude(oc, path, rcfg.Input.Configuration.Stanza, "monitor", t.logger)
 	filter.ApplyStanzaConfig(oc, rcfg.Input.Configuration.Stanza, rcfg.Props)
+	if len(rcfg.BlacklistPaths) > 0 {
+		oc.IncludeFilePathResolved = runtime.GOOS != "windows"
+		oc.Exclude = filter.AppendPathPrefixExcludes(oc.Exclude, rcfg.BlacklistPaths)
+	}
 	return operator.NewConfig(oc)
 }
 

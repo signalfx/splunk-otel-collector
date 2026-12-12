@@ -10,8 +10,9 @@ import (
 
 // Config holds the configuration for the monitor receiver.
 type Config struct {
-	Input      conf.Input       `mapstructure:"-"`
-	BaseDir    string           `mapstructure:"-"`
-	Transforms []conf.Transform `mapstructure:"-"`
-	Props      []conf.Prop      `mapstructure:"-"`
+	Input          conf.Input       `mapstructure:"-"`
+	BaseDir        string           `mapstructure:"-"`
+	Transforms     []conf.Transform `mapstructure:"-"`
+	Props          []conf.Prop      `mapstructure:"-"`
+	BlacklistPaths []string         `mapstructure:"-"`
 }

@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/entry"
+	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/fileconsumer/attrs"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator"
 	fileinput "github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator/input/file"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/pipeline"
@@ -387,4 +389,60 @@ done:
 	require.True(t, received["/var/log/syslog.log"], "syslog.log should pass blacklist")
 	require.False(t, received["/var/log/lastlog"], "lastlog should be dropped by blacklist")
 	require.False(t, received["/var/log/anaconda.syslog"], "anaconda.syslog should be dropped by blacklist")
+}
+
+func TestGlobalBlacklistDropsDirectAndResolvedPaths(t *testing.T) {
+	dir := t.TempDir()
+	blocked := filepath.Join(dir, "private[foo].log")
+	allowed := filepath.Join(dir, "keep.log")
+	require.NoError(t, os.WriteFile(blocked, []byte("private"), 0o600))
+	require.NoError(t, os.WriteFile(allowed, []byte("keep"), 0o600))
+	realBlocked, err := filepath.EvalSymlinks(blocked)
+	require.NoError(t, err)
+	realAllowed, err := filepath.EvalSymlinks(allowed)
+	require.NoError(t, err)
+
+	cfg := Config{
+		BlacklistPaths: []string{filepath.Join(dir, "private[foo]")},
+	}
+	ops := monitor{}.BaseConfig(cfg).Operators
+	output := testutil.NewFakeOutput(t)
+	pipe, err := pipeline.Config{
+		Operators:     ops,
+		DefaultOutput: output,
+	}.Build(componenttest.NewNopTelemetrySettings())
+	require.NoError(t, err)
+	require.NoError(t, pipe.Start(nil))
+	t.Cleanup(func() { require.NoError(t, pipe.Stop()) })
+
+	asEntry := func(name, resolved, body string) *entry.Entry {
+		return &entry.Entry{Attributes: map[string]any{
+			attrs.LogFilePath: name, attrs.LogFilePathResolved: resolved,
+		}, Body: body}
+	}
+	entries := []*entry.Entry{
+		asEntry(blocked, realBlocked, "blocked"),
+		asEntry("", "", "no path"),
+		asEntry(allowed, realAllowed, "allowed"),
+	}
+	if runtime.GOOS != "windows" {
+		alias := filepath.Join(dir, "innocent.log")
+		require.NoError(t, os.Symlink(blocked, alias))
+		entries = append(entries, asEntry(alias, realBlocked, "blocked alias"))
+	}
+	require.NoError(t, pipe.Operators()[0].ProcessBatch(t.Context(), entries))
+
+	select {
+	case got := <-output.Received:
+		require.Equal(t, "allowed", got.Body)
+		require.Equal(t, allowed, got.Attributes["com.splunk.source"])
+		require.NotContains(t, got.Attributes, attrs.LogFilePathResolved)
+	case <-time.After(time.Second):
+		t.Fatal("expected the allowed log")
+	}
+	select {
+	case got := <-output.Received:
+		t.Fatalf("unexpected event body: %v", got.Body)
+	default:
+	}
 }

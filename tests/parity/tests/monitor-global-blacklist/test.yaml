@@ -1,0 +1,11 @@
+name: "Monitor global blacklist"
+description: A global blacklist stanza drops file paths beginning with the configured prefix.
+setup: |
+  mkdir -p logs
+  printf '%s\n' 'kept line' > logs/keep.log
+  printf '%s\n' 'excluded line' > logs/private.log
+  printf '%s\n' 'excluded suffix line' > logs/private-extra.log
+expected:
+  raw: true
+  host: true
+  source: true

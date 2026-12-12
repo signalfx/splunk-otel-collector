@@ -14,8 +14,8 @@ import (
 func TestListenOnIPv6Enabled(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		params conf.Params
 		global string
+		params conf.Params
 		want   bool
 	}{
 		{name: "missing settings default to IPv4"},

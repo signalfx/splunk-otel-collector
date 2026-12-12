@@ -17,8 +17,9 @@ acceptFrom = 192.0.2.0/24
 The receiver binds to `SPLUNK_BINDIP` from `splunk-launch.conf` or the
 environment, defaulting to all IPv4 interfaces. The Collector may open a
 dual-stack wildcard socket. An IPv4 input rejects IPv6 peers before reading
-data. Use an IP address for the sender selector in the stanza name. The
-Collector rejects hostname selectors, which UF can resolve using forward DNS.
+data. A sender selector must be a specific IP address in the listener's address
+family. Use a port-only stanza to listen for any sender allowed by `acceptFrom`.
+The Collector rejects hostname selectors, which UF can resolve using forward DNS.
 Stanzas on the same port use one socket. The first matching sender-specific
 stanza supplies metadata and parsing, with the first port-only stanza as
 fallback.

@@ -1,0 +1,4 @@
+change_type: bug_fix
+component: splunkconf
+note: Honor Universal Forwarder disabled input settings and report enabled input kinds that lack a receiver.
+issues: [8551]

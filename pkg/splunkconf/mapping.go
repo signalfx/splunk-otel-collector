@@ -16,6 +16,7 @@ import (
 
 	"go.opentelemetry.io/collector/component"
 	"go.opentelemetry.io/collector/confmap"
+	"go.uber.org/zap"
 
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/stanza"
@@ -78,18 +79,30 @@ func stableName(raw string) string {
 //
 // A modular input resolves its scheme's app across the whole root instead, since
 // that comes from whichever app's spec file declares the scheme.
-func newConf(confRoot string, inputs []conf.Input, schemeDefaults map[string]conf.Input) (Conf, error) {
+func newConf(confRoot string, inputs []conf.Input, schemeDefaults map[string]conf.Input, logger *zap.Logger) (Conf, error) {
 	schemeApps, err := schemeAppDirs(confRoot)
 	if err != nil {
 		return Conf{}, fmt.Errorf("splunkconf: read inputs.conf.spec: %w", err)
 	}
 
 	byApp := map[string][]conf.Input{}
+	invalidDisabledKinds := map[string]struct{}{}
 	for i := range inputs {
-		if inputs[i].Configuration.Stanza.IsDisabled() {
+		input := &inputs[i].Configuration.Stanza
+		disabled, invalid := input.DisabledState()
+		if invalid {
+			if kind := inputKindForWarning(input.Name); kind != "" {
+				invalidDisabledKinds[kind] = struct{}{}
+			}
+		}
+		if disabled {
 			continue
 		}
 		byApp[inputs[i].AppDir] = append(byApp[inputs[i].AppDir], inputs[i])
+	}
+	if len(invalidDisabledKinds) > 0 {
+		logger.Warn("splunkconf: unrecognized disabled values were treated as disabled",
+			zap.Strings("kinds", sortedKeys(invalidDisabledKinds)))
 	}
 
 	// Fixed order so the emitted set, and the error naming an unmappable

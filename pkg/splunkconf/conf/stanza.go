@@ -30,13 +30,20 @@ func (p Params) Bool(name string, def bool) bool {
 	if param == nil {
 		return def
 	}
-	switch strings.ToLower(param.Value) {
-	case "f", "false", "no", "0":
-		return false
-	case "t", "true", "yes", "1":
-		return true
+	if value, ok := parseBool(param.Value); ok {
+		return value
 	}
 	return def
+}
+
+func parseBool(value string) (bool, bool) {
+	switch strings.ToLower(value) {
+	case "f", "false", "no", "0":
+		return false, true
+	case "t", "true", "yes", "1":
+		return true, true
+	}
+	return false, false
 }
 
 // Stanza represents a configuration stanza.

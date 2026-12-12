@@ -26,10 +26,25 @@ type Input struct {
 	Configuration Configuration `xml:"configuration"`
 }
 
-// IsDisabled reports whether the stanza has disabled=1 or disabled=true.
+// IsDisabled reports whether UF would disable the stanza.
 func (s *Stanza) IsDisabled() bool {
+	disabled, _ := s.DisabledState()
+	return disabled
+}
+
+// DisabledState reports whether UF would disable the stanza and whether the
+// value was unrecognized. UF's PropertiesMap::isDisabled uses Strlike::toBool
+// with its default arguments, false for missing or empty and true for invalid.
+func (s *Stanza) DisabledState() (disabled, invalid bool) {
 	p := s.Params.Get("disabled")
-	return p != nil && (p.Value == "1" || p.Value == "true")
+	if p == nil || p.Value == "" {
+		return false, false
+	}
+	disabled, ok := parseBool(p.Value)
+	if !ok {
+		return true, true
+	}
+	return disabled, false
 }
 
 // ReadInput parses a payload of input configurations and returns them.

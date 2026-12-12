@@ -17,12 +17,18 @@ acceptFrom = 192.0.2.0/24
 The receiver binds to `SPLUNK_BINDIP` from `splunk-launch.conf` or the
 environment, defaulting to all IPv4 interfaces. The Collector may open a
 dual-stack wildcard socket. An IPv4 input rejects IPv6 peers before reading
-data. A host in the stanza matches a
-remote address. DNS names in the stanza are resolved when the receiver is built.
+data. Use an IP address for the sender selector in the stanza name. The
+Collector rejects hostname selectors, which UF can resolve using forward DNS.
 Stanzas on the same port use one socket. The first matching sender-specific
 stanza supplies metadata and parsing, with the first port-only stanza as
-fallback. The port's last stanza in name order sets the listener's
-`acceptFrom`, falling back to `[splunktcp]` and then `*`.
+fallback.
+
+A stanza's explicit `acceptFrom` applies to every sender on the shared port,
+including senders configured by stanzas that omit it. Conflicting explicit
+rules cause a configuration error. If no stanza sets `acceptFrom`, the port
+inherits it from `[splunktcp]` or uses `*`. UF appends each stanza's effective
+ACL in stanza-name order, which can allow an earlier rule to take precedence
+over a later restriction.
 
 Supported `acceptFrom` rules contain IP addresses, CIDR blocks, and `*`.
 The first matching rule decides whether to accept a sender, and `!` marks a
@@ -30,10 +36,11 @@ deny rule. An unmatched peer is rejected before reading data. An empty
 `acceptFrom` denies all connections. Hostname and hostname wildcard rules
 produce a configuration error.
 
-`connection_host` defaults to `dns`, with the peer's IP used if a DNS lookup
-fails. Set it to `ip` for the numeric peer address or `none` to use the
-configured host. The input uses `tcp:<port>` for source and `tcp-raw` for
-sourcetype when those fields are unset. The receiver applies the existing
+`connection_host` defaults to `dns`. Accepted connections resolve the peer
+name on demand, with a 500 ms lookup timeout. The receiver caches names and IP
+fallbacks for up to five minutes. Set it to `ip` for the numeric peer address
+or `none` to use the configured host. The input uses `tcp:<port>` for source
+and `tcp-raw` for sourcetype when those fields are unset. The receiver applies the existing
 Collector props and transforms support for the selected stanza.
 
 The receiver uses the Collector's bounded TCP record reader. UF's persistent

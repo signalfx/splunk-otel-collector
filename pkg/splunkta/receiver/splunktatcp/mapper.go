@@ -63,16 +63,29 @@ func (mappingFactory) MapInputsWithSettings(c splunkconf.Conf, _ string, globals
 	}
 
 	// UF visits raw TCP stanzas in name order. The first matching sender
-	// supplies metadata and the last stanza on a port sets its shared ACL.
+	// supplies metadata. An explicit ACL applies to the entire listener.
 	keys := make(map[int]string)
+	aclStanzas := make(map[int]string)
 	for _, name := range slices.Sorted(maps.Keys(inputByName)) {
-		cfg, err := mapRawInput(inputByName[name], globals["splunktcp"], server["general"]["listenOnIPv6"], bindIP, bind)
+		cfg, err := mapRawInput(inputByName[name], server["general"]["listenOnIPv6"], bindIP, bind)
 		if err != nil {
 			return nil, nil, fmt.Errorf("[%s]: %w", name, err)
 		}
 		if key, exists := keys[cfg.Port]; exists {
 			primary := out[key].(*Config)
-			primary.AcceptFrom = cfg.AcceptFrom
+			if cfg.AcceptFrom != "" {
+				if explicit, exists := aclStanzas[cfg.Port]; exists {
+					// Each explicit value was validated during mapping.
+					current, _ := netinput.ParsePeerPolicy(primary.AcceptFrom)
+					incoming, _ := netinput.ParsePeerPolicy(cfg.AcceptFrom)
+					if !current.Equal(incoming) {
+						return nil, nil, fmt.Errorf("[%s]: conflicting acceptFrom with [%s] on port %d", name, explicit, cfg.Port)
+					}
+				} else {
+					primary.AcceptFrom = cfg.AcceptFrom
+					aclStanzas[cfg.Port] = name
+				}
+			}
 			primary.AdditionalPeers = append(primary.AdditionalPeers, PeerConfig{
 				Sender: cfg.Sender, ConnectionHost: cfg.ConnectionHost, Index: cfg.Index,
 				Source: cfg.Source, Sourcetype: cfg.Sourcetype, Host: cfg.Host,
@@ -82,8 +95,25 @@ func (mappingFactory) MapInputsWithSettings(c splunkconf.Conf, _ string, globals
 			continue
 		}
 		keys[cfg.Port] = name
+		if cfg.AcceptFrom != "" {
+			aclStanzas[cfg.Port] = name
+		}
 		claims[name] = []string{name}
 		out[name] = cfg
+	}
+	for _, name := range slices.Sorted(maps.Keys(out)) {
+		cfg := out[name].(*Config)
+		if cfg.AcceptFrom != "" {
+			continue
+		}
+		if global := globals["splunktcp"].Get("acceptFrom"); global != nil {
+			cfg.AcceptFrom, err = explicitACL(global.Value)
+			if err != nil {
+				return nil, nil, fmt.Errorf("[%s]: invalid [splunktcp] acceptFrom: %w", name, err)
+			}
+		} else {
+			cfg.AcceptFrom = "*"
+		}
 	}
 	return out, claims, nil
 }
@@ -96,13 +126,14 @@ func localBindAddress(bindIP string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("invalid SPLUNK_BINDIP: %w", err)
 	}
+	addr = addr.Unmap()
 	if addr.Is6() && addr.WithZone("").IsUnspecified() {
 		return "", errors.New("raw TCP needs a specific IPv6 address in SPLUNK_BINDIP")
 	}
 	return addr.String(), nil
 }
 
-func mapRawInput(in splunkconf.Input, global conf.Params, ipv6, bindIP, bind string) (*Config, error) {
+func mapRawInput(in splunkconf.Input, ipv6, bindIP, bind string) (*Config, error) {
 	sender, targetPort, err := net.SplitHostPort(stanza.ListenAddress(in.Name.Target))
 	if err != nil {
 		return nil, fmt.Errorf("invalid TCP target: %w", err)
@@ -111,23 +142,31 @@ func mapRawInput(in splunkconf.Input, global conf.Params, ipv6, bindIP, bind str
 	if err != nil || port == 0 {
 		return nil, errors.New("invalid TCP port")
 	}
+	if sender != "" {
+		peer, err := netinput.ParseSenderIP(sender)
+		if err != nil {
+			return nil, err
+		}
+		local, _ := netip.ParseAddr(bind)
+		if local.Is4() != peer.Is4() {
+			return nil, fmt.Errorf("sender %q and local bind %q must use the same address family", sender, bind)
+		}
+		sender = peer.String()
+	}
 	params := in.Configuration.Stanza.Params
-	if err := validateInputOptions(params, ipv6, bindIP); err != nil {
+	if bindIP == "" && netinput.ListenOnIPv6Enabled(params, ipv6) {
+		return nil, errors.New("listenOnIPv6 needs an explicit SPLUNK_BINDIP for raw TCP")
+	}
+	if err := validateInputOptions(params); err != nil {
 		return nil, err
 	}
 
-	acl := "*"
-	if p := global.Get("acceptFrom"); p != nil {
-		acl = p.Value
-	}
+	var acl string
 	if p := params.Get("acceptFrom"); p != nil {
-		acl = p.Value
-	}
-	if acl == "" {
-		acl = "!*"
-	}
-	if _, err := netinput.ParsePeerPolicy(acl); err != nil {
-		return nil, err
+		acl, err = explicitACL(p.Value)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	mode := "dns"
@@ -148,23 +187,19 @@ func mapRawInput(in splunkconf.Input, global conf.Params, ipv6, bindIP, bind str
 	}, nil
 }
 
-func validateInputOptions(params conf.Params, ipv6, bindIP string) error {
-	if bindIP == "" {
-		if p := params.Get("listenOnIPv6"); p != nil {
-			ipv6 = p.Value
-		}
-		switch strings.ToLower(ipv6) {
-		case "", "no", "false", "0", "off":
-		default:
-			return errors.New("listenOnIPv6 needs an explicit SPLUNK_BINDIP for raw TCP")
-		}
+func explicitACL(value string) (string, error) {
+	if strings.TrimSpace(value) == "" {
+		value = "!*"
 	}
-	if p := params.Get("requireHeader"); p != nil {
-		switch strings.ToLower(p.Value) {
-		case "0", "no", "false", "off":
-		default:
-			return errors.New("requireHeader is unsupported for raw TCP")
-		}
+	if _, err := netinput.ParsePeerPolicy(value); err != nil {
+		return "", err
+	}
+	return value, nil
+}
+
+func validateInputOptions(params conf.Params) error {
+	if params.Bool("requireHeader", false) {
+		return errors.New("requireHeader is unsupported for raw TCP")
 	}
 	if p := params.Get("persistentQueueSize"); p != nil && p.Value != "" && p.Value != "0" {
 		return errors.New("persistentQueueSize is unsupported for raw TCP")

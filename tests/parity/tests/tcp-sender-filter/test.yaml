@@ -1,7 +1,8 @@
 name: "TCP sender filter"
 description: |
   Raw TCP stanzas share the configured port. A matching sender gets its own
-  metadata, and a port with only a nonmatching sender forwards no records.
+  metadata. A port with only a nonmatching sender forwards no records, and an
+  explicit ACL rejects a sender even when another stanza shares that port.
 script: |
   python3 - <<'PY'
   import socket
@@ -21,10 +22,11 @@ script: |
           try:
               conn.sendall(record)
           except (BrokenPipeError, ConnectionResetError):
-              if port != 19102:
+              if port == 19101:
                   raise
 
   send(19102, b"2026-01-02 03:04:05 excluded sender\n")
+  send(19103, b"2026-01-02 03:04:05 ACL-excluded sender\n")
   send(19101, b"2026-01-02 03:04:05 matching sender\n")
   PY
 expected:

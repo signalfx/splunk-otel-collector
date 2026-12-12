@@ -41,6 +41,89 @@ func TestMapRawTCPListener(t *testing.T) {
 	require.Equal(t, "fallback-source", cfg.AdditionalPeers[0].Source)
 }
 
+func TestMapRawTCPSharedAcceptFrom(t *testing.T) {
+	for _, tc := range []struct {
+		specific *conf.Param
+		fallback *conf.Param
+		name     string
+		want     string
+		wantErr  string
+		global   conf.Params
+	}{
+		{
+			name:     "later implicit route does not widen explicit policy",
+			specific: &conf.Param{Name: "acceptFrom", Value: "!127.0.0.1, *"},
+			want:     "!127.0.0.1, *",
+		},
+		{
+			name:     "later explicit route overrides initial default",
+			fallback: &conf.Param{Name: "acceptFrom", Value: "10.0.0.0/8"},
+			global:   conf.Params{{Name: "acceptFrom", Value: "*"}},
+			want:     "10.0.0.0/8",
+		},
+		{
+			name:     "explicit empty denies all",
+			specific: &conf.Param{Name: "acceptFrom"},
+			global:   conf.Params{{Name: "acceptFrom", Value: "*"}},
+			want:     "!*",
+		},
+		{
+			name:     "equivalent explicit rules",
+			specific: &conf.Param{Name: "acceptFrom", Value: "!127.0.0.1, *"},
+			fallback: &conf.Param{Name: "acceptFrom", Value: "!127.0.0.1/32 *"},
+			want:     "!127.0.0.1, *",
+		},
+		{
+			name:     "conflicting explicit rules",
+			specific: &conf.Param{Name: "acceptFrom", Value: "!127.0.0.1, *"},
+			fallback: &conf.Param{Name: "acceptFrom", Value: "*"},
+			wantErr:  "conflicting acceptFrom with [tcp://127.0.0.1:1514] on port 1514",
+		},
+		{
+			name:    "invalid inherited ACL",
+			global:  conf.Params{{Name: "acceptFrom", Value: "sender.example.org"}},
+			wantErr: "invalid [splunktcp] acceptFrom",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			specific := tcpInput(t, "tcp://127.0.0.1:1514", "specific")
+			fallback := tcpInput(t, "tcp:1514", "fallback")
+			if tc.specific != nil {
+				specific.Configuration.Stanza.Params = append(specific.Configuration.Stanza.Params, *tc.specific)
+			}
+			if tc.fallback != nil {
+				fallback.Configuration.Stanza.Params = append(fallback.Configuration.Stanza.Params, *tc.fallback)
+			}
+			tree := splunkconf.Conf{Inputs: []splunkconf.Input{fallback, specific}}
+			mapper := NewFactory().(splunkconf.InputMapperWithSettings)
+			cfgs, _, err := mapper.MapInputsWithSettings(tree, "", map[string]conf.Params{"splunktcp": tc.global}, nil, "")
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.want, cfgs["tcp://127.0.0.1:1514"].(*Config).AcceptFrom)
+		})
+	}
+}
+
+func TestMapRawTCPRejectsUnusableSender(t *testing.T) {
+	for _, tc := range []struct {
+		sender  string
+		wantErr string
+	}{
+		{sender: "sender.example.org", wantErr: "must be an IP address"},
+		{sender: "0.0.0.0", wantErr: "must be a specific IP address"},
+		{sender: "[2001:db8::1]", wantErr: "must use the same address family"},
+	} {
+		t.Run(tc.sender, func(t *testing.T) {
+			input := tcpInput(t, "tcp://"+tc.sender+":1514", "sender")
+			_, err := NewFactory().MapInputs(splunkconf.Conf{Inputs: []splunkconf.Input{input}})
+			require.ErrorContains(t, err, tc.wantErr)
+		})
+	}
+}
+
 func TestMapRawTCPRejectsUnsupportedPolicy(t *testing.T) {
 	in := tcpInput(t, "tcp://1514", "tcp:1514")
 	for _, param := range []conf.Param{

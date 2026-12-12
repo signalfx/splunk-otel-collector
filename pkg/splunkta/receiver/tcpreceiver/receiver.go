@@ -18,6 +18,7 @@ import (
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator/helper"
 	"go.opentelemetry.io/collector/component"
+	"go.opentelemetry.io/collector/config/configauth"
 )
 
 type monitor struct{}
@@ -39,6 +40,9 @@ func createDefaultConfig() *Config {
 // BaseConfig gets the base config from config
 func (monitor) BaseConfig(cfg component.Config) adapter.BaseConfig {
 	rcfg := cfg.(Config)
+	if rcfg.listener != nil {
+		return listenerPipeline(rcfg.listener.routes)
+	}
 	var operators []operator.Config
 
 	for _, p := range rcfg.Props {
@@ -61,6 +65,12 @@ func (monitor) BaseConfig(cfg component.Config) adapter.BaseConfig {
 func (t monitor) InputConfig(config component.Config) operator.Config {
 	rcfg := config.(Config)
 	oc := tcp.NewConfig()
+	if rcfg.listener != nil {
+		oc.ListenAddress = rcfg.address
+		oc.Encoding = "nop"
+		oc.Auth = &helper.AuthConfig{Config: configauth.Config{AuthenticatorID: peerAuthenticatorID}}
+		return operator.NewConfig(oc)
+	}
 	listenAddress, _ := stanza.ParseName(rcfg.Input.Configuration.Stanza.Name)
 	oc.ListenAddress = stanza.ListenAddress(listenAddress.Target)
 	oc.Attributes = map[string]helper.ExprStringConfig{}

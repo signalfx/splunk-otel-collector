@@ -1,0 +1,8 @@
+[
+  {
+    "raw": "2026-01-02 03:04:05 matching sender",
+    "host": "parity-specific",
+    "source": "parity_tcp_specific",
+    "index": "parity_tcp-sender-filter"
+  }
+]

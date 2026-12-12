@@ -1,0 +1,4 @@
+change_type: bug_fix
+component: splunkconf
+note: Apply raw TCP stanza hosts as sender filters and share the listener when stanzas use one port.
+issues: [8556]

@@ -8,6 +8,7 @@ import (
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator/helper"
 	"go.opentelemetry.io/collector/component"
+	"go.uber.org/zap"
 
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
 )
@@ -46,7 +47,7 @@ func (c Config) Build(set component.TelemetrySettings) (operator.Operator, error
 
 	input := &ScriptedInput{
 		InputOperator: inputOperator,
-		logger:        set.Logger,
+		logger:        inputOperator.Logger().With(zap.String("input", scriptInputName(c.Configuration.Stanza.Name))),
 		cfg:           c,
 	}
 

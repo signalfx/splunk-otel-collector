@@ -6,23 +6,31 @@ package scriptedinput
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"math"
+	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator/helper"
 	"go.uber.org/zap"
 
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/script"
 )
 
 const (
-	defaultInterval = time.Minute
-	maxLineBytes    = 1024 * 1024
+	defaultInterval   = time.Minute
+	runOnce           = -time.Second
+	shutdownGraceTime = 5 * time.Second
+	maxLineBytes      = 1024 * 1024
 )
 
 // ScriptedInput executes a configured command and reads its stdout.
@@ -39,32 +47,52 @@ func (si *ScriptedInput) Start(_ operator.Persister) error {
 	if stanza.IsDisabled() {
 		return nil
 	}
+	name := scriptInputName(stanza.Name)
 	if param := stanza.Params.Get("passAuth"); param != nil && param.Value != "" {
-		return errors.New("scripted input passAuth requires a Splunk session and is unsupported")
+		return fmt.Errorf("scripted input %s: passAuth requires a Splunk session and is unsupported", name)
 	}
 
-	interval := defaultInterval
-	var once bool
-	if param := stanza.Params.Get("interval"); param != nil {
-		seconds, err := strconv.ParseFloat(param.Value, 64)
-		if err != nil || math.IsNaN(seconds) || seconds >= float64(math.MaxInt64)/float64(time.Second) {
-			return errors.New("scripted input interval must be a finite number of seconds")
-		}
-		if seconds < 0 && seconds != -1 {
-			return errors.New("scripted input interval must be -1 or nonnegative")
-		}
-		once = seconds == -1
-		interval = time.Duration(seconds * float64(time.Second))
+	interval, err := parseInterval(stanza.Params.Get("interval"))
+	if err != nil {
+		return fmt.Errorf("scripted input %s: %w", name, err)
 	}
 	command, err := script.DetermineCommandName(si.cfg.BaseDir, si.cfg.Input)
 	if err != nil {
-		return err
+		if name != stanza.Name {
+			return fmt.Errorf("scripted input %s: cannot resolve executable path", name)
+		}
+		return fmt.Errorf("scripted input %s: %w", name, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	si.cancel = cancel
 	si.done = make(chan struct{})
-	go si.run(ctx, command, interval, once)
+	go si.run(ctx, command, interval)
 	return nil
+}
+
+// Script stanzas can contain arguments. Use a stable reference for targets that
+// contain whitespace to keep arguments and their values out of diagnostics.
+func scriptInputName(name string) string {
+	if strings.IndexFunc(name, unicode.IsSpace) < 0 {
+		return name
+	}
+	id := sha256.Sum256([]byte(name))
+	return fmt.Sprintf("script://<%x>", id[:4])
+}
+
+func parseInterval(param *conf.Param) (time.Duration, error) {
+	if param == nil {
+		return defaultInterval, nil
+	}
+	seconds, err := strconv.ParseFloat(param.Value, 64)
+	nanos := seconds * float64(time.Second)
+	if err != nil || math.IsNaN(nanos) || math.IsInf(nanos, 0) || nanos >= float64(math.MaxInt64) {
+		return 0, errors.New("interval must be a finite number of seconds within the supported range")
+	}
+	if seconds < 0 && seconds != -1 {
+		return 0, errors.New("interval must be -1 or nonnegative")
+	}
+	return time.Duration(nanos), nil
 }
 
 func (si *ScriptedInput) Stop() error {
@@ -75,7 +103,7 @@ func (si *ScriptedInput) Stop() error {
 	return nil
 }
 
-func (si *ScriptedInput) run(ctx context.Context, command string, interval time.Duration, once bool) {
+func (si *ScriptedInput) run(ctx context.Context, command string, interval time.Duration) {
 	defer close(si.done)
 	for ctx.Err() == nil {
 		delay := interval
@@ -83,7 +111,7 @@ func (si *ScriptedInput) run(ctx context.Context, command string, interval time.
 			si.logger.Error("Scripted input failed", zap.Error(err))
 			delay = max(delay, time.Second)
 		}
-		if once {
+		if interval == runOnce {
 			return
 		}
 		select {
@@ -97,23 +125,44 @@ func (si *ScriptedInput) run(ctx context.Context, command string, interval time.
 func (si *ScriptedInput) execute(ctx context.Context, command string) error {
 	// The configured path is passed as the executable itself. No shell is used.
 	cmd := exec.CommandContext(ctx, command) //nolint:gosec // The configuration explicitly selects a local executable.
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return err
-	}
+	cmd.Cancel = func() error { return terminateProcess(cmd.Process) }
+	cmd.WaitDelay = shutdownGraceTime
+
+	// Let exec own the child pipe so WaitDelay can close it if a descendant
+	// still holds stdout. The scanner keeps draining it while the child handles
+	// termination, including any final writes from a SIGTERM handler.
+	stdout, writer := io.Pipe()
 	defer func() { _ = stdout.Close() }()
+	defer func() { _ = writer.Close() }()
+	cmd.Stdout = writer
 	if err := cmd.Start(); err != nil {
-		return err
+		// Both start error types can contain the executable path, including
+		// any unsupported arguments appended to the stanza target.
+		var pathErr *os.PathError
+		var execErr *exec.Error
+		switch {
+		case errors.As(err, &pathErr):
+			err = pathErr.Err
+		case errors.As(err, &execErr):
+			err = execErr.Err
+		}
+		return fmt.Errorf("start executable: %w", err)
 	}
-	// A descendant may inherit stdout. Closing the pipe on cancellation allows
-	// shutdown even if that descendant still holds the write end.
-	stopClose := context.AfterFunc(ctx, func() { _ = stdout.Close() })
-	defer stopClose()
+	done := make(chan error, 1)
+	go func() {
+		err := cmd.Wait()
+		_ = writer.Close()
+		done <- err
+	}()
 
 	scanner := bufio.NewScanner(stdout)
 	scanner.Buffer(make([]byte, 4096), maxLineBytes)
 	for scanner.Scan() {
-		event, err := si.NewEntry(scanner.Text())
+		line := scanner.Text()
+		if line == "" {
+			continue
+		}
+		event, err := si.NewEntry(line)
 		if err != nil {
 			si.logger.Error("Failed to create scripted input record", zap.Error(err))
 			continue
@@ -122,10 +171,12 @@ func (si *ScriptedInput) execute(ctx context.Context, command string) error {
 			si.logger.Error("Failed to deliver scripted input record", zap.Error(err))
 		}
 	}
-	if err := scanner.Err(); err != nil && ctx.Err() == nil {
+	if err := scanner.Err(); err != nil {
 		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
+		// Unblock the stdout copier if it was writing the oversized record.
+		_ = stdout.Close()
+		<-done
 		return fmt.Errorf("read script stdout: %w", err)
 	}
-	return cmd.Wait()
+	return <-done
 }

@@ -6,6 +6,7 @@ package tcpreceiver
 import (
 	"context"
 	"net"
+	"slices"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"go.opentelemetry.io/collector/receiver/receivertest"
 
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/netinput"
 )
 
 func TestListenerSelectsSenderStanza(t *testing.T) {
@@ -54,6 +56,7 @@ func TestListenerRejectsBeforeReading(t *testing.T) {
 	}{
 		{name: "legacy sender selector", policy: "*", peer: "192.0.2.1"},
 		{name: "ACL deny wins over matching selector", policy: "!127.0.0.1, *", peer: "127.0.0.1"},
+		{name: "empty ACL denies all", peer: "127.0.0.1"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			sink := new(consumertest.LogsSink)
@@ -71,6 +74,86 @@ func TestListenerRejectsBeforeReading(t *testing.T) {
 			require.Empty(t, sink.AllLogs())
 		})
 	}
+}
+
+func TestListenerKeepsSenderPropsSeparate(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		specificIP   string
+		alias        string
+		excluded     string
+		reverseOrder bool
+	}{
+		{name: "specific route", specificIP: "127.0.0.1", alias: "specific_source", excluded: "fallback_source"},
+		{name: "fall back with sender route last", specificIP: "192.0.2.1", alias: "fallback_source", excluded: "specific_source", reverseOrder: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			peers := []PeerConfig{
+				{
+					Sender: tc.specificIP, ConnectionHost: "none", Attrs: conf.ResourceAttrs{Source: "specific"},
+					Props: []conf.Prop{{Name: "default", FieldAliases: []conf.FieldAlias{{Name: "route", From: "source", To: "specific_source"}}}},
+				},
+				{
+					ConnectionHost: "none", Attrs: conf.ResourceAttrs{Source: "fallback"},
+					Props: []conf.Prop{{Name: "default", FieldAliases: []conf.FieldAlias{{Name: "route", From: "source", To: "fallback_source"}}}},
+				},
+			}
+			if tc.reverseOrder {
+				slices.Reverse(peers)
+			}
+			sink := new(consumertest.LogsSink)
+			address := startListener(t, "*", peers, sink)
+			conn := dialTCP(t, address)
+			_, err := conn.Write([]byte("sentinel\n"))
+			require.NoError(t, err)
+			require.NoError(t, conn.Close())
+			require.Eventually(t, func() bool {
+				return len(sink.AllLogs()) > 0
+			}, 5*time.Second, 20*time.Millisecond)
+			attrs := sink.AllLogs()[0].ResourceLogs().At(0).ScopeLogs().At(0).LogRecords().At(0).Attributes()
+			alias, ok := attrs.Get(tc.alias)
+			require.True(t, ok)
+			source, ok := attrs.Get("com.splunk.source")
+			require.True(t, ok)
+			require.Equal(t, source.Str(), alias.Str())
+			_, ok = attrs.Get(tc.excluded)
+			require.False(t, ok)
+		})
+	}
+}
+
+func TestAuthenticateResolvesDNSOnlyAfterAccepting(t *testing.T) {
+	calls := 0
+	lookup := func(_ context.Context, address string) ([]string, error) {
+		calls++
+		require.Equal(t, "127.0.0.1", address)
+		return []string{"sender.example.org."}, nil
+	}
+	policy, err := netinput.ParsePeerPolicy("127.0.0.1")
+	require.NoError(t, err)
+	auth := &peerAuthenticator{
+		defaultRoute: 0,
+		policy:       policy,
+		routes:       []PeerConfig{{ConnectionHost: "dns"}},
+		reverseDNS:   netinput.NewReverseDNS(lookup),
+	}
+	rejected := client.NewContext(t.Context(), client.Info{
+		Addr: &net.TCPAddr{IP: net.ParseIP("192.0.2.1"), Port: 1234},
+	})
+	_, err = auth.Authenticate(rejected, nil)
+	require.ErrorContains(t, err, "acceptFrom")
+	accepted := client.NewContext(t.Context(), client.Info{
+		Addr: &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 1234},
+	})
+	routeCtx, err := auth.Authenticate(accepted, nil)
+	require.NoError(t, err)
+	require.Zero(t, calls, "DNS must not run on the accept loop")
+	require.Equal(t, "sender.example.org", routeCtx.Value(selectedPeerKey{}).(selectedPeer).host())
+	require.Equal(t, 1, calls)
+	routeCtx, err = auth.Authenticate(accepted, nil)
+	require.NoError(t, err)
+	require.Equal(t, "sender.example.org", routeCtx.Value(selectedPeerKey{}).(selectedPeer).host())
+	require.Equal(t, 1, calls, "reconnecting peers should reuse the lookup")
 }
 
 func TestIPv4ListenerRejectsIPv6Peer(t *testing.T) {

@@ -5,12 +5,10 @@
 package netinput
 
 import (
-	"context"
 	"fmt"
-	"net"
 	"net/netip"
+	"slices"
 	"strings"
-	"time"
 	"unicode"
 )
 
@@ -70,6 +68,11 @@ func peerPrefix(target string) (netip.Prefix, error) {
 	return prefix.Masked(), nil
 }
 
+// Equal reports whether two policies have the same normalized rules in order.
+func (p PeerPolicy) Equal(other PeerPolicy) bool {
+	return slices.Equal(p.rules, other.rules)
+}
+
 // Allows reports whether the first matching rule allows a socket peer.
 func (p PeerPolicy) Allows(addr netip.Addr) bool {
 	if !addr.IsValid() {
@@ -84,22 +87,15 @@ func (p PeerPolicy) Allows(addr netip.Addr) bool {
 	return false
 }
 
-// ResolvePeer resolves a legacy host selector for inputs that use forward DNS.
-func ResolvePeer(ctx context.Context, host string) ([]netip.Addr, error) {
-	if addr, err := netip.ParseAddr(host); err == nil {
-		return []netip.Addr{addr.WithZone("").Unmap()}, nil
+// ParseSenderIP validates an IP-literal selector from a remote sender stanza.
+func ParseSenderIP(sender string) (netip.Addr, error) {
+	addr, err := netip.ParseAddr(sender)
+	if err != nil || addr.Zone() != "" {
+		return netip.Addr{}, fmt.Errorf("sender %q must be an IP address", sender)
 	}
-	lookupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	addrs, err := net.DefaultResolver.LookupNetIP(lookupCtx, "ip", host)
-	if err != nil {
-		return nil, err
+	addr = addr.Unmap()
+	if addr.IsUnspecified() {
+		return netip.Addr{}, fmt.Errorf("sender %q must be a specific IP address", sender)
 	}
-	if len(addrs) == 0 {
-		return nil, fmt.Errorf("no addresses found for sender %q", host)
-	}
-	for i := range addrs {
-		addrs[i] = addrs[i].Unmap()
-	}
-	return addrs, nil
+	return addr, nil
 }

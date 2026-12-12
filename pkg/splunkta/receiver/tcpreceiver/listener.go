@@ -10,9 +10,7 @@ import (
 	"maps"
 	"net"
 	"net/netip"
-	"strings"
 	"sync"
-	"time"
 
 	"go.opentelemetry.io/collector/client"
 	"go.opentelemetry.io/collector/component"
@@ -38,6 +36,7 @@ type peerAuthenticator struct {
 	component.StartFunc
 	component.ShutdownFunc
 	byIP         map[netip.Addr]int
+	reverseDNS   *netinput.ReverseDNS
 	routes       []PeerConfig
 	policy       netinput.PeerPolicy
 	defaultRoute int
@@ -59,9 +58,6 @@ func CreateListener(ctx context.Context, set receiver.Settings, address, acceptF
 	if len(peers) == 0 {
 		return nil, errors.New("TCP listener requires at least one sender route")
 	}
-	if acceptFrom == "" {
-		acceptFrom = "*"
-	}
 	policy, err := netinput.ParsePeerPolicy(acceptFrom)
 	if err != nil {
 		return nil, err
@@ -75,6 +71,7 @@ func CreateListener(ctx context.Context, set receiver.Settings, address, acceptF
 	auth := &peerAuthenticator{
 		defaultRoute: -1,
 		byIP:         make(map[netip.Addr]int),
+		reverseDNS:   netinput.NewReverseDNS(net.DefaultResolver.LookupAddr),
 		policy:       policy,
 		routes:       peers,
 		ipv4Only:     localIP.Unmap().Is4(),
@@ -101,14 +98,12 @@ func CreateListener(ctx context.Context, set receiver.Settings, address, acceptF
 			continue
 		}
 
-		addresses, lookupErr := netinput.ResolvePeer(ctx, route.Sender)
-		if lookupErr != nil {
-			return nil, fmt.Errorf("resolve TCP sender %q: %w", route.Sender, lookupErr)
+		ip, senderErr := netinput.ParseSenderIP(route.Sender)
+		if senderErr != nil {
+			return nil, senderErr
 		}
-		for _, ip := range addresses {
-			if _, found := auth.byIP[ip]; !found {
-				auth.byIP[ip] = i
-			}
+		if _, found := auth.byIP[ip]; !found {
+			auth.byIP[ip] = i
 		}
 	}
 
@@ -153,13 +148,7 @@ func (a *peerAuthenticator) Authenticate(ctx context.Context, _ map[string][]str
 		// Look up the hostname in the connection's message handler. Do not
 		// delay accepting other connections while DNS is slow.
 		host = sync.OnceValue(func() string {
-			lookupCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			defer cancel()
-			names, err := net.DefaultResolver.LookupAddr(lookupCtx, ip.String())
-			if err != nil || len(names) == 0 {
-				return ip.String()
-			}
-			return strings.TrimSuffix(names[0], ".")
+			return a.reverseDNS.Lookup(ctx, ip)
 		})
 	}
 	return context.WithValue(ctx, selectedPeerKey{}, selectedPeer{route: index, host: host}), nil

@@ -5,9 +5,13 @@ package splunktatcp
 
 import (
 	"context"
+	"net"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/collector/component/componenttest"
 	"go.opentelemetry.io/collector/confmap"
 	"go.opentelemetry.io/collector/consumer/consumertest"
 	"go.opentelemetry.io/collector/receiver/receivertest"
@@ -89,4 +93,61 @@ func TestFactory(t *testing.T) {
 	r, err := f.CreateLogs(context.Background(), receivertest.NewNopSettings(f.Type()), cfg, consumertest.NewNop())
 	require.NoError(t, err)
 	require.NotNil(t, r)
+}
+
+func TestFactoryBuildsAdditionalPeersFromConfmap(t *testing.T) {
+	var listen net.ListenConfig
+	reserved, err := listen.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	endpoint := reserved.Addr().String()
+	_, port, err := net.SplitHostPort(endpoint)
+	require.NoError(t, err)
+	require.NoError(t, reserved.Close())
+	portNumber, err := strconv.Atoi(port)
+	require.NoError(t, err)
+
+	fragment := confmap.NewFromStringMap(map[string]any{
+		"listen_address":  "127.0.0.1",
+		"port":            portNumber,
+		"sender":          "192.0.2.1",
+		"source":          "primary",
+		"accept_from":     "127.0.0.1",
+		"connection_host": "none",
+		"additional_peers": []any{map[string]any{
+			"sender":          "127.0.0.1",
+			"source":          "additional",
+			"connection_host": "ip",
+		}},
+	})
+	factory := NewFactory()
+	cfg := factory.CreateDefaultConfig().(*Config)
+	require.NoError(t, fragment.Unmarshal(cfg))
+	require.Equal(t, "192.0.2.1", cfg.Sender)
+	require.Equal(t, "127.0.0.1", cfg.AcceptFrom)
+	require.Equal(t, "none", cfg.ConnectionHost)
+	require.Equal(t, []PeerConfig{{Sender: "127.0.0.1", Source: "additional", ConnectionHost: "ip"}}, cfg.AdditionalPeers)
+
+	sink := new(consumertest.LogsSink)
+	rcvr, err := factory.CreateLogs(t.Context(), receivertest.NewNopSettings(factory.Type()), cfg, sink)
+	require.NoError(t, err)
+	require.NoError(t, rcvr.Start(t.Context(), componenttest.NewNopHost()))
+	t.Cleanup(func() { require.NoError(t, rcvr.Shutdown(context.Background())) })
+	dialer := net.Dialer{Timeout: 2 * time.Second}
+	conn, err := dialer.DialContext(t.Context(), "tcp", endpoint)
+	require.NoError(t, err)
+	_, err = conn.Write([]byte("sentinel\n"))
+	require.NoError(t, err)
+	require.NoError(t, conn.Close())
+	require.Eventually(t, func() bool {
+		return len(sink.AllLogs()) > 0
+	}, 5*time.Second, 20*time.Millisecond)
+
+	record := sink.AllLogs()[0].ResourceLogs().At(0).ScopeLogs().At(0).LogRecords().At(0)
+	require.Equal(t, "sentinel", record.Body().Str())
+	source, ok := record.Attributes().Get("com.splunk.source")
+	require.True(t, ok)
+	require.Equal(t, "additional", source.Str())
+	host, ok := record.Attributes().Get("host.name")
+	require.True(t, ok)
+	require.Equal(t, "127.0.0.1", host.Str())
 }

@@ -41,7 +41,7 @@ type Config struct {
 	Host            string                  `mapstructure:"host,omitempty"`
 	Sender          string                  `mapstructure:"sender,omitempty"`
 	AcceptFrom      string                  `mapstructure:"accept_from,omitempty"`
-	ConnectionHost  string                  `mapstructure:"connection_host_mode,omitempty"`
+	ConnectionHost  string                  `mapstructure:"connection_host,omitempty"`
 	Props           []conf.Prop             `mapstructure:"props,omitempty"`
 	Transforms      []conf.Transform        `mapstructure:"transforms,omitempty"`
 	AdditionalPeers []PeerConfig            `mapstructure:"additional_peers,omitempty"`
@@ -51,7 +51,7 @@ type Config struct {
 // PeerConfig holds the metadata preferences for another stanza on the same TCP port.
 type PeerConfig struct {
 	Sender         string           `mapstructure:"sender,omitempty"`
-	ConnectionHost string           `mapstructure:"connection_host_mode,omitempty"`
+	ConnectionHost string           `mapstructure:"connection_host,omitempty"`
 	Index          string           `mapstructure:"index,omitempty"`
 	Source         string           `mapstructure:"source,omitempty"`
 	Sourcetype     string           `mapstructure:"sourcetype,omitempty"`

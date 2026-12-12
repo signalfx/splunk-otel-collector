@@ -83,6 +83,9 @@ func (splunkTCP) CreateLogs(ctx context.Context, set receiver.Settings, cfg comp
 	if err := c.Validate(); err != nil {
 		return nil, err
 	}
+	if _, present := c.Extra[handshakeTimeoutKey]; c.TLS != nil && present {
+		set.Logger.Warn("sslServerHandshakeTimeout is unsupported for raw TCP TLS")
+	}
 	peers := make([]tcpreceiver.PeerConfig, 0, len(c.AdditionalPeers)+1)
 	peers = append(peers, tcpreceiver.PeerConfig{
 		Sender:         c.Sender,
@@ -111,6 +114,14 @@ func (splunkTCP) CreateLogs(ctx context.Context, set receiver.Settings, cfg comp
 		})
 	}
 	return tcpreceiver.CreateListener(ctx, set, c.listenAddress(), c.AcceptFrom, c.TLS, peers, nextConsumer)
+}
+
+// Keep the unsupported setting through confmap so the listener can report it.
+func (c *Config) rememberHandshakeTimeout(value string) {
+	if c.Extra == nil {
+		c.Extra = make(map[string]string)
+	}
+	c.Extra[handshakeTimeoutKey] = value
 }
 
 func (c *Config) listenAddress() string {

@@ -23,6 +23,10 @@ import (
 
 type monitor struct{}
 
+// Stanza has no handshake deadline. Limit TLS sockets that can retain the
+// upstream reader's per-connection buffer while waiting for a handshake.
+const maxTLSConnections = 128
+
 // Type is the receiver type
 func (monitor) Type() component.Type {
 	return component.MustNewType("tcp")
@@ -68,6 +72,9 @@ func (t monitor) InputConfig(config component.Config) operator.Config {
 	if rcfg.listener != nil {
 		oc.ListenAddress = rcfg.address
 		oc.TLS = rcfg.tls
+		if oc.TLS != nil {
+			oc.MaxConnections = maxTLSConnections
+		}
 		oc.Encoding = "nop"
 		oc.Auth = &helper.AuthConfig{Config: configauth.Config{AuthenticatorID: peerAuthenticatorID}}
 		return operator.NewConfig(oc)

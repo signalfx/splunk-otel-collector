@@ -55,7 +55,7 @@ func TestMapTCPSSLStanza(t *testing.T) {
 
 func TestMapTCPSSLRejectsUnrepresentablePolicy(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "etc")
-	cert := conf.Param{Name: "serverCert", Value: filepath.Join(root, "auth", "server.pem")}
+	cert := conf.Param{Name: "serverCert", Value: filepath.Join(root, "auth", "listener.pem")}
 	for _, test := range []struct {
 		explicit conf.Param
 		fails    string
@@ -82,7 +82,7 @@ func TestMapRejectsPlainAndTLSSamePort(t *testing.T) {
 	}}
 	mapper := NewFactory().(splunkconf.InputMapperWithSettings)
 	globals := map[string]conf.Params{
-		"SSL": {{Name: "serverCert", Value: "$SPLUNK_HOME/etc/auth/server.pem"}},
+		"SSL": {{Name: "serverCert", Value: "$SPLUNK_HOME/etc/auth/listener.pem"}},
 	}
 	_, _, err := mapper.MapInputsWithSettings(tree, root, globals, nil, "")
 	require.ErrorContains(t, err, "conflicting TLS configuration")
@@ -91,7 +91,7 @@ func TestMapRejectsPlainAndTLSSamePort(t *testing.T) {
 func TestMapServerTLS13Policy(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "etc")
 	params := conf.Params{
-		{Name: "serverCert", Value: filepath.Join(root, "auth", "server.pem")},
+		{Name: "serverCert", Value: filepath.Join(root, "auth", "listener.pem")},
 		{Name: "ecdhCurves", Value: "prime256v1, secp384r1"},
 	}
 	server := conf.Map{
@@ -106,4 +106,119 @@ func TestMapServerTLS13Policy(t *testing.T) {
 	server["tls1.3"]["cipherSuite"] = "TLS_AES_256_GCM_SHA384"
 	_, err = mapTLS(root, params, nil, server)
 	require.ErrorContains(t, err, "[tls1.3]/cipherSuite")
+}
+
+func TestMapTLSBooleanAndAliases(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "etc")
+	for _, tc := range []struct {
+		value string
+		want  bool
+	}{
+		{value: "t", want: true},
+		{value: "YES", want: true},
+		{value: "1", want: true},
+		{value: "f"},
+		{value: "off"},
+		{value: "on"},
+		{value: "unknown"},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			global := conf.Params{
+				{Name: "serverCert", Value: "${SPLUNK_HOME}/etc/auth/listener.pem"},
+				{Name: "privKeyPath", Value: "$SPLUNK_ETC/auth/key.pem"},
+				{Name: "rootCA", Value: "$SPLUNK_ETC/auth/ca.pem"},
+				{Name: "ecdhCurveName", Value: "secp384r1"},
+				{Name: "requireClientCert", Value: "t"},
+				{Name: "useSSLCompression", Value: "t"},
+			}
+			local := conf.Params{
+				{Name: "requireClientCert", Value: tc.value},
+				{Name: "useSSLCompression", Value: "f"},
+			}
+			cfg, err := mapTLS(root, local, global, nil)
+			require.NoError(t, err)
+			require.Equal(t, filepath.Join(root, "auth", "key.pem"), cfg.KeyFile)
+			require.Equal(t, []string{"P384"}, cfg.CurvePreferences)
+			if tc.want {
+				require.Equal(t, filepath.Join(root, "auth", "ca.pem"), cfg.ClientCAFile)
+			} else {
+				require.Empty(t, cfg.ClientCAFile)
+			}
+		})
+	}
+}
+
+func TestMapTLSStockCertificateRequiresClientAuth(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "etc")
+	for _, value := range []string{"", "f", "on"} {
+		params := conf.Params{
+			{Name: "serverCert", Value: "$SPLUNK_HOME/etc/auth/server.pem"},
+			{Name: "requireClientCert", Value: value},
+		}
+		_, err := mapTLS(root, params, nil, nil)
+		require.ErrorContains(t, err, "requires requireClientCert = true")
+	}
+	cfg, err := mapTLS(root, conf.Params{
+		{Name: "serverCert", Value: "$SPLUNK_HOME/etc/auth/server.pem"},
+		{Name: "requireClientCert", Value: "t"},
+		{Name: "sslRootCAPath", Value: "$SPLUNK_ETC/auth/client-ca.pem"},
+	}, nil, nil)
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join(root, "auth", "client-ca.pem"), cfg.ClientCAFile)
+}
+
+func TestTLSPath(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "etc")
+	want := filepath.Join(root, "auth", "ca.pem")
+	for _, tc := range []struct {
+		name string
+		root string
+		path string
+		err  string
+	}{
+		{name: "absolute", path: want},
+		{name: "home token", root: root, path: "${SPLUNK_HOME}/etc/auth/ca.pem"},
+		{name: "configuration token", root: root, path: "$SPLUNK_ETC/auth/ca.pem"},
+		{name: "relative", root: root, path: "auth/ca.pem", err: "absolute path"},
+		{name: "missing root", path: "$SPLUNK_ETC/auth/ca.pem", err: "absolute path"},
+		{name: "required", root: root, err: "is required"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := tlsPath(tc.root, "test path", tc.path)
+			if tc.err != "" {
+				require.ErrorContains(t, err, tc.err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, want, got)
+		})
+	}
+}
+
+func TestTLSVersions(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		min   string
+		max   string
+		err   string
+	}{
+		{min: "1.2", max: "1.3"},
+		{input: "TLS1.2", min: "1.2", max: "1.2"},
+		{input: "tls1.3", min: "1.3", max: "1.3"},
+		{input: "*,-ssl2,-tls1.0,-tls1.3", min: "1.2", max: "1.2"},
+		{input: "tls,-tls1.2", min: "1.3", max: "1.3"},
+		{input: "tls,-tls1.2,-tls1.3", err: "disables all supported"},
+		{input: "tls1.1", err: "must select TLS 1.2 or TLS 1.3"},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			minVersion, maxVersion, err := tlsVersions(tc.input)
+			if tc.err != "" {
+				require.ErrorContains(t, err, tc.err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.min, minVersion)
+			require.Equal(t, tc.max, maxVersion)
+		})
+	}
 }

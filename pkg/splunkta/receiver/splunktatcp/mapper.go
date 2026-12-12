@@ -84,18 +84,25 @@ func (mappingFactory) MapInputsWithSettings(c splunkconf.Conf, root string, glob
 			return nil, nil, fmt.Errorf("[%s]: %w", name, err)
 		}
 		if input.Name.Kind == tlsKind {
-			cfg.TLS, err = mapTLS(root, input.Configuration.Stanza.Params, globals["SSL"], server)
+			local, global := input.Configuration.Stanza.Params, globals["SSL"]
+			cfg.TLS, err = mapTLS(root, local, global, server)
 			if err != nil {
 				return nil, nil, fmt.Errorf("[%s]: %w", name, err)
 			}
 			for _, key := range tlsSettings {
 				delete(cfg.Extra, key)
 			}
+			if timeout := tlsParam(local, global, handshakeTimeoutKey); timeout != nil {
+				cfg.rememberHandshakeTimeout(timeout.Value)
+			}
 		}
 		if key, exists := keys[cfg.Port]; exists {
 			primary := out[key].(*Config)
 			if !reflect.DeepEqual(primary.TLS, cfg.TLS) {
 				return nil, nil, fmt.Errorf("[%s]: conflicting TLS configuration with [%s] on port %d", name, key, cfg.Port)
+			}
+			if timeout, present := cfg.Extra[handshakeTimeoutKey]; cfg.TLS != nil && present {
+				primary.rememberHandshakeTimeout(timeout)
 			}
 			if cfg.AcceptFrom != "" {
 				if explicit, exists := aclStanzas[cfg.Port]; exists {

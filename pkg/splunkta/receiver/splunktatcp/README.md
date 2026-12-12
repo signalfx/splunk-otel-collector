@@ -76,6 +76,10 @@ to the translated installation or `$SPLUNK_ETC` for the configuration root.
 When `requireClientCert` is enabled, the client CA must be supplied through
 the port or `[SSL]` settings, or through
 `server.conf [sslConfig]/sslRootCAPath` as a fallback.
+The standard Splunk server certificate path (`$SPLUNK_HOME/etc/auth/server.pem`)
+requires `requireClientCert = true`. This preserves the client authentication
+required by UF's documented stock certificate policy. Use a custom certificate
+at a separate path for server-only TLS.
 
 The receiver uses TLS 1.2 and 1.3 and recognizes the supported version names
 and exclusions. It supports the ECDHE AES-GCM ciphers and P-256, P-384, and
@@ -84,8 +88,14 @@ and an unsupported cipher expression produces an error. Encrypted keys,
 certificate name constraints, custom Diffie-Hellman parameters, TLS
 compression, and custom TLS 1.3 cipher lists produce configuration errors.
 If the TLS 1.2 and TLS 1.3 group lists differ, the receiver uses their common
-supported groups. The Collector uses its own TLS
-shutdown behavior and omits UF's handshake timer and certificate logging.
+supported groups. The Collector uses its own TLS shutdown behavior and omits
+UF's certificate logging.
+
+UF closes stalled TLS handshakes after 60 seconds by default. In this receiver
+a stalled handshake can hold an open socket and a read buffer until the client
+disconnects or the receiver shuts down. Each TLS port allows up to 128 active
+connections, including connections that are still handshaking. A configured
+`sslServerHandshakeTimeout` triggers a startup warning.
 A port cannot mix plaintext and TLS stanzas or conflicting TLS policies.
 
 See the [TLS parity case](../../../../tests/parity/tests/tcp-ssl-event).

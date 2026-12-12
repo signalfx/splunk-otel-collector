@@ -16,23 +16,33 @@ import (
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
 )
 
+const handshakeTimeoutKey = "sslServerHandshakeTimeout"
+
 var tlsSettings = []string{
 	"serverCert", "privKeyPath", "sslRootCAPath", "rootCA", "sslPassword", "password",
 	"requireClientCert", "sslVersions", "cipherSuite", "ecdhCurves", "ecdhCurveName",
 	"sslCommonNameToCheck", "sslAltNameToCheck", "dhFile", "dhfile", "supportSSLV3Only",
 	"allowSslRenegotiation", "useSSLCompression", "sslQuietShutdown",
-	"sslServerHandshakeTimeout", "logCertificateData", "certLogMaxCacheEntries", "certLogRepeatFrequency",
+	handshakeTimeoutKey, "logCertificateData", "certLogMaxCacheEntries", "certLogRepeatFrequency",
+}
+
+func tlsParam(local, global conf.Params, key string) *conf.Param {
+	if p := local.Get(key); p != nil {
+		return p
+	}
+	return global.Get(key)
 }
 
 func mapTLS(root string, local, global conf.Params, server conf.Map) (*configtls.ServerConfig, error) {
 	value := func(key string) string {
-		if p := local.Get(key); p != nil {
-			return p.Value
-		}
-		if p := global.Get(key); p != nil {
+		if p := tlsParam(local, global, key); p != nil {
 			return p.Value
 		}
 		return ""
+	}
+	enabled := func(key string) bool {
+		params := conf.Params{{Name: key, Value: value(key)}}
+		return params.Bool(key, false)
 	}
 	for _, key := range []string{"sslPassword", "password", "sslCommonNameToCheck", "sslAltNameToCheck", "dhFile", "dhfile"} {
 		if value(key) != "" {
@@ -41,7 +51,7 @@ func mapTLS(root string, local, global conf.Params, server conf.Map) (*configtls
 		}
 	}
 	for _, key := range []string{"supportSSLV3Only", "useSSLCompression"} {
-		if setting := strings.ToLower(value(key)); setting != "" && !falseValue(setting) {
+		if enabled(key) {
 			return nil, fmt.Errorf("%s is unsupported for raw TCP TLS", key)
 		}
 	}
@@ -61,8 +71,14 @@ func mapTLS(root string, local, global conf.Params, server conf.Map) (*configtls
 		}
 	}
 
-	switch requireCert := strings.ToLower(value("requireClientCert")); {
-	case requireCert == "true" || requireCert == "yes" || requireCert == "1" || requireCert == "on":
+	requireClientCert := enabled("requireClientCert")
+	// The UF spec documents that default certificates require client auth
+	// even when the setting is false. Require an explicit opt-in on the
+	// conventional stock path rather than silently opening it to clients.
+	if !requireClientCert && isStockCertPath(root, cfg.CertFile) {
+		return nil, errors.New("serverCert at the default Splunk path requires requireClientCert = true; use a different certificate path for server-only TLS")
+	}
+	if requireClientCert {
 		ca := value("sslRootCAPath")
 		if ca == "" {
 			ca = value("rootCA")
@@ -74,11 +90,6 @@ func mapTLS(root string, local, global conf.Params, server conf.Map) (*configtls
 		if err != nil {
 			return nil, err
 		}
-	case requireCert == "" || falseValue(requireCert):
-		// With explicitly supplied certificate material the default is
-		// server-only TLS. Keep client authentication off unless requested.
-	default:
-		return nil, errors.New("invalid requireClientCert value")
 	}
 
 	cfg.MinVersion, cfg.MaxVersion, err = tlsVersions(value("sslVersions"))
@@ -105,13 +116,20 @@ func mapTLS(root string, local, global conf.Params, server conf.Map) (*configtls
 	return &cfg, nil
 }
 
-func falseValue(v string) bool {
-	switch v {
-	case "false", "no", "0", "off":
-		return true
-	default:
+func isStockCertPath(root, certFile string) bool {
+	if root == "" {
 		return false
 	}
+	stockPath := filepath.Join(root, "auth", "server.pem")
+	if strings.EqualFold(stockPath, certFile) {
+		return true
+	}
+	stock, err := os.Stat(stockPath)
+	if err != nil {
+		return false
+	}
+	cert, err := os.Stat(certFile)
+	return err == nil && os.SameFile(stock, cert)
 }
 
 func tlsPath(root, setting, value string) (string, error) {

@@ -19,11 +19,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
 	"go.opentelemetry.io/collector/confmap"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 
 	"github.com/signalfx/splunk-otel-collector/internal/configsource"
 	"github.com/signalfx/splunk-otel-collector/internal/configsource/cyberarkconfigsource"
@@ -105,8 +107,35 @@ func (w *wrappedProviderFactory) Create(settings confmap.ProviderSettings) confm
 	logger := settings.Logger
 	if logger == nil {
 		logger = w.wrapper.logger
+	} else {
+		logger = logger.WithOptions(zap.WrapCore(func(core zapcore.Core) zapcore.Core {
+			return providerLoggerCore{Core: core}
+		}))
 	}
 	return &wrappedProvider{provider: provider, wrapper: w.wrapper, logger: logger}
+}
+
+// The Collector switches its provider logger from a startup buffer to the
+// service logger. Defer attaching fields until each log entry so config
+// sources created during startup continue to follow the active logger.
+type providerLoggerCore struct {
+	zapcore.Core
+	fields []zapcore.Field
+}
+
+func (c providerLoggerCore) With(fields []zapcore.Field) zapcore.Core {
+	return providerLoggerCore{Core: c.Core, fields: slices.Concat(c.fields, fields)}
+}
+
+func (c providerLoggerCore) Check(entry zapcore.Entry, checked *zapcore.CheckedEntry) *zapcore.CheckedEntry {
+	if c.Enabled(entry.Level) {
+		return checked.AddCore(entry, c)
+	}
+	return checked
+}
+
+func (c providerLoggerCore) Write(entry zapcore.Entry, fields []zapcore.Field) error {
+	return c.Core.Write(entry, slices.Concat(c.fields, fields))
 }
 
 type wrappedProvider struct {

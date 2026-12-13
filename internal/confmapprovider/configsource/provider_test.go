@@ -32,9 +32,32 @@ import (
 	"go.opentelemetry.io/collector/confmap/provider/fileprovider"
 	"go.opentelemetry.io/collector/confmap/provider/yamlprovider"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/signalfx/splunk-otel-collector/internal/configsource"
 )
+
+func TestConfigSourceLoggerFollowsCollectorLogger(t *testing.T) {
+	startupCore, startupLogs := observer.New(zap.DebugLevel)
+	runningCore, runningLogs := observer.New(zap.DebugLevel)
+	// The Collector switches cores after resolving its configuration. Calling
+	// With on its provider logger captures whichever core is active then.
+	core := &struct{ zapcore.Core }{startupCore}
+	wrapper := New(zap.NewNop(), nil)
+	provider := wrapper.Wrap(yamlprovider.NewFactory()).Create(confmap.ProviderSettings{Logger: zap.New(core)})
+	wrapped := provider.(*wrappedProvider)
+	logger := wrapped.logger.With(zap.String("config_source", "cyberark/ccp")).
+		With(zap.String("retrieval_mode", "ccp"))
+	logger.Error("startup probe")
+	core.Core = runningCore
+	logger.Error("polling probe", zap.String("category", "provider_unavailable"))
+
+	require.Equal(t, 1, startupLogs.FilterMessage("startup probe").Len())
+	require.Zero(t, startupLogs.FilterMessage("polling probe").Len())
+	require.Equal(t, 1, runningLogs.FilterMessage("polling probe").FilterField(zap.String("config_source", "cyberark/ccp")).
+		FilterField(zap.String("retrieval_mode", "ccp")).FilterField(zap.String("category", "provider_unavailable")).Len())
+}
 
 func TestConfigSourceWatchEventsAreForwarded(t *testing.T) {
 	wrapper := New(zap.NewNop(), nil)

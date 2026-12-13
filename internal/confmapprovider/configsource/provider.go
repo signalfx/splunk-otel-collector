@@ -20,7 +20,6 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"go.opentelemetry.io/collector/confmap"
@@ -75,9 +74,6 @@ type ProviderWrapper struct {
 	logger            *zap.Logger
 	factories         configsource.Factories
 	hooks             []Hook
-	watchesMu         sync.Mutex
-	watches           int
-	notified          *atomic.Bool
 	literals          *literalValues
 }
 
@@ -156,11 +152,9 @@ func (pw *ProviderWrapper) ResolveForWrapped(ctx context.Context, uri string, on
 	if err != nil {
 		return nil, fmt.Errorf("configsource provider failed retrieving: %w", err)
 	}
-	stopWatching := func() {}
 	var sourceClose confmap.CloseFunc
 	var protected map[string]string
 	closeRetrieved := func(ctx context.Context) error {
-		stopWatching()
 		if protected != nil {
 			pw.literals.remove(protected)
 		}
@@ -222,9 +216,6 @@ func (pw *ProviderWrapper) ResolveForWrapped(ctx context.Context, uri string, on
 		}
 	}
 
-	if len(configSources) != 0 {
-		onChange, stopWatching = pw.coalesceWatches(onChange)
-	}
 	resolved, closeFunc, err := configsource.ResolveWithConfigSources(resolveCtx, configSources, nil, confToResolve, onChange)
 	if err != nil {
 		return nil, fmt.Errorf("failed resolving with config sources: %w", err)
@@ -235,32 +226,4 @@ func (pw *ProviderWrapper) ResolveForWrapped(ctx context.Context, uri string, on
 	}
 
 	return confmap.NewRetrieved(resolved.ToStringMap(), confmap.WithRetrievedClose(closeRetrieved))
-}
-
-// The upstream resolver has a one-slot watch channel. A notification causes all
-// the wrapped documents to be resolved again, so the first event is sufficient.
-func (pw *ProviderWrapper) coalesceWatches(onChange confmap.WatcherFunc) (confmap.WatcherFunc, func()) {
-	if onChange == nil {
-		return nil, func() {}
-	}
-	pw.watchesMu.Lock()
-	if pw.watches == 0 {
-		pw.notified = new(atomic.Bool)
-	}
-	notified := pw.notified
-	pw.watches++
-	pw.watchesMu.Unlock()
-
-	var closed atomic.Bool
-	return func(event *confmap.ChangeEvent) {
-			if !closed.Load() && notified.CompareAndSwap(false, true) {
-				onChange(event)
-			}
-		}, func() {
-			if closed.CompareAndSwap(false, true) {
-				pw.watchesMu.Lock()
-				pw.watches--
-				pw.watchesMu.Unlock()
-			}
-		}
 }

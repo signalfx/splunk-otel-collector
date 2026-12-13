@@ -216,24 +216,3 @@ func TestCyberArkMockMixedModes(t *testing.T) {
 	assert.Equal(t, "active-a:"+mockOldPassword, got.Get("local"))
 	assert.Equal(t, "active-b:"+mockNewPassword, got.Get("central"))
 }
-
-func TestCoalesceConfigSourceWatches(t *testing.T) {
-	wrapper := New(zap.NewNop(), nil)
-	received := make(chan *confmap.ChangeEvent, 1)
-	notify := func(event *confmap.ChangeEvent) { received <- event }
-	first, closeFirst := wrapper.coalesceWatches(notify)
-	second, closeSecond := wrapper.coalesceWatches(notify)
-	first(&confmap.ChangeEvent{})
-	second(&confmap.ChangeEvent{})
-	require.Len(t, received, 1)
-	<-received
-	closeFirst()
-	closeSecond()
-	second(&confmap.ChangeEvent{})
-	require.Empty(t, received)
-
-	afterReload, closeAfter := wrapper.coalesceWatches(notify)
-	defer closeAfter()
-	afterReload(&confmap.ChangeEvent{})
-	assert.Len(t, received, 1)
-}

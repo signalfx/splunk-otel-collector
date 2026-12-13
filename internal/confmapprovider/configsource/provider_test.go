@@ -30,10 +30,63 @@ import (
 	"go.opentelemetry.io/collector/component"
 	"go.opentelemetry.io/collector/confmap"
 	"go.opentelemetry.io/collector/confmap/provider/fileprovider"
+	"go.opentelemetry.io/collector/confmap/provider/yamlprovider"
 	"go.uber.org/zap"
 
 	"github.com/signalfx/splunk-otel-collector/internal/configsource"
 )
+
+func TestConfigSourceWatchEventsAreForwarded(t *testing.T) {
+	wrapper := New(zap.NewNop(), nil)
+	factory := &watchTestFactory{watchers: make(map[string]confmap.WatcherFunc)}
+	wrapper.factories = configsource.Factories{factory.Type(): factory}
+	provider := wrapper.Wrap(yamlprovider.NewFactory()).Create(confmap.ProviderSettings{})
+	t.Cleanup(func() { assert.NoError(t, provider.Shutdown(t.Context())) })
+
+	var events []*confmap.ChangeEvent
+	retrieved, err := provider.Retrieve(t.Context(), `yaml:
+  config_sources:
+    tstcfgsrc/first: {}
+    tstcfgsrc/second: {}
+  first: ${tstcfgsrc/first:value}
+  second: ${tstcfgsrc/second:value}
+`, func(event *confmap.ChangeEvent) {
+		events = append(events, event)
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, retrieved.Close(t.Context())) })
+
+	first := factory.watchers["tstcfgsrc/first"]
+	second := factory.watchers["tstcfgsrc/second"]
+	require.NotNil(t, first)
+	require.NotNil(t, second)
+
+	change := &confmap.ChangeEvent{}
+	watchError := &confmap.ChangeEvent{Error: errors.New("watch failed")}
+	first(change)
+	second(watchError)
+	require.Equal(t, []*confmap.ChangeEvent{change, watchError}, events)
+}
+
+type watchTestFactory struct {
+	MockCfgSrcFactory
+	watchers map[string]confmap.WatcherFunc
+}
+
+func (f *watchTestFactory) CreateConfigSource(_ context.Context, cfg configsource.Settings, _ *zap.Logger) (configsource.ConfigSource, error) {
+	return watchTestSource{register: func(watcher confmap.WatcherFunc) {
+		f.watchers[cfg.ID().String()] = watcher
+	}}, nil
+}
+
+type watchTestSource struct {
+	register func(confmap.WatcherFunc)
+}
+
+func (s watchTestSource) Retrieve(_ context.Context, _ string, _ *confmap.Conf, watcher confmap.WatcherFunc) (*confmap.Retrieved, error) {
+	s.register(watcher)
+	return confmap.NewRetrieved("value")
+}
 
 func TestConfigSourceConfigMapProvider(t *testing.T) {
 	tests := []struct {

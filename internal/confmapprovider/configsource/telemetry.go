@@ -166,6 +166,7 @@ var customConfigSources = map[string]struct{}{
 	"etcd2":         {},
 	"include":       {},
 	"splunk_secret": {},
+	"cyberark":      {},
 	"vault":         {},
 	"zookeeper":     {},
 }

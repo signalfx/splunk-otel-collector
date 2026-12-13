@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/knadh/koanf/maps"
 	"github.com/spf13/cast"
@@ -55,6 +56,20 @@ type ConfigSource interface {
 	// The selector is a string that is required on all invocations, the params are optional. Each
 	// implementation handles the generic params according to their requirements.
 	Retrieve(ctx context.Context, selector string, params *confmap.Conf, watcher confmap.WatcherFunc) (*confmap.Retrieved, error)
+}
+
+// LiteralStringConfigSource returns strings that must survive expansion verbatim.
+type LiteralStringConfigSource interface {
+	ConfigSource
+	LiteralStringValues()
+}
+
+type literalConfigString string
+type literalStringEncoderKey struct{}
+
+// WithLiteralStringEncoder protects literal values across the Collector's subsequent provider expansion.
+func WithLiteralStringEncoder(ctx context.Context, encode func(string) string) context.Context {
+	return context.WithValue(ctx, literalStringEncoderKey{}, encode)
 }
 
 // Factory is a factory interface for configuration sources.  Given it's not an accepted component and
@@ -193,9 +208,10 @@ func BuildConfigSources(ctx context.Context, configSourcesSettings map[string]Se
 // Exception is '$$' which is used to escape the '$' character.
 //
 // For an overview about the internals of the Manager refer to the package README.md.
-func ResolveWithConfigSources(ctx context.Context, configSources map[string]ConfigSource, confmapProviders map[string]confmap.Provider, conf *confmap.Conf, watcher confmap.WatcherFunc) (*confmap.Conf, confmap.CloseFunc, error) {
+func ResolveWithConfigSources(ctx context.Context, configSources map[string]ConfigSource, confmapProviders map[string]confmap.Provider, conf *confmap.Conf, watcher confmap.WatcherFunc) (_ *confmap.Conf, _ confmap.CloseFunc, err error) {
 	resolved := map[string]any{}
 	var closeFuncs []confmap.CloseFunc
+	defer closeOnResolutionError(ctx, &closeFuncs, &err)
 	for _, k := range conf.AllKeys() {
 		v := conf.Get(k)
 		value, closeFunc, err := resolveConfigValue(ctx, configSources, confmapProviders, v, watcher)
@@ -215,7 +231,9 @@ func ResolveWithConfigSources(ctx context.Context, configSources map[string]Conf
 // resolveConfigValue takes the value of a "config node" and process it recursively. The processing consists
 // in transforming invocations of config sources and/or environment variables into literal data that can be
 // used directly from a `confmap.Conf` object.
-func resolveConfigValue(ctx context.Context, configSources map[string]ConfigSource, confmapProviders map[string]confmap.Provider, valueToResolve any, watcher confmap.WatcherFunc) (any, confmap.CloseFunc, error) {
+func resolveConfigValue(ctx context.Context, configSources map[string]ConfigSource, confmapProviders map[string]confmap.Provider, valueToResolve any, watcher confmap.WatcherFunc) (_ any, _ confmap.CloseFunc, err error) {
+	var closeFuncs []confmap.CloseFunc
+	defer closeOnResolutionError(ctx, &closeFuncs, &err)
 	switch v := valueToResolve.(type) {
 	case string:
 		// Only if the valueToResolve of the node is a string it can contain an env var or config source
@@ -235,7 +253,6 @@ func resolveConfigValue(ctx context.Context, configSources map[string]ConfigSour
 		//
 		// Both "array0" and "array1" are going to be leaf config nodes hitting this case.
 		nslice := make([]any, 0, len(v))
-		var closeFuncs []confmap.CloseFunc
 		for _, vint := range v {
 			value, closeFunc, err := resolveConfigValue(ctx, configSources, confmapProviders, vint, watcher)
 			if err != nil {
@@ -252,7 +269,6 @@ func resolveConfigValue(ctx context.Context, configSources map[string]ConfigSour
 		// elements. From the case above (for type []any) each element of "array1" is going to hit
 		// the current case block.
 		nmap := make(map[any]any, len(v))
-		var closeFuncs []confmap.CloseFunc
 		for k, vint := range v {
 			value, closeFunc, err := resolveConfigValue(ctx, configSources, confmapProviders, vint, watcher)
 			if err != nil {
@@ -272,8 +288,9 @@ func resolveConfigValue(ctx context.Context, configSources map[string]ConfigSour
 
 // resolveStringValue transforms environment variables and config sources, if any are present, on
 // the given string in the configuration into an object to be inserted into the resulting configuration.
-func resolveStringValue(ctx context.Context, configSources map[string]ConfigSource, confmapProviders map[string]confmap.Provider, s string, watcher confmap.WatcherFunc) (any, confmap.CloseFunc, error) {
+func resolveStringValue(ctx context.Context, configSources map[string]ConfigSource, confmapProviders map[string]confmap.Provider, s string, watcher confmap.WatcherFunc) (_ any, _ confmap.CloseFunc, err error) {
 	var closeFuncs []confmap.CloseFunc
+	defer closeOnResolutionError(ctx, &closeFuncs, &err)
 
 	// Code based on os.Expand function. All delimiters that are checked against are
 	// ASCII so bytes are fine for this operation.
@@ -357,6 +374,8 @@ func resolveStringValue(ctx context.Context, configSources map[string]ConfigSour
 				// source is free to return any but parse it as YAML
 				// if it is a string or byte slice.
 				switch value := retrieved.(type) {
+				case literalConfigString:
+					retrieved = string(value)
 				case []byte:
 					if err := yaml.Unmarshal(value, &retrieved); err != nil {
 						// The byte slice is an invalid YAML keep the original.
@@ -432,8 +451,9 @@ func getBareExpandableContent(s string, i int) (expandableContent, cfgSrcName st
 
 // retrieveConfigSourceData retrieves data from the specified config source and injects them into
 // the configuration. The Manager tracks sessions and watcher objects as needed.
-func retrieveConfigSourceData(ctx context.Context, configSources map[string]ConfigSource, confmapProviders map[string]confmap.Provider, cfgSrcName, cfgSrcInvocation string, watcher confmap.WatcherFunc) (any, confmap.CloseFunc, error) {
+func retrieveConfigSourceData(ctx context.Context, configSources map[string]ConfigSource, confmapProviders map[string]confmap.Provider, cfgSrcName, cfgSrcInvocation string, watcher confmap.WatcherFunc) (_ any, _ confmap.CloseFunc, err error) {
 	var closeFuncs []confmap.CloseFunc
+	defer closeOnResolutionError(ctx, &closeFuncs, &err)
 	cfgSrc, ok := configSources[cfgSrcName]
 	var provider confmap.Provider
 	var providerFound bool
@@ -460,6 +480,7 @@ func retrieveConfigSourceData(ctx context.Context, configSources map[string]Conf
 		if e != nil {
 			return nil, nil, fmt.Errorf("retrieve error from confmap provider %q: %w", cfgSrcName, e)
 		}
+		closeFuncs = append(closeFuncs, retrieved.Close)
 		raw, e := retrieved.AsRaw()
 		if e != nil {
 			return nil, nil, e
@@ -468,20 +489,26 @@ func retrieveConfigSourceData(ctx context.Context, configSources map[string]Conf
 	}
 
 	// Recursively expand the selector.
-	expandedSelector, closeFunc, err := resolveStringValue(ctx, configSources, confmapProviders, selector, watcher)
+	inputCtx := ctx
+	if _, protected := ctx.Value(literalStringEncoderKey{}).(func(string) string); protected {
+		// A selector or invocation parameter is consumed by this resolver,
+		// before the upstream provider expansion and its converter run.
+		inputCtx = WithLiteralStringEncoder(ctx, func(value string) string { return value })
+	}
+	expandedSelector, closeFunc, err := resolveStringValue(inputCtx, configSources, confmapProviders, selector, watcher)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to process selector for config source %q selector %q: %w", cfgSrcName, selector, err)
-	}
-	if selector, ok = expandedSelector.(string); !ok {
-		return nil, nil, fmt.Errorf("processed selector must be a string instead got a %T %v", expandedSelector, expandedSelector)
 	}
 	if closeFunc != nil {
 		closeFuncs = append(closeFuncs, closeFunc)
 	}
+	if selector, ok = expandedSelector.(string); !ok {
+		return nil, nil, fmt.Errorf("processed selector must be a string instead got a %T", expandedSelector)
+	}
 
 	// Recursively ResolveWithConfigSources/parse any config source on the parameters.
 	if paramsConfigMap != nil {
-		paramsConfigMapRet, closeFunc, errResolve := ResolveWithConfigSources(ctx, configSources, confmapProviders, paramsConfigMap, watcher)
+		paramsConfigMapRet, closeFunc, errResolve := ResolveWithConfigSources(inputCtx, configSources, confmapProviders, paramsConfigMap, watcher)
 		if errResolve != nil {
 			return nil, nil, fmt.Errorf("failed to process parameters for config source %q invocation %q: %w", cfgSrcName, cfgSrcInvocation, errResolve)
 		}
@@ -498,7 +525,18 @@ func retrieveConfigSourceData(ctx context.Context, configSources map[string]Conf
 
 	closeFuncs = append(closeFuncs, retrieved.Close)
 	val, err := retrieved.AsRaw()
-	return val, MergeCloseFuncs(closeFuncs), err
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, literal := cfgSrc.(LiteralStringConfigSource); literal {
+		if s, ok := val.(string); ok {
+			if encode, ok := ctx.Value(literalStringEncoderKey{}).(func(string) string); ok {
+				s = encode(s)
+			}
+			val = literalConfigString(s)
+		}
+	}
+	return val, MergeCloseFuncs(closeFuncs), nil
 }
 
 func newErrUnknownConfigSource(cfgSrcName string) error {
@@ -626,6 +664,15 @@ func getTokenName(s string) (string, int) {
 // isAlphaNum reports whether the byte is an ASCII letter, number, or underscore
 func isAlphaNum(c uint8) bool {
 	return c == '_' || '0' <= c && c <= '9' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z'
+}
+
+func closeOnResolutionError(ctx context.Context, closeFuncs *[]confmap.CloseFunc, err *error) {
+	if *err == nil || len(*closeFuncs) == 0 {
+		return
+	}
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	*err = multierr.Append(*err, MergeCloseFuncs(*closeFuncs)(cleanup))
 }
 
 func MergeCloseFuncs(closeFuncs []confmap.CloseFunc) confmap.CloseFunc {

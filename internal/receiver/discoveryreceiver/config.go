@@ -27,7 +27,7 @@ import (
 	"go.uber.org/multierr"
 
 	"github.com/signalfx/splunk-otel-collector/internal/common/discovery"
-	"github.com/signalfx/splunk-otel-collector/pkg/redact"
+	"github.com/signalfx/splunk-otel-collector/internal/redact"
 )
 
 var (

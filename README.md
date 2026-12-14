@@ -25,12 +25,11 @@
 
 ---
 
-<!--PRODUCT_DOCS-->
 # Splunk OpenTelemetry Collector
 
-The Splunk Distribution of the [OpenTelemetry Collector](https://github.com/open-telemetry/opentelemetry-collector) receives, processes, and exports telemetry for [Splunk Observability Cloud](https://www.splunk.com/en_us/products/observability.html) and Splunk Platform. It supports metrics, traces, and logs, including [Splunk APM](https://docs.splunk.com/Observability/apm/intro-to-apm.html) and [Infrastructure Monitoring](https://docs.splunk.com/Observability/infrastructure/intro-to-infrastructure.html).
+The Splunk Distribution of the [OpenTelemetry Collector](https://github.com/open-telemetry/opentelemetry-collector) receives, processes, and exports telemetry for [Splunk Observability Cloud](https://www.splunk.com/en_us/products/observability.html) and [Splunk Platform](https://www.splunk.com/en_us/products/platform.html). It supports [metrics](https://www.splunk.com/en_us/products/infrastructure-monitoring.html), [traces](https://www.splunk.com/en_us/products/apm-application-performance-monitoring.html), and [logs](https://help.splunk.com/en/splunk-observability-cloud/manage-data/splunk-distribution-of-the-opentelemetry-collector/get-started-with-the-splunk-distribution-of-the-opentelemetry-collector/collector-for-linux/collect-logs-with-the-collector-for-linux).
 
-For logs on Splunk Cloud or Splunk Enterprise, see [Collect logs on Linux](docs/getting-started/linux-logs.md) or [Windows](docs/getting-started/windows-logs.md).
+For logs on [Splunk Cloud](https://www.splunk.com/en_us/products/splunk-cloud-platform.html) or [Splunk Enterprise](https://www.splunk.com/en_us/products/splunk-enterprise.html), see [Collect logs on Linux](https://help.splunk.com/en/splunk-observability-cloud/manage-data/splunk-distribution-of-the-opentelemetry-collector/get-started-with-the-splunk-distribution-of-the-opentelemetry-collector/collector-for-linux/collect-logs-with-the-collector-for-linux) or [Windows](https://help.splunk.com/en/splunk-observability-cloud/manage-data/splunk-distribution-of-the-opentelemetry-collector/get-started-with-the-splunk-distribution-of-the-opentelemetry-collector/collector-for-windows/collect-logs-with-the-collector-for-windows).
 
 ## Install the Collector
 
@@ -45,7 +44,7 @@ For Kubernetes, start with the [Splunk OpenTelemetry Collector Helm chart](https
 
 ## Next steps
 
-- [Collect logs on Linux](docs/getting-started/linux-logs.md) or [Windows](docs/getting-started/windows-logs.md)
+- [Collect logs on Linux](https://help.splunk.com/en/splunk-observability-cloud/manage-data/splunk-distribution-of-the-opentelemetry-collector/get-started-with-the-splunk-distribution-of-the-opentelemetry-collector/collector-for-linux/collect-logs-with-the-collector-for-linux) or [Windows](https://help.splunk.com/en/splunk-observability-cloud/manage-data/splunk-distribution-of-the-opentelemetry-collector/get-started-with-the-splunk-distribution-of-the-opentelemetry-collector/collector-for-windows/collect-logs-with-the-collector-for-windows)
 - [Monitor the Collector](https://docs.splunk.com/observability/en/gdi/opentelemetry/opentelemetry.html#otel-monitoring)
 - [Troubleshoot common issues](https://help.splunk.com/en/splunk-observability-cloud/manage-data/splunk-distribution-of-the-opentelemetry-collector/get-started-with-the-splunk-distribution-of-the-opentelemetry-collector/troubleshooting)
 - Review [security](https://docs.splunk.com/Observability/gdi/opentelemetry/security.html) and [sizing](https://docs.splunk.com/Observability/gdi/opentelemetry/sizing.html) before production deployment
@@ -75,8 +74,6 @@ For version-specific configuration and package migration guidance, see the [upgr
 ## Using the upstream OpenTelemetry Collector
 
 The upstream [contrib distribution](https://github.com/open-telemetry/opentelemetry-collector-contrib) can be used instead, but does not include this distribution's packaging, configuration sources, or all capabilities included in this distribution. Splunk provides best-effort support for upstream Collector deployments. See the [upstream example configuration](https://github.com/signalfx/splunk-otel-collector/blob/main/cmd/otelcol/config/collector/upstream_agent_config.yaml) for infrastructure correlation settings.
-
-<!--PRODUCT_DOCS-->
 
 ## License
 

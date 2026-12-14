@@ -27,20 +27,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Match the collector cross-compile targets in build-and-test.yml.
+        # Representative platforms across Linux, macOS, and Windows.
         platform:
-          - aix_ppc64
-          - darwin_amd64
-          - darwin_arm64
-          - freebsd_amd64
           - linux_amd64
-          - linux_arm64
-          - linux_ppc64le
-          - linux_s390x
-          - solaris_amd64
+          - darwin_arm64
           - windows_386
-          - windows_amd64
-          - windows_arm64
     env:
       PLATFORM: ${{ matrix.platform }}
       ARTIFACT_NAME: otelcol_baseline_${{ matrix.platform }}
@@ -71,15 +62,6 @@ jobs:
           echo "::group::Go build information"
           go version -m "$binary"
           echo "::endgroup::"
-
-      - name: Upload baseline executable
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ${{ env.ARTIFACT_NAME }}
-          retention-days: 7
-          path: bin/${{ env.ARTIFACT_NAME }}${{ startsWith(matrix.platform, 'windows_') && '.exe' || '' }}
-          if-no-files-found: error
-          overwrite: true
 
       - name: Upload baseline size
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

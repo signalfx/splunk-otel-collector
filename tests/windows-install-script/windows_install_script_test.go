@@ -88,6 +88,64 @@ func TestUpgradeAndUninstallFromNonMachineWideVersion(t *testing.T) {
 	verifyZeroConfigResourceAttributes(t, 0, "deployment.environment.name=test")
 }
 
+func TestInstallPlatformOnlyWithSupervisor(t *testing.T) {
+	t.Setenv("VERIFY_ACCESS_TOKEN", "false")
+	requireNoPendingFileOperations(t)
+
+	scm, err := mgr.Connect()
+	require.NoError(t, err)
+	defer scm.Disconnect()
+
+	const (
+		platformURL           = "https://splunk.example.com:8088/services/collector"
+		platformToken         = "test-hec-token"
+		platformLogsIndex     = "test-logs-index"
+		platformOpAMPToken    = "test-platform-opamp-token"
+		platformOpAMPEndpoint = "https://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel"
+	)
+	installCollectorWithoutAccessToken(
+		t,
+		getFilePathFromEnvVar(t, "INSTALL_SCRIPT_PATH"),
+		"",
+		getFilePathFromEnvVar(t, "MSI_COLLECTOR_PATH"),
+		"-msi_public_properties",
+		fmt.Sprintf(
+			"'SPLUNK_PLATFORM_URL=%s SPLUNK_PLATFORM_TOKEN=%s SPLUNK_PLATFORM_LOGS_INDEX=%s SPLUNK_OPAMP_SUPERVISOR_ENABLED=true SPLUNK_PLATFORM_OPAMP_TOKEN=%s'",
+			platformURL,
+			platformToken,
+			platformLogsIndex,
+			platformOpAMPToken,
+		),
+	)
+
+	verifyServiceExists(t, scm)
+	verifyServiceState(t, scm, svc.Running)
+	verifyServiceRunningWithProcess(t, scm, "opampsupervisor.exe")
+	verifyServiceEnvironmentContains(t,
+		"SPLUNK_OPAMP_SUPERVISOR_ENABLED=true",
+		"SPLUNK_PLATFORM_URL="+platformURL,
+		"SPLUNK_PLATFORM_TOKEN="+platformToken,
+		"SPLUNK_PLATFORM_LOGS_INDEX="+platformLogsIndex,
+		"SPLUNK_PLATFORM_OPAMP_TOKEN="+platformOpAMPToken,
+	)
+	verifySupervisorConfigFiles(t)
+
+	supervisorConfigPath := filepath.Join(
+		os.Getenv("PROGRAMDATA"), "Splunk", "OpenTelemetry Collector", "supervisor", "supervisor_config.yaml",
+	)
+	supervisorConfig, err := os.ReadFile(supervisorConfigPath)
+	require.NoError(t, err)
+	require.Contains(t, string(supervisorConfig), platformOpAMPEndpoint)
+	runtimeConfigPath := filepath.Join(
+		os.Getenv("PROGRAMDATA"), "Splunk", "OpenTelemetry Collector", "supervisor", "supervisor_runtime_config.yaml",
+	)
+	runtimeConfig, err := os.ReadFile(runtimeConfigPath)
+	require.NoError(t, err)
+	require.Contains(t, string(runtimeConfig), "splunk_logs_config_windows.yaml")
+
+	uninstallCollector(t)
+}
+
 func TestUpgradeAndRollbackSupervisorMode(t *testing.T) {
 	t.Setenv("VERIFY_ACCESS_TOKEN", "false")
 	requireNoPendingFileOperations(t)
@@ -165,13 +223,23 @@ func TestUpgradeAndRollbackSupervisorMode(t *testing.T) {
 }
 
 func installCollector(t *testing.T, installScriptPath, version, msiPath string, extraArgs ...string) {
+	installCollectorWithAccessToken(t, installScriptPath, version, msiPath, true, extraArgs...)
+}
+
+func installCollectorWithoutAccessToken(t *testing.T, installScriptPath, version, msiPath string, extraArgs ...string) {
+	installCollectorWithAccessToken(t, installScriptPath, version, msiPath, false, extraArgs...)
+}
+
+func installCollectorWithAccessToken(t *testing.T, installScriptPath, version, msiPath string, includeAccessToken bool, extraArgs ...string) {
 	t.Helper()
 	require.False(t, version == "" && msiPath == "", "Either version or msiPath must be provided")
 	require.False(t, version != "" && msiPath != "", "Only one of version or msiPath should be provided")
 	args := []string{
 		"-ExecutionPolicy", "Bypass",
 		"-Command", "& " + installScriptPath,
-		"-access_token", "fake-token",
+	}
+	if includeAccessToken {
+		args = append(args, "-access_token", "fake-token")
 	}
 	args = append(args, extraArgs...)
 

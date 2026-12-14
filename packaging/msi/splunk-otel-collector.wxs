@@ -63,6 +63,7 @@
       <Property Id="SPLUNK_OPAMP_SUPERVISOR_ENABLED" Secure="yes" />
       <Property Id="SPLUNK_PLATFORM_URL" Secure="yes" />
       <Property Id="SPLUNK_PLATFORM_TOKEN" Secure="yes" Hidden="yes" />
+      <Property Id="SPLUNK_PLATFORM_OPAMP_TOKEN" Secure="yes" Hidden="yes" />
       <Property Id="SPLUNK_PLATFORM_LOGS_INDEX" Secure="yes" />
       <Property Id="SPLUNK_PLATFORM_METRICS_INDEX" Secure="yes" />
 
@@ -70,6 +71,9 @@
       <Launch Condition="NOT SPLUNK_PLATFORM_TOKEN OR SPLUNK_PLATFORM_URL" Message="SPLUNK_PLATFORM_URL is required when SPLUNK_PLATFORM_TOKEN is set." />
       <Launch Condition="NOT SPLUNK_PLATFORM_LOGS_INDEX OR SPLUNK_PLATFORM_URL" Message="SPLUNK_PLATFORM_URL is required when SPLUNK_PLATFORM_LOGS_INDEX is set." />
       <Launch Condition="NOT SPLUNK_PLATFORM_METRICS_INDEX OR SPLUNK_PLATFORM_URL" Message="SPLUNK_PLATFORM_URL is required when SPLUNK_PLATFORM_METRICS_INDEX is set." />
+      <Launch Condition="NOT SPLUNK_PLATFORM_OPAMP_TOKEN OR SPLUNK_PLATFORM_URL" Message="SPLUNK_PLATFORM_URL is required when SPLUNK_PLATFORM_OPAMP_TOKEN is set." />
+      <Launch Condition="NOT SPLUNK_PLATFORM_OPAMP_TOKEN OR SPLUNK_OPAMP_SUPERVISOR_ENABLED" Message="SPLUNK_OPAMP_SUPERVISOR_ENABLED is required when SPLUNK_PLATFORM_OPAMP_TOKEN is set." />
+      <Launch Condition="NOT SPLUNK_OPAMP_SUPERVISOR_ENABLED OR SPLUNK_ACCESS_TOKEN OR (SPLUNK_PLATFORM_URL AND SPLUNK_PLATFORM_OPAMP_TOKEN)" Message="An access token or a Platform URL and SPLUNK_PLATFORM_OPAMP_TOKEN are required to enable the Supervisor." />
       <Launch Condition="NOT SPLUNK_PLATFORM_URL OR SPLUNK_SETUP_COLLECTOR_MODE&lt;&gt;&quot;gateway&quot;" Message="Splunk Platform ingestion is not supported in gateway mode." />
       <Launch Condition="NOT SPLUNK_SERVICE_ACCOUNT_TYPE OR SPLUNK_SERVICE_ACCOUNT_TYPE=&quot;virtual&quot; OR SPLUNK_SERVICE_ACCOUNT_TYPE=&quot;localsystem&quot;" Message="SPLUNK_SERVICE_ACCOUNT_TYPE must be empty, 'virtual', or 'localsystem'." />
 

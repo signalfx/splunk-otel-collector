@@ -23,6 +23,31 @@ Pass your HEC token, endpoint URL, and target index to the installer. Log collec
 }
 ```
 
+To manage a Platform-only Collector with the OpAMP Supervisor, also set the Supervisor property and separate
+agent-management bearer token in `msi_public_properties`. HTTPS is recommended because the bearer token is sent with
+the OpAMP connection:
+
+```Powershell
+& {
+  Set-ExecutionPolicy Bypass -Scope Process -Force
+  $script = (New-Object System.Net.WebClient).DownloadString('https://dl.observability.splunkcloud.com/splunk-otel-collector.ps1')
+  $params = @{
+    msi_public_properties = "SPLUNK_PLATFORM_URL=https://<your-splunk-host>:8088/services/collector " +
+      "SPLUNK_PLATFORM_TOKEN=<your-hec-token> SPLUNK_PLATFORM_LOGS_INDEX=<your-index> " +
+      "SPLUNK_OPAMP_SUPERVISOR_ENABLED=true " +
+      "SPLUNK_PLATFORM_OPAMP_TOKEN=<your-agent-management-bearer-token>"
+  }
+  & ([scriptblock]::Create($script)) @params
+}
+```
+
+The installer derives the OpAMP endpoint from the Platform URL, using its scheme, the host on port `8089`, and the
+`/services/tenant/agent-management/v2/opamp/otel` path. For an existing Platform-only installation, rerun the
+installer to upgrade the Collector with the existing Platform URL and HEC token, plus
+`SPLUNK_OPAMP_SUPERVISOR_ENABLED=true` and `SPLUNK_PLATFORM_OPAMP_TOKEN` in `msi_public_properties`.
+When using HTTPS, ensure the agent-management certificate chains to a CA trusted by Windows and is valid for the
+agent-management host name.
+
 To also send metrics and traces to Splunk Observability Cloud at the same time, include your O11y access token and realm:
 
 ```Powershell
@@ -41,11 +66,14 @@ To also send metrics and traces to Splunk Observability Cloud at the same time, 
 
 ## Installer options
 
-| **Option**                           | **Description**                                                                        |
-|--------------------------------------|----------------------------------------------------------------------------------------|
-| `SPLUNK_PLATFORM_URL <url>`          | Required. HEC endpoint URL, e.g. `https://splunk.example.com:8088/services/collector`. |
-| `SPLUNK_PLATFORM_TOKEN <token>`      | Required. HEC token for authenticating to the HEC endpoint.                            |
-| `SPLUNK_PLATFORM_LOGS_INDEX <index>` | Recommended. Index to send logs to.                                                    |
+| **MSI property**                        | **Description**                                                                        |
+|-----------------------------------------|----------------------------------------------------------------------------------------|
+| `SPLUNK_PLATFORM_URL=<url>`             | Required. HEC endpoint URL, e.g. `https://splunk.example.com:8088/services/collector`. |
+| `SPLUNK_PLATFORM_TOKEN=<token>`         | Required. HEC token for authenticating to the HEC endpoint.                            |
+| `SPLUNK_PLATFORM_LOGS_INDEX=<index>`    | Recommended. Index to send logs to.                                                    |
+| `SPLUNK_PLATFORM_METRICS_INDEX=<index>` | Optional. Index to send metrics to.                                                    |
+| `SPLUNK_OPAMP_SUPERVISOR_ENABLED=true`  | Manage the Collector with the OpAMP Supervisor.                                        |
+| `SPLUNK_PLATFORM_OPAMP_TOKEN=<token>`   | Bearer token for Platform agent management; requires Supervisor and Platform URL.      |
 
 > **Note:** If you omit `SPLUNK_PLATFORM_LOGS_INDEX`, the `SPLUNK_PLATFORM_LOGS_INDEX` variable is not set in the collector's ENVIRONMENT registry entry. The collector then resolves the index to an empty string and omits it from the HEC payload, leaving Splunk to route events to the HEC token's default index. If the token has no default index configured, events are rejected silently with no error visible in the collector logs. To avoid data loss, always specify `SPLUNK_PLATFORM_LOGS_INDEX` or ensure the HEC token has a default index set in Splunk.
 

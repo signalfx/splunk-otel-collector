@@ -129,8 +129,12 @@
     .\install.ps1 -preserve_prev_default_config $true
 .PARAMETER with_supervisor
     (OPTIONAL) Whether to manage the Splunk OpenTelemetry Collector with OpAMP Supervisor (default: false).
+    Requires an access_token for Observability Cloud, or SPLUNK_PLATFORM_URL and SPLUNK_PLATFORM_OPAMP_TOKEN in
+    msi_public_properties for a Platform-only installation.
     .EXAMPLE
     .\install.ps1 -access_token "ACCESSTOKEN" -with_supervisor $true
+    .EXAMPLE
+    .\install.ps1 -with_supervisor $true -msi_public_properties 'SPLUNK_PLATFORM_URL=https://splunk.example.com:8088/services/collector SPLUNK_PLATFORM_TOKEN=HECTOKEN SPLUNK_PLATFORM_OPAMP_TOKEN=OPAMPTOKEN'
 .PARAMETER uninstall_collector
     (OPTIONAL) Uninstalls the Splunk OpenTelemetry Collector if it is already installed and then exits the script.
     .EXAMPLE
@@ -511,8 +515,18 @@ else {
 echo 'Checking execution policy'
 check_policy
 
-if ($with_supervisor -And !$PSBoundParameters.ContainsKey("access_token")) {
-    throw "The -access_token parameter is required when -with_supervisor is true."
+$hasPlatformOpAMPToken = $msi_public_properties -match "(^|\s)SPLUNK_PLATFORM_OPAMP_TOKEN=\S+"
+$hasPlatformURL = $msi_public_properties -match "(^|\s)SPLUNK_PLATFORM_URL=\S+"
+if ($with_supervisor -And [string]::IsNullOrWhiteSpace($access_token) -And (!$hasPlatformOpAMPToken -Or !$hasPlatformURL)) {
+    throw "When -with_supervisor is true, provide -access_token or both SPLUNK_PLATFORM_URL and SPLUNK_PLATFORM_OPAMP_TOKEN in -msi_public_properties."
+}
+$platformURLMatch = [regex]::Match($msi_public_properties, "(?:^|\s)SPLUNK_PLATFORM_URL=(?<url>\S+)")
+if ($platformURLMatch.Success) {
+    $parsedPlatformURL = $null
+    $platformURL = $platformURLMatch.Groups["url"].Value
+    if (![Uri]::TryCreate($platformURL, [UriKind]::Absolute, [ref]$parsedPlatformURL) -or $parsedPlatformURL.Scheme -notin @("http", "https")) {
+        throw "SPLUNK_PLATFORM_URL in -msi_public_properties must be an absolute HTTP or HTTPS URL."
+    }
 }
 
 if (-not (Get-Service -Name $service_name -ErrorAction SilentlyContinue)) {

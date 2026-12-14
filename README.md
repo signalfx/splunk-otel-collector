@@ -36,8 +36,8 @@ For logs on Splunk Cloud or Splunk Enterprise, see [Collect logs on Linux](docs/
 
 For a single host, use the installer script for your operating system:
 
-- [Linux installer](docs/getting-started/linux-installer.md)
-- [Windows installer](docs/getting-started/windows-installer.md)
+- [Linux installer](https://help.splunk.com/en/splunk-observability-cloud/manage-data/splunk-distribution-of-the-opentelemetry-collector/get-started-with-the-splunk-distribution-of-the-opentelemetry-collector/collector-for-linux/install-the-collector-for-linux-script)
+- [Windows installer](https://help.splunk.com/en/splunk-observability-cloud/manage-data/splunk-distribution-of-the-opentelemetry-collector/get-started-with-the-splunk-distribution-of-the-opentelemetry-collector/collector-for-windows/install-the-collector-for-windows-script)
 
 Before you begin, have a [Splunk access token](https://docs.splunk.com/observability/admin/authentication/authentication-tokens/org-tokens.html) and your [Splunk realm](https://dev.splunk.com/observability/docs/realms_in_endpoints/) ready. The platform guides walk through installation and configuration.
 
@@ -47,7 +47,7 @@ For Kubernetes, start with the [Splunk OpenTelemetry Collector Helm chart](https
 
 - [Collect logs on Linux](docs/getting-started/linux-logs.md) or [Windows](docs/getting-started/windows-logs.md)
 - [Monitor the Collector](https://docs.splunk.com/observability/en/gdi/opentelemetry/opentelemetry.html#otel-monitoring)
-- [Troubleshoot common issues](docs/troubleshooting.md)
+- [Troubleshoot common issues](https://help.splunk.com/en/splunk-observability-cloud/manage-data/splunk-distribution-of-the-opentelemetry-collector/get-started-with-the-splunk-distribution-of-the-opentelemetry-collector/troubleshooting)
 - Review [security](https://docs.splunk.com/Observability/gdi/opentelemetry/security.html) and [sizing](https://docs.splunk.com/Observability/gdi/opentelemetry/sizing.html) before production deployment
 
 ## Deployment options
@@ -56,11 +56,11 @@ The Collector supports the following deployment methods:
 
 - Kubernetes: [Helm](https://github.com/signalfx/splunk-otel-collector-chart) (recommended), [Operator](https://github.com/signalfx/splunk-otel-collector-operator), or [YAML examples](https://github.com/signalfx/splunk-otel-collector-chart/tree/main/examples)
 - [HashiCorp Nomad](./deployments/nomad)
-- Linux: [Installer script](./docs/getting-started/linux-installer.md), [manual packages and Docker](./docs/getting-started/linux-manual.md), or configuration management with [Ansible](https://galaxy.ansible.com/ui/repo/published/signalfx/splunk_otel_collector/), [Chef](https://supermarket.chef.io/cookbooks/splunk_otel_collector), [Puppet](https://forge.puppet.com/modules/signalfx/splunk_otel_collector), or [Salt](https://github.com/signalfx/splunk-otel-collector/tree/main/deployments/salt)
-- Windows: [Installer script](./docs/getting-started/windows-installer.md), [manual installation](./docs/getting-started/windows-manual.md), or configuration management with [Ansible](https://galaxy.ansible.com/ui/repo/published/signalfx/splunk_otel_collector/), [Chef](https://supermarket.chef.io/cookbooks/splunk_otel_collector), or [Puppet](https://forge.puppet.com/modules/signalfx/splunk_otel_collector)
+- Linux: [Installer script](https://help.splunk.com/en/splunk-observability-cloud/manage-data/splunk-distribution-of-the-opentelemetry-collector/get-started-with-the-splunk-distribution-of-the-opentelemetry-collector/collector-for-linux/install-the-collector-for-linux-script), [manual packages and Docker](https://help.splunk.com/en/splunk-observability-cloud/manage-data/splunk-distribution-of-the-opentelemetry-collector/get-started-with-the-splunk-distribution-of-the-opentelemetry-collector/collector-for-linux/install-the-collector-for-linux-manual), or configuration management with [Ansible](https://galaxy.ansible.com/ui/repo/published/signalfx/splunk_otel_collector/), [Chef](https://supermarket.chef.io/cookbooks/splunk_otel_collector), [Puppet](https://forge.puppet.com/modules/signalfx/splunk_otel_collector), or [Salt](https://github.com/signalfx/splunk-otel-collector/tree/main/deployments/salt)
+- Windows: [Installer script](https://help.splunk.com/en/splunk-observability-cloud/manage-data/splunk-distribution-of-the-opentelemetry-collector/get-started-with-the-splunk-distribution-of-the-opentelemetry-collector/collector-for-windows/install-the-collector-for-windows-script), [manual installation](https://help.splunk.com/en/splunk-observability-cloud/manage-data/splunk-distribution-of-the-opentelemetry-collector/get-started-with-the-splunk-distribution-of-the-opentelemetry-collector/collector-for-windows/install-the-collector-for-windows-manually), or configuration management with [Ansible](https://galaxy.ansible.com/ui/repo/published/signalfx/splunk_otel_collector/), [Chef](https://supermarket.chef.io/cookbooks/splunk_otel_collector), or [Puppet](https://forge.puppet.com/modules/signalfx/splunk_otel_collector)
 - [Heroku](https://github.com/signalfx/splunk-otel-collector-heroku#getting-started)
 
-See [Architecture](docs/architecture.md) for deployment patterns and the [examples](./examples) directory for additional use cases.
+See [Architecture](https://help.splunk.com/en/splunk-observability-cloud/manage-data/splunk-distribution-of-the-opentelemetry-collector/get-started-with-the-splunk-distribution-of-the-opentelemetry-collector/get-started-understand-and-use-the-collector/deployment-modes) for deployment patterns and the [examples](./examples) directory for additional use cases.
 
 ## Configuration and components
 

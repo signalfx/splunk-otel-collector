@@ -175,9 +175,10 @@ and [monitoring Collector status](https://help.splunk.com/en/splunk-enterprise/a
 
 To enable the Supervisor on an existing Platform-only installation, use Collector 0.167.0 or later. On Linux, after
 upgrading, set `SPLUNK_OPAMP_SUPERVISOR_ENABLED=true` and `SPLUNK_PLATFORM_OPAMP_TOKEN=<token>` in
-`/etc/otel/collector/splunk-otel-collector.conf` and restart the service. On Windows, rerun the installer with the
-existing Platform URL and HEC token, `-with_supervisor $true`, and `SPLUNK_PLATFORM_OPAMP_TOKEN=<token>` in
-`-msi_public_properties`. The Platform URL supplies the scheme and host for the OpAMP endpoint. See the
+`/etc/otel/collector/splunk-otel-collector.conf` and restart the service. On Windows, after upgrading, add
+`SPLUNK_OPAMP_SUPERVISOR_ENABLED=true` and `SPLUNK_PLATFORM_OPAMP_TOKEN=<token>` to the `Environment` value under
+`HKLM:\SYSTEM\CurrentControlSet\Services\splunk-otel-collector`, preserve the existing `SPLUNK_PLATFORM_URL`, and
+restart the service. The Platform URL supplies the scheme and host for the OpAMP endpoint. See the
 [Linux log collection guide](docs/getting-started/linux-logs.md) and
 [Windows log collection guide](docs/getting-started/windows-logs.md) for details.
 

@@ -67,7 +67,7 @@ injector](https://github.com/open-telemetry/opentelemetry-injector) (`libotelinj
   - Salt module is published with the merge of the `libotelinject.so` [migration](https://github.com/signalfx/splunk-otel-collector/pull/7581) 
 
 
-See the [instrumentation README](instrumentation/README.md) for full activation and configuration details.
+See the [instrumentation README](../instrumentation/README.md) for full activation and configuration details.
 
 ### From 0.158.0 to 0.159.0
 

@@ -237,28 +237,27 @@ merge_entries_by_category() {
         local has_entries=false
 
         # Add Splunk entries for this category
-        if [ -s "$splunk_dir/$category" ]; then
+        if [ -f "$splunk_dir/$category" ]; then
             category_content+="$(cat "$splunk_dir/$category")"
             has_entries=true
         fi
 
         # Add Core entries for this category
-        if [ -s "$core_dir/$category" ]; then
-            [ -n "$category_content" ] && category_content+=$'\n\n'
+        if [ -f "$core_dir/$category" ]; then
+            [ -n "$category_content" ] && category_content+=$'\n'
             category_content+="$(cat "$core_dir/$category")"
             has_entries=true
         fi
 
         # Add Contrib entries for this category
-        if [ -s "$contrib_dir/$category" ]; then
-            [ -n "$category_content" ] && category_content+=$'\n\n'
+        if [ -f "$contrib_dir/$category" ]; then
+            [ -n "$category_content" ] && category_content+=$'\n'
             category_content+="$(cat "$contrib_dir/$category")"
             has_entries=true
         fi
 
         # If we have entries for this category, add the header and content
-        # Keep the new-components heading even when it has no entries.
-        if [ "$has_entries" = true ] || [ "$category" = "new_components" ]; then
+        if [ "$has_entries" = true ]; then
             [ -n "$result" ] && result+=$'\n'
             case "$category" in
                 "breaking")

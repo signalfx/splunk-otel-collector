@@ -151,6 +151,7 @@ func TestRetrieveIAMCredentialsFromContainer(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("AWS_CONFIG_FILE", dir+"/config")
 	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", dir+"/credentials")
+	t.Setenv("AWS_SDK_LOAD_CONFIG", "")
 	t.Setenv("AWS_REGION", "us-east-1")
 	t.Setenv("AWS_ROLE_ARN", "arn:aws:iam::123456789012:role/vault")
 	t.Setenv("AWS_ROLE_SESSION_NAME", "vault-test")
@@ -161,6 +162,40 @@ func TestRetrieveIAMCredentialsFromContainer(t *testing.T) {
 	}))
 	t.Cleanup(metadata.Close)
 	t.Setenv("AWS_CONTAINER_CREDENTIALS_FULL_URI", metadata.URL)
+
+	t.Run("shared config credential precedence", func(t *testing.T) {
+		t.Setenv("AWS_ROLE_ARN", "")
+		configPath := filepath.Join(t.TempDir(), "config")
+		t.Setenv("AWS_CONFIG_FILE", configPath)
+		require.NoError(t, os.WriteFile(configPath, []byte("[default]\naws_access_key_id = CONFIGKEY\naws_secret_access_key = fake-config-key\n"), 0o600))
+
+		for _, tt := range []struct {
+			name        string
+			loadConfig  string
+			accessKeyID string
+		}{
+			{"unset", "", "BASEKEY"},
+			{"disabled", "false", "BASEKEY"},
+			{"enabled", "true", "CONFIGKEY"},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				t.Setenv("AWS_SDK_LOAD_CONFIG", tt.loadConfig)
+				creds, err := retrieveIAMCredentials(t.Context())
+				require.NoError(t, err)
+				require.Equal(t, tt.accessKeyID, creds.AccessKeyID)
+			})
+		}
+
+		t.Run("disabled still reads the shared credentials file", func(t *testing.T) {
+			t.Setenv("AWS_SDK_LOAD_CONFIG", "false")
+			credentialsPath := filepath.Join(t.TempDir(), "credentials")
+			t.Setenv("AWS_SHARED_CREDENTIALS_FILE", credentialsPath)
+			require.NoError(t, os.WriteFile(credentialsPath, []byte("[default]\naws_access_key_id = SHAREDKEY\naws_secret_access_key = fake-shared-key\n"), 0o600))
+			creds, err := retrieveIAMCredentials(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, "SHAREDKEY", creds.AccessKeyID)
+		})
+	})
 
 	t.Run("missing optional profile", func(t *testing.T) {
 		t.Setenv("AWS_PROFILE", "missing")
@@ -183,6 +218,17 @@ func TestRetrieveIAMCredentialsFromContainer(t *testing.T) {
 		t.Run("container credentials", func(t *testing.T) {
 			t.Setenv("AWS_SDK_LOAD_CONFIG", "false")
 			t.Setenv("AWS_ROLE_ARN", "")
+			creds, err := retrieveIAMCredentials(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, "BASEKEY", creds.AccessKeyID)
+		})
+
+		t.Run("disabled config file is ignored during fallback", func(t *testing.T) {
+			t.Setenv("AWS_SDK_LOAD_CONFIG", "false")
+			t.Setenv("AWS_ROLE_ARN", "")
+			configPath := filepath.Join(t.TempDir(), "config")
+			t.Setenv("AWS_CONFIG_FILE", configPath)
+			require.NoError(t, os.WriteFile(configPath, []byte("[malformed\n"), 0o600))
 			creds, err := retrieveIAMCredentials(t.Context())
 			require.NoError(t, err)
 			require.Equal(t, "BASEKEY", creds.AccessKeyID)
@@ -254,6 +300,7 @@ func TestRetrieveIAMCredentialsFromContainer(t *testing.T) {
 		require.NoError(t, os.WriteFile(path, []byte(profile), 0o600))
 		t.Setenv("AWS_CONFIG_FILE", path)
 		t.Setenv("AWS_PROFILE", "vault")
+		t.Setenv("AWS_SDK_LOAD_CONFIG", "true")
 		creds, err = retrieveIAMCredentials(t.Context())
 		require.NoError(t, err)
 		require.Equal(t, "ROLEKEY", creds.AccessKeyID)
@@ -351,6 +398,7 @@ func TestRetrieveIAMCredentialsFromContainer(t *testing.T) {
 			require.NoError(t, os.WriteFile(path, []byte(profile), 0o600))
 			t.Setenv("AWS_CONFIG_FILE", path)
 			t.Setenv("AWS_PROFILE", "vault")
+			t.Setenv("AWS_SDK_LOAD_CONFIG", "true")
 			t.Setenv("AWS_WEB_IDENTITY_TOKEN_FILE", "")
 			creds, err := retrieveIAMCredentials(t.Context())
 			require.NoError(t, err)
@@ -683,10 +731,12 @@ func TestVaultIAMSTSHostInvalidConfiguration(t *testing.T) {
 			require.ErrorContains(t, err, "load AWS shared profile")
 			require.NotContains(t, err.Error(), secret)
 
-			t.Setenv("AWS_SDK_LOAD_CONFIG", "false")
-			_, err = retrieveIAMCredentials(t.Context())
-			require.ErrorContains(t, err, "load AWS configuration")
-			require.NotContains(t, err.Error(), secret)
+			if envKey == "AWS_SHARED_CREDENTIALS_FILE" {
+				t.Setenv("AWS_SDK_LOAD_CONFIG", "false")
+				_, err = retrieveIAMCredentials(t.Context())
+				require.ErrorContains(t, err, "load AWS configuration")
+				require.NotContains(t, err.Error(), secret)
+			}
 		})
 	}
 }

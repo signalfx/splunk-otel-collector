@@ -137,6 +137,12 @@ func retrieveIAMCredentials(ctx context.Context) (aws.Credentials, error) {
 			}
 		}),
 	}
+	loadSharedConfig := vaultIAMUsesSharedConfig()
+	if !loadSharedConfig {
+		// SDK v2 loads the shared config file by default. Keep the legacy opt-in
+		// without disabling the separate shared credentials file.
+		loadOptions = append(loadOptions, config.WithSharedConfigFiles([]string{}))
+	}
 	useEnvWebIdentity := !env.Credentials.HasKeys() && env.WebIdentityTokenFilePath != ""
 	if useEnvWebIdentity {
 		// The previous chain looked for static keys in the credentials file before
@@ -157,11 +163,12 @@ func retrieveIAMCredentials(ctx context.Context) (aws.Credentials, error) {
 	cfg, err := config.LoadDefaultConfig(ctx, loadOptions...)
 	if err != nil {
 		var missingProfile config.SharedConfigProfileNotExistError
-		if vaultIAMUsesSharedConfig() || !errors.As(err, &missingProfile) || missingProfile.Profile != env.SharedConfigProfile {
+		if loadSharedConfig || !errors.As(err, &missingProfile) || missingProfile.Profile != env.SharedConfigProfile {
 			return aws.Credentials{}, errLoadAWSConfig
 		}
 		// The SDK can also report a missing profile for an invalid INI section.
-		if _, profileErr := readVaultIAMSTSSharedSettings(); profileErr != nil {
+		credentialsPath := cmp.Or(env.SharedCredentialsFile, config.DefaultSharedCredentialsFilename())
+		if _, profileErr := readVaultIAMSTSSharedSettings(credentialsPath); profileErr != nil {
 			return aws.Credentials{}, errLoadAWSConfig
 		}
 		if env.Credentials.HasKeys() {
@@ -420,16 +427,16 @@ func loadVaultIAMSTSSharedSettings() (vaultIAMSTSSharedSettings, error) {
 	if !vaultIAMUsesSharedConfig() {
 		return vaultIAMSTSSharedSettings{}, nil
 	}
-	return readVaultIAMSTSSharedSettings()
-}
-
-func readVaultIAMSTSSharedSettings() (vaultIAMSTSSharedSettings, error) {
-	var settings vaultIAMSTSSharedSettings
-	profile := cmp.Or(os.Getenv("AWS_PROFILE"), os.Getenv("AWS_DEFAULT_PROFILE"), config.DefaultSharedConfigProfile)
-	for _, path := range []string{
+	return readVaultIAMSTSSharedSettings(
 		cmp.Or(os.Getenv("AWS_CONFIG_FILE"), config.DefaultSharedConfigFilename()),
 		cmp.Or(os.Getenv("AWS_SHARED_CREDENTIALS_FILE"), config.DefaultSharedCredentialsFilename()),
-	} {
+	)
+}
+
+func readVaultIAMSTSSharedSettings(paths ...string) (vaultIAMSTSSharedSettings, error) {
+	var settings vaultIAMSTSSharedSettings
+	profile := cmp.Or(os.Getenv("AWS_PROFILE"), os.Getenv("AWS_DEFAULT_PROFILE"), config.DefaultSharedConfigProfile)
+	for _, path := range paths {
 		file, err := ini.LoadSources(ini.LoadOptions{Loose: true, AllowNestedValues: true}, path)
 		if err != nil {
 			// INI parse errors can include lines containing keys or tokens.

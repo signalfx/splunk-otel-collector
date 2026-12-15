@@ -10,6 +10,7 @@ require (
 	github.com/signalfx/golib/v3 v3.5.0
 	github.com/signalfx/signalfx-agent v1.0.1-0.20230104182534-9eee411fe305
 	github.com/signalfx/splunk-otel-collector/pkg/extension/smartagentextension v0.166.0
+	github.com/signalfx/splunk-otel-collector/pkg/redact v0.166.0
 	github.com/sirupsen/logrus v1.10.2
 	github.com/stretchr/testify v1.12.1
 	go.opentelemetry.io/collector/component v1.72.0
@@ -229,5 +230,6 @@ replace (
 	github.com/influxdata/telegraf => github.com/signalfx/telegraf v0.10.2-0.20250228233359-931557f78bed
 	github.com/signalfx/signalfx-agent => ../../../internal/signalfx-agent
 	github.com/signalfx/splunk-otel-collector/pkg/extension/smartagentextension => ./../../extension/smartagentextension
+	github.com/signalfx/splunk-otel-collector/pkg/redact => ./../../redact
 	github.com/signalfx/splunk-otel-collector/tests => ../../../tests
 )

@@ -130,15 +130,3 @@ The provider merges system and enabled app configuration before applying default
 supplied in the stanza take precedence over inherited defaults. See the
 [parity test instructions](../../tests/parity/README.md) for the fixture layout and how to regenerate
 verified results.
-
-### Stanzas requiring a UF release check
-
-- `[http]` and `[http://<name>]` configure HEC ingress on supported Splunk Enterprise roles. The UF
-  source shares launcher code with those roles, so runtime activation needs verification for the UF
-  releases under test. [HEC deployment documentation][hec-deployment].
-- `[remote_queue:<name>]` and `[cloud_processor_smartbus_queue:<type>:<name>]` are shared configuration
-  specifications for queue ingestion. Their processors are in the Enterprise input modules. Confirm with
-  the target UF build before treating either as a UF input.
-
-[hec-deployment]:
-  https://help.splunk.com/en/splunk-enterprise/get-started/get-data-in/9.0/get-data-with-http-event-collector/scale-http-event-collector-with-distributed-deployments

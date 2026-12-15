@@ -402,6 +402,13 @@ func TestDefaultAgentConfig(t *testing.T) {
 						"correlation":        nil,
 						"ingest_url":         "https://ingest.not.real.observability.splunkcloud.com",
 						"sync_host_metadata": true,
+					},
+					"signalfx/metrics": map[string]any{
+						"access_token":       "<redacted>",
+						"api_url":            "https://api.not.real.observability.splunkcloud.com",
+						"correlation":        nil,
+						"ingest_url":         "https://ingest.not.real.observability.splunkcloud.com",
+						"sync_host_metadata": true,
 						"sending_queue": map[string]any{
 							"batch": map[string]any{
 								"partition": map[string]any{
@@ -583,12 +590,12 @@ func TestDefaultAgentConfig(t *testing.T) {
 							"receivers":  []any{"smartagent/processlist"},
 						},
 						"metrics": map[string]any{
-							"exporters":  []any{"signalfx"},
+							"exporters":  []any{"signalfx/metrics"},
 							"processors": []any{"memory_limiter", "transform/limit_histogram_buckets", "resource_detection"},
 							"receivers":  []any{"host_metrics", "otlp"},
 						},
 						"metrics/internal": map[string]any{
-							"exporters":  []any{"signalfx"},
+							"exporters":  []any{"signalfx/metrics"},
 							"processors": []any{"memory_limiter", "resource_detection"},
 							"receivers":  []any{"prometheus/internal"},
 						},

@@ -171,13 +171,19 @@ exporters:
     access_token: "${SPLUNK_ACCESS_TOKEN}"
     api_url: "${SPLUNK_API_URL}"
     ingest_url: "${SPLUNK_INGEST_URL}"
+    # Use instead when sending to gateway
+    #api_url: http://${SPLUNK_GATEWAY_URL}:6060
+    #ingest_url: http://${SPLUNK_GATEWAY_URL}:9943
+    sync_host_metadata: true
+    correlation:
+  signalfx/metrics:
+    access_token: "${SPLUNK_ACCESS_TOKEN}"
+    api_url: "${SPLUNK_API_URL}"
+    ingest_url: "${SPLUNK_INGEST_URL}"
     sending_queue:
       batch:
         partition:
           metadata_keys: [X-SF-Token]
-    # Use instead when sending to gateway
-    #api_url: http://${SPLUNK_GATEWAY_URL}:6060
-    #ingest_url: http://${SPLUNK_GATEWAY_URL}:9943
     sync_host_metadata: true
     correlation:
   # Entities (applicable only if discovery mode is enabled)
@@ -251,7 +257,7 @@ service:
     metrics:
       receivers: [host_metrics, otlp]
       processors: [memory_limiter, transform/limit_histogram_buckets, resource_detection]
-      exporters: [signalfx]
+      exporters: [signalfx/metrics]
       # Use instead when sending to gateway
       #exporters: [otlp_grpc/gateway]
     metrics/internal:
@@ -259,7 +265,7 @@ service:
       processors: [memory_limiter, resource_detection]
       # When sending to gateway, at least one metrics pipeline needs
       # to use signalfx exporter so host metadata gets emitted
-      exporters: [signalfx]
+      exporters: [signalfx/metrics]
     logs/signalfx:
       receivers: [smartagent/processlist]
       processors: [memory_limiter, batch, resource_detection]

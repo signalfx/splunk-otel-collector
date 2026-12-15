@@ -4,13 +4,18 @@ variables:
     description: "Version to release (must be in format v1.2.3)"
   DRY_RUN:
     value: ""
-    description: "Set to 'true' for a dry run on a protected branch. Docker publishes to the dev repositories using the project's Quay and Docker Hub credentials."
-  RECOVER_RELEASE:
-    value: ""
-    description: "Set to 'true' with RELEASE_VERSION to recover a tagged stable release from a fresh pipeline on main."
-  CLEANUP_RELEASE_ATTEMPTS:
-    value: ""
-    description: "Set to 'plan' to preview cleanup of archived release attempts and expired staging tags, or 'apply' to remove them."
+    description: "Set to 'true' to do a dry-run of most jobs, publishing dev images and test packages when appropriate."
+  GO_VERSION: 1.26.12
+  SPLUNKBASE_USERNAME: "srv-prod-gdi-otel"
+  WIN_2019_BASE_IMAGE: mcr.microsoft.com/windows/servercore:ltsc2019
+  WIN_2022_BASE_IMAGE: mcr.microsoft.com/windows/servercore:ltsc2022
+  SPLUNK_OTELCOL_DOWNLOAD_BASE:
+    value: "https://github.com/signalfx/splunk-otel-collector/releases/download"
+    description: 'URL to download artifacts from'
+  BUILD_DIR:
+    value: '${CI_PROJECT_DIR}/build'
+    description: 'in this CI, where builds are stored'
+  CREDS_HELPER_ALLOW_LEGACY: "true"
 
 include:
   - local: .gitlab/collector-pipeline.yml

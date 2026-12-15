@@ -23,6 +23,7 @@ exclude = [
     "https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/receiver/signalfxreceiver", # receiver was removed from main; preserving historical CHANGELOG references
     "https://bugs.mysql.com/*", # Failing with 403 Forbidden. Likely rejecting the user agent
     "https://docs.splunk.com", # is returning 403, ignoring temporarily
+    "https://www.splunk.com/en_us/about-splunk/acquisitions/signalfx.html", # Returns 403 to the CI link checker
     "^http(s)?://localhost",
     "^http(s)?://example.com",
     "^https://dev.mysql.com",
@@ -34,6 +35,9 @@ exclude = [
     "https://www.splunk.com/en_us/products/splunk-cloud-platform.html", # Failing with 403 Forbidden
     "https://www.splunk.com/en_us/form/contributions.html", # Failing with 403 Forbidden
     "https://www.splunk.com/en_us/products/observability.html", # Failing with 403 Forbidden
+    "https://v1-32.docs.kubernetes.io/docs/concepts/storage/volumes/#gcepersistentdisk", # Historical changelog link; versioned docs host fails TLS in CI
+    "https://v1-32.docs.kubernetes.io/docs/concepts/storage/volumes/#awselasticblockstore", # Historical changelog link; versioned docs host fails TLS in CI
+    "https://v1-32.docs.kubernetes.io/docs/concepts/storage/volumes/#glusterfs", # Historical changelog link; versioned docs host fails TLS in CI
 ]
 
 include-fragments = true

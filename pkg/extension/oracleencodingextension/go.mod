@@ -1,6 +1,6 @@
 module github.com/signalfx/splunk-otel-collector/pkg/extension/oracleencodingextension
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/goccy/go-json v0.11.2

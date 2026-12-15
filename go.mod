@@ -1,6 +1,6 @@
 module github.com/signalfx/splunk-otel-collector
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/alecthomas/participle/v2 v2.1.4
@@ -32,12 +32,12 @@ require (
 	github.com/prometheus/common v0.74.0
 	github.com/prometheus/prometheus v0.316.0
 	github.com/shirou/gopsutil/v4 v4.26.10
-	github.com/signalfx/splunk-otel-collector/baseline v0.165.1
-	github.com/signalfx/splunk-otel-collector/pkg/extension/oracleencodingextension v0.165.1
-	github.com/signalfx/splunk-otel-collector/pkg/extension/smartagentextension v0.165.1
-	github.com/signalfx/splunk-otel-collector/pkg/receiver/smartagentreceiver v0.165.1
-	github.com/signalfx/splunk-otel-collector/pkg/splunkconf v0.165.0
-	github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.0.0-00010101000000-000000000000
+	github.com/signalfx/splunk-otel-collector/baseline v0.166.0
+	github.com/signalfx/splunk-otel-collector/pkg/extension/oracleencodingextension v0.166.0
+	github.com/signalfx/splunk-otel-collector/pkg/extension/smartagentextension v0.166.0
+	github.com/signalfx/splunk-otel-collector/pkg/receiver/smartagentreceiver v0.166.0
+	github.com/signalfx/splunk-otel-collector/pkg/splunkconf v0.166.0
+	github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0
 	github.com/spf13/cast v1.10.0
 	github.com/spf13/pflag v1.0.10
 	github.com/stretchr/testify v1.12.1
@@ -172,6 +172,7 @@ require (
 	github.com/containerd/log v0.1.0 // indirect
 	github.com/containerd/platforms v1.0.0-rc.2 // indirect
 	github.com/containerd/ttrpc v1.2.9 // indirect
+	github.com/coreos/go-oidc/v3 v3.21.0 // indirect
 	github.com/coreos/go-systemd/v22 v22.7.0 // indirect
 	github.com/cyphar/filepath-securejoin v0.6.1 // indirect
 	github.com/dennwc/varint v1.0.0 // indirect
@@ -295,6 +296,7 @@ require (
 	github.com/open-telemetry/opentelemetry-collector-contrib/exporter/signalfxexporter v0.166.0 // indirect
 	github.com/open-telemetry/opentelemetry-collector-contrib/exporter/splunkhecexporter v0.166.0 // indirect
 	github.com/open-telemetry/opentelemetry-collector-contrib/extension/ackextension v0.166.0 // indirect
+	github.com/open-telemetry/opentelemetry-collector-contrib/extension/azureauthextension v0.166.0 // indirect
 	github.com/open-telemetry/opentelemetry-collector-contrib/extension/basicauthextension v0.166.0 // indirect
 	github.com/open-telemetry/opentelemetry-collector-contrib/extension/bearertokenauthextension v0.166.0 // indirect
 	github.com/open-telemetry/opentelemetry-collector-contrib/extension/dbauth v0.166.0 // indirect
@@ -416,7 +418,6 @@ require (
 	github.com/open-telemetry/opentelemetry-collector-contrib/receiver/simpleprometheusreceiver v0.166.0 // indirect
 	github.com/open-telemetry/opentelemetry-collector-contrib/receiver/snmpreceiver v0.166.0 // indirect
 	github.com/open-telemetry/opentelemetry-collector-contrib/receiver/snowflakereceiver v0.166.0 // indirect
-	github.com/open-telemetry/opentelemetry-collector-contrib/receiver/solacereceiver v0.166.0 // indirect
 	github.com/open-telemetry/opentelemetry-collector-contrib/receiver/splunkenterprisereceiver v0.166.0 // indirect
 	github.com/open-telemetry/opentelemetry-collector-contrib/receiver/splunkhecreceiver v0.166.0 // indirect
 	github.com/open-telemetry/opentelemetry-collector-contrib/receiver/sqlqueryreceiver v0.166.0 // indirect
@@ -801,9 +802,9 @@ require (
 	go.opentelemetry.io/otel v1.47.1-0.20261112115731-9f099277e0af
 	go.opentelemetry.io/otel/sdk v1.47.1-0.20261112115731-9f099277e0af // indirect
 	go.opentelemetry.io/otel/sdk/metric v1.47.1-0.20261112115731-9f099277e0af
-	golang.org/x/crypto v0.59.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/exp v0.0.0-20261014143641-f0251eb4aa3e // indirect
-	golang.org/x/net v0.63.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/term v0.48.0 // indirect

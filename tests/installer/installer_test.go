@@ -64,6 +64,11 @@ const (
 	platformMetrics   = "test-metrics-index"
 )
 
+const (
+	supervisorConfig   = "/etc/otel/collector/supervisor/supervisor_config.yaml"
+	platformOpAMPToken = "test-opamp-token"
+)
+
 func TestInstallerDefault(t *testing.T) {
 	for _, distro := range selectedDistros(t, "deb", "rpm") {
 		for _, arch := range selectedArches(t) {
@@ -282,6 +287,7 @@ func TestInstallerSplunkPlatformValidation(t *testing.T) {
 		for _, arch := range selectedArches(t) {
 			for _, tc := range []struct{ name, args, want string }{
 				{"gateway", "--splunk-platform-token " + envDefault("SPLUNK_PLATFORM_TOKEN", platformToken) + " --splunk-platform-url " + envDefault("SPLUNK_PLATFORM_URL", platformURL) + " --splunk-platform-logs-index " + platformLogsIndex + " --mode gateway", "not supported in gateway mode"},
+				{"supervisor-missing-opamp-token", "--splunk-platform-token " + envDefault("SPLUNK_PLATFORM_TOKEN", platformToken) + " --splunk-platform-url " + platformURL + " --with-supervisor", "--splunk-platform-opamp-token is required with --with-supervisor for Splunk Platform"},
 				{"missing-token", "--splunk-platform-url " + envDefault("SPLUNK_PLATFORM_URL", platformURL) + " --splunk-platform-logs-index " + platformLogsIndex, "--splunk-platform-token is required"},
 				{"missing-logs-url", "--splunk-platform-token " + envDefault("SPLUNK_PLATFORM_TOKEN", platformToken) + " --splunk-platform-logs-index " + platformLogsIndex, "--splunk-platform-url is required when --splunk-platform-token is set"},
 				{"missing-metrics-url", "--splunk-platform-token " + envDefault("SPLUNK_PLATFORM_TOKEN", platformToken) + " --splunk-platform-metrics-index " + platformMetrics, "--splunk-platform-url is required when --splunk-platform-token is set"},
@@ -295,6 +301,37 @@ func TestInstallerSplunkPlatformValidation(t *testing.T) {
 					require.Contains(t, out, tc.want)
 				})
 			}
+		}
+	}
+}
+
+func TestInstallerSplunkPlatformSupervisor(t *testing.T) {
+	for _, distro := range selectedDistros(t, "deb", "rpm") {
+		for _, arch := range selectedArches(t) {
+			t.Run(distro+"/"+arch, func(t *testing.T) {
+				if installerGroup() != "none" {
+					t.Skip("Platform installer cases are included in the none matrix")
+				}
+				c := installerContainer(t, distro, arch, false, nil, nil)
+				cmd := platformInstallerCommand(t) +
+					" --splunk-platform-token " + shellQuote(envDefault("SPLUNK_PLATFORM_TOKEN", platformToken)) +
+					" --splunk-platform-url " + shellQuote(platformURL) +
+					" --splunk-platform-logs-index " + shellQuote(platformLogsIndex) +
+					" --with-supervisor --splunk-platform-opamp-token " + shellQuote(platformOpAMPToken)
+				run(t, c, installTimeout, cmd)
+
+				assertConfig(t, c, collectorEnv, "SPLUNK_OPAMP_SUPERVISOR_ENABLED=true", true)
+				assertConfig(t, c, collectorEnv, "SPLUNK_PLATFORM_URL=https://splunk\\.example\\.com:8088/services/collector", true)
+				assertConfig(t, c, collectorEnv, "SPLUNK_PLATFORM_OPAMP_TOKEN="+platformOpAMPToken, true)
+				assertConfig(t, c, supervisorConfig, "\\s*endpoint: https://splunk\\.example\\.com:8089/services/tenant/agent-management/v2/opamp/otel", true)
+				assertConfig(t, c, supervisorConfig, "\\s*Authorization:.*", true)
+				assertConfig(t, c, supervisorConfig, "\\s*accepts_remote_config: true", true)
+				require.Eventually(t, func() bool {
+					rc, _, _ := exec(t, c, time.Minute, "pgrep -a -u "+serviceOwner+" -x opampsupervisor")
+					return rc == 0
+				}, 30*time.Second, time.Second, "OpAMP Supervisor should be running")
+				uninstall(t, c, distro)
+			})
 		}
 	}
 }

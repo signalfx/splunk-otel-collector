@@ -32,6 +32,7 @@ import (
 	signalfxexporter "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/signalfxexporter"
 	splunkhecexporter "github.com/open-telemetry/opentelemetry-collector-contrib/exporter/splunkhecexporter"
 	ackextension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/ackextension"
+	azureauthextension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/azureauthextension"
 	basicauthextension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/basicauthextension"
 	bearertokenauthextension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/bearertokenauthextension"
 	awsiamdbauthextension "github.com/open-telemetry/opentelemetry-collector-contrib/extension/dbauth/awsiamdbauthextension"
@@ -121,7 +122,6 @@ import (
 	simpleprometheusreceiver "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/simpleprometheusreceiver"
 	snmpreceiver "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/snmpreceiver"
 	snowflakereceiver "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/snowflakereceiver"
-	solacereceiver "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/solacereceiver"
 	splunkenterprisereceiver "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/splunkenterprisereceiver"
 	splunkhecreceiver "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/splunkhecreceiver"
 	sqlqueryreceiver "github.com/open-telemetry/opentelemetry-collector-contrib/receiver/sqlqueryreceiver"
@@ -168,6 +168,7 @@ func NewBaseline() *Baseline {
 			basicauthextension.NewFactory(),
 			bearertokenauthextension.NewFactory(),
 			awsiamdbauthextension.NewFactory(),
+			azureauthextension.NewFactory(),
 			dockerobserver.NewFactory(),
 			ecsobserver.NewFactory(),
 			filestorage.NewFactory(),
@@ -242,7 +243,6 @@ func NewBaseline() *Baseline {
 			simpleprometheusreceiver.NewFactory(),
 			snmpreceiver.NewFactory(),
 			snowflakereceiver.NewFactory(),
-			solacereceiver.NewFactory(),
 			splunkenterprisereceiver.NewFactory(),
 			splunkhecreceiver.NewFactory(),
 			sqlqueryreceiver.NewFactory(),

@@ -476,7 +476,7 @@ func TestDefaultAgentConfig(t *testing.T) {
 				},
 				"receivers": map[string]any{
 					"host_metrics": map[string]any{
-						"collection_interval": "10s",
+						"collection_interval": "1m",
 						"scrapers": map[string]any{
 							"cpu":        nil,
 							"disk":       nil,

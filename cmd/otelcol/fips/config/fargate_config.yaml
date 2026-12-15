@@ -73,9 +73,9 @@ receivers:
             - source_labels: [ __name__ ]
               regex: 'otelcol_processor_batch_.*'
               action: drop
-          - source_labels: [ __name__ ]
-            regex: 'otelcol_exporter_(enqueue|queue_batch)_.*'
-            action: drop
+            - source_labels: [ __name__ ]
+              regex: 'otelcol_exporter_(enqueue|queue_batch)_.*'
+              action: drop
   zipkin:
     endpoint: 0.0.0.0:9411
 

@@ -55,6 +55,18 @@ func TestMap(t *testing.T) {
 				"httpHeaders": map[string]any{"Cookie": "[REDACTED]", "Accept": "text/html"},
 			},
 		},
+		"URL with credentials": {
+			given: map[string]any{
+				"url":      "http://collector:s3cr3t@localhost:9001/RPC2",
+				"endpoint": "http://localhost:9001",
+				"note":     "mail me at a@b.c",
+			},
+			expected: map[string]any{
+				"url":      "http://[REDACTED]@localhost:9001/RPC2",
+				"endpoint": "http://localhost:9001",
+				"note":     "mail me at a@b.c",
+			},
+		},
 		"Nested map": {
 			given: map[string]any{
 				"auth": map[string]any{
@@ -149,4 +161,20 @@ func TestMap_OriginalNotMutated(t *testing.T) {
 	Map(cfg)
 
 	assert.Equal(t, "s3cr3t", cfg["password"])
+}
+
+func TestMap_ExtraKeys(t *testing.T) {
+	given := map[string]any{
+		"httpHeaders": map[string]any{"X-Session": "s3cr3t", "Accept": "text/html"},
+		"commands":    []any{"run", "--flag"},
+		"endpoint":    "localhost",
+	}
+
+	got := Map(given, "HTTPHeaders", "commands")
+
+	assert.Equal(t, map[string]any{
+		"httpHeaders": map[string]any{"X-Session": "[REDACTED]", "Accept": "[REDACTED]"},
+		"commands":    []any{"[REDACTED]", "[REDACTED]"},
+		"endpoint":    "localhost",
+	}, got)
 }

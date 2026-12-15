@@ -134,3 +134,15 @@ func TestConfigMarshalRedactsCookieHeader(t *testing.T) {
 
 	assert.NotContains(t, string(out), "supersecret")
 }
+
+func TestConfigMarshalRedactsURLCredentials(t *testing.T) {
+	cfg := CreateDefaultConfig().(*Config)
+	require.NoError(t, cfg.Unmarshal(confmap.NewFromStringMap(map[string]any{
+		"type": "supervisor",
+		"url":  "http://collector:supersecret@localhost:9001/RPC2",
+	})))
+
+	got := marshalConfig(t, cfg)
+
+	assert.Equal(t, "http://[REDACTED]@localhost:9001/RPC2", got["url"])
+}

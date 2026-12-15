@@ -16,6 +16,7 @@ package redact
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 )
 
@@ -40,38 +41,58 @@ var sensitiveKeyFragments = []string{
 }
 
 // Map returns a copy of m where the values of sensitive keys are replaced with "[REDACTED]".
-func Map(m map[string]any) map[string]any {
+// Keys are sensitive if they contain one of the well-known fragments or equal (ignoring case)
+// one of extraKeys; for the latter, every scalar below the key is redacted, whatever its own name.
+func Map(m map[string]any, extraKeys ...string) map[string]any {
+	r := redactor{extraKeys: make(map[string]struct{}, len(extraKeys))}
+	for _, k := range extraKeys {
+		r.extraKeys[strings.ToLower(k)] = struct{}{}
+	}
+	return r.mapValue(m, false)
+}
+
+type redactor struct {
+	extraKeys map[string]struct{}
+}
+
+func (r redactor) mapValue(m map[string]any, force bool) map[string]any {
 	out := make(map[string]any, len(m))
 	for k, v := range m {
-		out[k] = value(k, v)
+		out[k] = r.value(k, v, force)
 	}
 	return out
 }
 
-// value returns a copy of v. Scalars under a sensitive key are redacted, maps and
-// lists are traversed and keep the key they were found under.
-func value(key string, v any) any {
+// value returns a copy of v. Scalars under a sensitive key (or any key if force is set) are redacted,
+// maps and lists are traversed and keep the key they were found under.
+func (r redactor) value(key string, v any, force bool) any {
+	if _, ok := r.extraKeys[strings.ToLower(key)]; ok {
+		force = true
+	}
 	switch typed := v.(type) {
 	case map[string]any:
-		return Map(typed)
+		return r.mapValue(typed, force)
 	case map[any]any:
 		out := make(map[string]any, len(typed))
 		for k, item := range typed {
 			ks := fmt.Sprint(k)
-			out[ks] = value(ks, item)
+			out[ks] = r.value(ks, item, force)
 		}
 		return out
 	case []any:
 		out := make([]any, len(typed))
 		for i, item := range typed {
-			out[i] = value(key, item)
+			out[i] = r.value(key, item, force)
 		}
 		return out
 	case nil:
 		return nil
 	default:
-		if isSensitiveKey(key) {
+		if force || isSensitiveKey(key) {
 			return redacted
+		}
+		if s, ok := v.(string); ok {
+			return redactURLUserInfo(s)
 		}
 		return v
 	}
@@ -85,4 +106,18 @@ func isSensitiveKey(key string) bool {
 		}
 	}
 	return false
+}
+
+// redactURLUserInfo replaces credentials embedded in a URL (scheme://user:password@host) with "[REDACTED]".
+// Values that are not URLs with user information are returned unchanged.
+func redactURLUserInfo(s string) string {
+	if !strings.Contains(s, "://") || !strings.Contains(s, "@") {
+		return s
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.User == nil {
+		return s
+	}
+	u.User = nil
+	return u.Scheme + "://" + redacted + "@" + strings.TrimPrefix(u.String(), u.Scheme+"://")
 }

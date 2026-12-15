@@ -15,41 +15,24 @@ package main
 
 import (
 	"bytes"
-	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
 func TestValidateConfig(t *testing.T) {
-	const config = `
-receivers:
-  otlp:
-    protocols:
-      http:
-        endpoint: 127.0.0.1:4318
-exporters:
-  debug:
-service:
-  pipelines:
-    traces:
-      receivers: [otlp]
-      exporters: [debug]
-`
-
 	t.Run("baseline pipeline", func(t *testing.T) {
-		configFile := filepath.Join(t.TempDir(), "config.yaml")
-		require.NoError(t, os.WriteFile(configFile, []byte(config), 0o600))
-
+		configFile := filepath.Join("testdata", "baseline-valid-config.yaml")
 		var stderr bytes.Buffer
-		require.Zero(t, run([]string{"validate", "--config=" + configFile}, &stderr), stderr.String())
+		args := []string{"validate", "--config=" + configFile}
+		require.Zero(t, run(args, &stderr), stderr.String())
 	})
 
 	t.Run("Splunk-specific component", func(t *testing.T) {
+		configFile := filepath.Join("testdata", "baseline-invalid-component-config.yaml")
 		var stderr bytes.Buffer
-		args := []string{"validate", "--config=yaml:" + strings.ReplaceAll(config, "debug", "splunk_modinput")}
+		args := []string{"validate", "--config=" + configFile}
 		require.Equal(t, 1, run(args, &stderr))
 		require.Contains(t, stderr.String(), `unknown type: "splunk_modinput"`)
 	})

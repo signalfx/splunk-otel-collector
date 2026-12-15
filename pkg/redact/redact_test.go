@@ -35,6 +35,18 @@ func TestMap(t *testing.T) {
 				"endpoint": "localhost:3306",
 			},
 		},
+		"Connection string": {
+			given: map[string]any{
+				"connectionString":  "host=db user=collector password=s3cr3t",
+				"connection_string": "postgres://u:p@db",
+				"maxConnections":    10,
+			},
+			expected: map[string]any{
+				"connectionString":  "[REDACTED]",
+				"connection_string": "[REDACTED]",
+				"maxConnections":    10,
+			},
+		},
 		"Nested map": {
 			given: map[string]any{
 				"auth": map[string]any{

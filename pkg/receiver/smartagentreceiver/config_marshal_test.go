@@ -91,3 +91,31 @@ func TestConfigMarshalWithoutMonitorConfig(t *testing.T) {
 	assert.NotContains(t, got, "host")
 	assert.NotContains(t, got, "password")
 }
+
+func TestConfigMarshalRedactsConnectionString(t *testing.T) {
+	cfg := CreateDefaultConfig().(*Config)
+	require.NoError(t, cfg.Unmarshal(confmap.NewFromStringMap(map[string]any{
+		"type":             "sql",
+		"dbDriver":         "postgres",
+		"connectionString": "host=db user=collector password=supersecret",
+		"queries":          []any{},
+	})))
+
+	got := marshalConfig(t, cfg)
+
+	assert.Equal(t, "[REDACTED]", got["connectionString"])
+	assert.Equal(t, "postgres", got["dbDriver"])
+}
+
+func TestConfigMarshalDurationUsesUnits(t *testing.T) {
+	cfg := CreateDefaultConfig().(*Config)
+	require.NoError(t, cfg.Unmarshal(confmap.NewFromStringMap(map[string]any{
+		"type": "http",
+		"host": "localhost",
+		"port": 80,
+	})))
+
+	got := marshalConfig(t, cfg)
+
+	assert.Equal(t, "10s", got["httpTimeout"])
+}

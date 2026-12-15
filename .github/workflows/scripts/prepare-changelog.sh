@@ -113,6 +113,7 @@ fetch_upstream_entries() {
     echo "$prefixed_entries"
 }
 
+# Render local entries for an existing release without changing CHANGELOG.md.
 fetch_local_entries() {
     local generated_entries
     local version="$1"
@@ -124,13 +125,14 @@ fetch_local_entries() {
 
     generated_entries=$(chloggen update --dry --version "$version") || return $?
     awk -v section="## $version" '
+        # Keep the generated changelog section for the requested version.
         $0 == section { in_section = 1; next }
         in_section && /^## / { exit }
         in_section { print }
     ' <<< "$generated_entries"
 }
 
-# Helper function to extract section content
+# Extract category content while retaining blank lines between entries.
 extract_section() {
     local content="$1"
     local header="$2"
@@ -138,23 +140,29 @@ extract_section() {
     # Use awk to handle special characters in headers properly
     awk -v header="$header" '
     BEGIN { in_section = 0 }
+    # Start at the requested category and stop at the next category.
     $0 == header { in_section = 1; found = 1; next }
     /^### / && in_section { exit }
+    # Keep entry text and its internal blank lines.
     in_section && NF > 0 { found_content = 1; print; next }
     in_section && found_content && $0 == "" { print }
     END { if (found && !found_content) print "" }
     ' <<< "$content"
 }
 
+# Extract existing rendered Splunk and unprefixed chloggen entries
 extract_splunk_entries() {
     local content="$1"
 
     awk '
+        # Store the finished bullet only when it is a local Splunk entry.
         function flush_entry(position) {
+            # Chloggen bullets have no source label until this script adds one.
             if (category != "" && entry ~ /^- / && entry !~ /^- \([^)]*\) /) {
                 sub(/^- /, "- (Splunk) ", entry)
             }
             if (entry ~ /^- \(Splunk\) / && category != "") {
+                # Keep category headings once, in their original order.
                 if (!(category in category_positions)) {
                     category_order[++category_count] = category
                     category_positions[category] = category_count
@@ -164,10 +172,13 @@ extract_splunk_entries() {
             }
             entry = ""
         }
+        # A heading or top-level bullet closes the previous entry.
         /^### / { flush_entry(); category = $0; next }
         /^- / { flush_entry(); entry = $0; next }
+        # Preserve subtext and blank lines as part of the current entry.
         entry != "" { entry = entry "\n" $0 }
         END {
+            # Flush the last entry and print one grouped block per category.
             flush_entry()
             for (position = 1; position <= category_count; position++) {
                 print category_order[position]
@@ -246,6 +257,7 @@ merge_entries_by_category() {
         fi
 
         # If we have entries for this category, add the header and content
+        # Keep the new-components heading even when it has no entries.
         if [ "$has_entries" = true ] || [ "$category" = "new_components" ]; then
             [ -n "$result" ] && result+=$'\n'
             case "$category" in
@@ -275,6 +287,7 @@ merge_entries_by_category() {
     echo "$result"
 }
 
+# Group existing and new local notes under one heading per category.
 merge_splunk_entries() {
     local categories=(
         "$HEADER_BREAKING"
@@ -310,7 +323,7 @@ merge_splunk_entries() {
     printf '%s' "$merged_entries"
 }
 
-# Function to replace version section in changelog
+# Replace this release section or insert it at the next-version marker.
 replace_version_section() {
     local current_changelog="$1"
     local replacement_content="$3"
@@ -319,6 +332,7 @@ replace_version_section() {
     local target_exists=0
     local version="$2"
     replacement_file=$(mktemp)
+    # Replace an existing section or insert a new one after the marker.
     if awk -v target="## $version" '$0 == target { found = 1 } END { exit !found }' <<< "$current_changelog"; then
         target_exists=1
     fi
@@ -328,30 +342,36 @@ replace_version_section() {
         echo "$replacement_content"
     } > "$replacement_file"
 
+    # Propagate awk failures after cleaning up its temporary file.
     awk \
         -v target="## $version" \
         -v target_exists="$target_exists" \
         -v replacement="$replacement_file" '
+        # Read the prepared section from its temporary file.
         function insert_replacement() {
             while ((getline line < replacement) > 0) print line
             close(replacement)
         }
+        # Replace an existing version section, then skip its old contents.
         $0 == target {
             found = 1
             skip_old_section = 1
             insert_replacement()
             next
         }
+        # Preserve the original spacing before the next version heading.
         skip_old_section && /^## / {
             printf "%s", section_spacing
             section_spacing = ""
             skip_old_section = 0
         }
+        # Track only trailing blank lines from the replaced section.
         skip_old_section {
             if ($0 == "") section_spacing = section_spacing "\n"
             else section_spacing = ""
             next
         }
+        # If this version is new, insert it below the next-version marker.
         !target_exists && $0 == "<!-- next version -->" {
             print
             print ""
@@ -359,8 +379,10 @@ replace_version_section() {
             inserted = 1
             next
         }
+        # Keep all lines outside the replaced section.
         !skip_old_section { print }
         END {
+            # Fail instead of returning an unchanged changelog when no insertion point exists.
             if (!found && !inserted) {
                 print "Error: could not find the next-version marker in CHANGELOG.md" > "/dev/stderr"
                 exit 1
@@ -374,79 +396,7 @@ replace_version_section() {
     rm -f "$replacement_file"
 }
 
-filter_new_local_entries() {
-    local candidate_content="$2"
-    local candidate_file
-    local existing_content="$1"
-    local existing_file
-    local filtered_file
-    existing_file=$(mktemp)
-    candidate_file=$(mktemp)
-    filtered_file=$(mktemp)
-
-    printf '%s\n' "$existing_content" > "$existing_file"
-    printf '%s\n' "$candidate_content" > "$candidate_file"
-
-    awk '
-        function normalized_entry(text) {
-            sub(/^- \(Splunk\) /, "", text)
-            gsub(/[[:space:]]+/, " ", text)
-            sub(/^ /, "", text)
-            sub(/ $/, "", text)
-            return text
-        }
-        function flush_existing_entry(key) {
-            if (existing_entry ~ /^- \(Splunk\) /) {
-                key = existing_category SUBSEP normalized_entry(existing_entry)
-                existing_entries[key] = 1
-            }
-            existing_entry = ""
-        }
-        function flush_candidate_entry(key) {
-            if (candidate_entry == "") return
-            key = candidate_category SUBSEP normalized_entry(candidate_entry)
-            if (!existing_entries[key]) {
-                if (!emitted_categories[candidate_category]) {
-                    printf "%s\n", candidate_category
-                    emitted_categories[candidate_category] = 1
-                }
-                printf "%s\n\n", candidate_entry
-                existing_entries[key] = 1
-            }
-            candidate_entry = ""
-        }
-        FILENAME == ARGV[2] && FNR == 1 { flush_existing_entry() }
-        FILENAME == ARGV[1] {
-            if (/^### /) {
-                flush_existing_entry()
-                existing_category = $0
-                next
-            }
-            if (/^- /) {
-                flush_existing_entry()
-                existing_entry = $0
-                next
-            }
-            if (existing_entry != "") existing_entry = existing_entry "\n" $0
-            next
-        }
-        /^### / { flush_candidate_entry(); candidate_category = $0; next }
-        /^- / {
-            flush_candidate_entry()
-            candidate_entry = $0
-            next
-        }
-        candidate_entry != "" { candidate_entry = candidate_entry "\n" $0 }
-        END {
-            flush_existing_entry()
-            flush_candidate_entry()
-        }
-    ' "$existing_file" "$candidate_file" > "$filtered_file"
-
-    cat "$filtered_file"
-    rm -f "$existing_file" "$candidate_file" "$filtered_file"
-}
-
+# Insert new local notes under their headings in the prepared section.
 insert_local_entries() {
     local candidate_content="$2"
     local candidate_file
@@ -470,6 +420,7 @@ insert_local_entries() {
             headers[4] = enhancements
             headers[5] = bug_fixes
         }
+        # Buffer new entries under their changelog category.
         FILENAME == ARGV[1] {
             if (/^### /) {
                 candidate_header = $0
@@ -479,10 +430,12 @@ insert_local_entries() {
             if (candidate_header != "") candidate_entries[candidate_header] = candidate_entries[candidate_header] $0 "\n"
             next
         }
+        # Return the position for a changelog category.
         function category_rank(header, item_number) {
             for (item_number = 1; item_number <= 5; item_number++) if (headers[item_number] == header) return item_number
             return 6
         }
+        # Print buffered entries without trailing blank lines.
         function emit_candidate(header, block, line_count, line_number) {
             if (candidate_entries[header] == "") return
             block = candidate_entries[header]
@@ -491,6 +444,7 @@ insert_local_entries() {
             for (line_number = 1; line_number <= line_count; line_number++) print block_lines[line_number]
             delete candidate_entries[header]
         }
+        # Add a category heading that does not exist in the prepared changelog.
         function emit_new_category(header) {
             if (candidate_entries[header] == "") return
             print ""
@@ -499,18 +453,21 @@ insert_local_entries() {
             emit_candidate(header)
             print ""
         }
+        # Insert new categories before the next later category.
         function flush_before(rank, item_number, header) {
             for (item_number = 1; item_number <= 5; item_number++) {
                 header = headers[item_number]
                 if (item_number < rank && candidate_entries[header] != "") emit_new_category(header)
             }
         }
+        # Append candidate categories left after scanning the prepared section.
         function flush_remaining(item_number, header) {
             for (item_number = 1; item_number <= candidate_count; item_number++) {
                 header = candidate_order[item_number]
                 emit_new_category(header)
             }
         }
+        # Enter the version section and place entries beside matching headings.
         $0 == target { in_target = 1; found = 1; print; next }
         in_target && pending_header != "" {
             if ($0 == "") {
@@ -537,6 +494,7 @@ insert_local_entries() {
         }
         { print }
         END {
+            # Report a missing target section instead of silently dropping entries.
             if (!found) {
                 print "Error: could not find the prepared version section in CHANGELOG.md" > "/dev/stderr"
                 exit 1
@@ -552,6 +510,11 @@ insert_local_entries() {
     rm -f "$candidate_file" "$output_file"
 }
 
+# Remove source files after their entries have been merged into an existing release.
+cleanup_local_entries() {
+    find .chloggen -maxdepth 1 -type f -name '*.yaml' ! -name 'TEMPLATE.yaml' -delete
+}
+
 main() {
     if [ ! -f "$CHANGELOG_FILE" ]; then
         echo "Error: CHANGELOG.md not found" >&2
@@ -560,38 +523,57 @@ main() {
     local current_changelog
     current_changelog=$(cat "$CHANGELOG_FILE")
 
+    local section_exists
     local existing_section
     local local_entries
     local splunk_entries
+    section_exists=$(awk -v section="## $VERSION" '$0 == section { found = 1 } END { print found + 0 }' <<< "$current_changelog")
     existing_section=$(awk -v section="## $VERSION" '
+        # Collect the requested changelog section, if it already exists.
         $0 == section { in_section = 1; next }
         in_section && /^## / { exit }
         in_section { print }
     ' <<< "$current_changelog")
-    local_entries=$(fetch_local_entries "$VERSION")
-    splunk_entries=$(printf '%s\n' "$local_entries" | sed 's/^- /- (Splunk) /')
+
+    if [ "$section_exists" -eq 0 ]; then
+        # Let chloggen create a new release section and consume its source files.
+        chloggen update --version "$VERSION"
+        current_changelog=$(cat "$CHANGELOG_FILE")
+        existing_section=$(awk -v section="## $VERSION" '
+            $0 == section { in_section = 1; next }
+            in_section && /^## / { exit }
+            in_section { print }
+        ' <<< "$current_changelog")
+        splunk_entries=$(extract_splunk_entries "$existing_section")
+    else
+        # Render only new entries so the existing release section can be updated in place.
+        local_entries=$(fetch_local_entries "$VERSION")
+        splunk_entries=$(printf '%s\n' "$local_entries" | sed 's/^- /- (Splunk) /')
+    fi
     splunk_entries=$(convert_pr_issue_links "$splunk_entries" "https://github.com/signalfx/splunk-otel-collector")
 
+    # A prepared section is updated in place; its new source files are removed after merging.
     if [[ "$existing_section" == *"$PREPARED_INTRO"* ]]; then
-        local new_local_entries
-        new_local_entries=$(filter_new_local_entries "$existing_section" "$splunk_entries")
-        if [ -z "$(printf '%s' "$new_local_entries" | tr -d '[:space:]')" ]; then
+        if [ -z "$(printf '%s' "$splunk_entries" | tr -d '[:space:]')" ]; then
+            cleanup_local_entries
             echo "No new local changelog entries for version $VERSION"
             return
         fi
 
-        insert_local_entries "$VERSION" "$new_local_entries"
+        insert_local_entries "$VERSION" "$splunk_entries"
+        cleanup_local_entries
         echo "Added new local changelog entries for version $VERSION"
         return
     fi
 
-    local existing_splunk_entries
-    existing_splunk_entries=$(extract_splunk_entries "$existing_section")
-    if [ -n "$existing_splunk_entries" ]; then
-        existing_splunk_entries=$(convert_pr_issue_links "$existing_splunk_entries" "https://github.com/signalfx/splunk-otel-collector")
-        local unprepared_new_local_entries
-        unprepared_new_local_entries=$(filter_new_local_entries "$existing_splunk_entries" "$splunk_entries")
-        splunk_entries=$(merge_splunk_entries "$existing_splunk_entries" "$unprepared_new_local_entries")
+    # Keep local notes already rendered into an unprepared section before adding new ones.
+    if [ "$section_exists" -eq 1 ]; then
+        local existing_splunk_entries
+        existing_splunk_entries=$(extract_splunk_entries "$existing_section")
+        if [ -n "$existing_splunk_entries" ]; then
+            existing_splunk_entries=$(convert_pr_issue_links "$existing_splunk_entries" "https://github.com/signalfx/splunk-otel-collector")
+            splunk_entries=$(merge_splunk_entries "$existing_splunk_entries" "$splunk_entries")
+        fi
     fi
 
     local core_entries
@@ -611,6 +593,10 @@ $merged_content"
     local new_changelog
     new_changelog=$(replace_version_section "$current_changelog" "$VERSION" "$replacement_content")
     echo "$new_changelog" > "$CHANGELOG_FILE"
+
+    if [ "$section_exists" -eq 1 ]; then
+        cleanup_local_entries
+    fi
 
     rm -rf "$TEMP_DIR"
     echo "Changelog preparation completed for version $VERSION"

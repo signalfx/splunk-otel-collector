@@ -111,6 +111,7 @@ func (iam *IAMAuthentication) Token(ctx context.Context, client *api.Client) (st
 
 // retrieveIAMCredentials preserves the legacy credential order. AWS_SDK_LOAD_CONFIG
 // opts in to the AWS config file independently of the shared credentials file.
+// The legacy credentials file profile comes from AWS_PROFILE or defaults to "default".
 // Static keys from the credentials file take precedence over an environment web identity token.
 func retrieveIAMCredentials(ctx context.Context) (aws.Credentials, error) {
 	settings, err := loadVaultIAMSTSSharedSettings()
@@ -141,13 +142,18 @@ func retrieveIAMCredentials(ctx context.Context) (aws.Credentials, error) {
 		}),
 	}
 	loadSharedConfig := vaultIAMUsesSharedConfig()
+	legacyProfile := cmp.Or(os.Getenv("AWS_PROFILE"), config.DefaultSharedConfigProfile)
+	profile := env.SharedConfigProfile
 	if !loadSharedConfig {
 		loadOptions = append(loadOptions, config.WithSharedConfigFiles([]string{}))
+		if profile != "" && profile != legacyProfile && !env.Credentials.HasKeys() {
+			profile = legacyProfile
+			loadOptions = append(loadOptions, config.WithSharedConfigProfile(profile))
+		}
 	}
 	useEnvWebIdentity := !env.Credentials.HasKeys() && env.WebIdentityTokenFilePath != ""
 	if useEnvWebIdentity {
-		profile := cmp.Or(os.Getenv("AWS_PROFILE"), config.DefaultSharedConfigProfile)
-		shared, sharedErr := config.LoadSharedConfigProfile(ctx, profile, func(opts *config.LoadSharedConfigOptions) {
+		shared, sharedErr := config.LoadSharedConfigProfile(ctx, legacyProfile, func(opts *config.LoadSharedConfigOptions) {
 			opts.ConfigFiles = []string{}
 			opts.CredentialsFiles = []string{cmp.Or(env.SharedCredentialsFile, config.DefaultSharedCredentialsFilename())}
 		})
@@ -162,7 +168,7 @@ func retrieveIAMCredentials(ctx context.Context) (aws.Credentials, error) {
 	cfg, err := config.LoadDefaultConfig(ctx, loadOptions...)
 	if err != nil {
 		var missingProfile config.SharedConfigProfileNotExistError
-		if loadSharedConfig || !errors.As(err, &missingProfile) || missingProfile.Profile != env.SharedConfigProfile {
+		if loadSharedConfig || !errors.As(err, &missingProfile) || missingProfile.Profile != profile {
 			return aws.Credentials{}, errLoadAWSConfig
 		}
 		// The SDK can also report a missing profile for an invalid INI section.

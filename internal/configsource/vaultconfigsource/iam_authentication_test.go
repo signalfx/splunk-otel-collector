@@ -197,6 +197,50 @@ func TestRetrieveIAMCredentialsFromContainer(t *testing.T) {
 		})
 	})
 
+	t.Run("legacy profile selection", func(t *testing.T) {
+		t.Setenv("AWS_ROLE_ARN", "")
+		t.Setenv("AWS_SDK_LOAD_CONFIG", "false")
+		t.Setenv("AWS_DEFAULT_PROFILE", "alternate")
+		path := filepath.Join(t.TempDir(), "credentials")
+		t.Setenv("AWS_SHARED_CREDENTIALS_FILE", path)
+		const defaultProfile = "[default]\naws_access_key_id = DEFAULTKEY\naws_secret_access_key = fake-default-key\n"
+		const alternateProfile = "[alternate]\naws_access_key_id = ALTKEY\naws_secret_access_key = fake-alternate-key\n"
+		require.NoError(t, os.WriteFile(path, []byte(defaultProfile+alternateProfile), 0o600))
+
+		for _, tt := range []struct {
+			name        string
+			loadConfig  string
+			profile     string
+			envKey      string
+			accessKeyID string
+		}{
+			{name: "shared config unset", accessKeyID: "DEFAULTKEY"},
+			{name: "shared config disabled", loadConfig: "false", accessKeyID: "DEFAULTKEY"},
+			{name: "explicit profile", loadConfig: "false", profile: "alternate", accessKeyID: "ALTKEY"},
+			{name: "environment credentials", loadConfig: "false", envKey: "ENVKEY", accessKeyID: "ENVKEY"},
+			{name: "shared config enabled", loadConfig: "true", accessKeyID: "ALTKEY"},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				t.Setenv("AWS_SDK_LOAD_CONFIG", tt.loadConfig)
+				t.Setenv("AWS_PROFILE", tt.profile)
+				t.Setenv("AWS_ACCESS_KEY_ID", tt.envKey)
+				t.Setenv("AWS_SECRET_ACCESS_KEY", "fake-environment-key")
+				creds, err := retrieveIAMCredentials(t.Context())
+				require.NoError(t, err)
+				require.Equal(t, tt.accessKeyID, creds.AccessKeyID)
+			})
+		}
+
+		t.Run("missing default profile falls back to metadata", func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "credentials")
+			t.Setenv("AWS_SHARED_CREDENTIALS_FILE", path)
+			require.NoError(t, os.WriteFile(path, []byte(alternateProfile), 0o600))
+			creds, err := retrieveIAMCredentials(t.Context())
+			require.NoError(t, err)
+			require.Equal(t, "BASEKEY", creds.AccessKeyID)
+		})
+	})
+
 	t.Run("missing optional profile", func(t *testing.T) {
 		t.Setenv("AWS_PROFILE", "missing")
 		t.Setenv("AWS_SDK_LOAD_CONFIG", "")

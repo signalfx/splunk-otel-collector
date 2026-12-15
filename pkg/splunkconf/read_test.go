@@ -159,6 +159,42 @@ func TestReadInputs(t *testing.T) {
 	}
 }
 
+func TestReadInputsRejectsInvalidFile(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		dir  bool
+	}{
+		{name: "unreadable inputs", dir: true},
+		{name: "malformed inputs"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			local := filepath.Join(root, "system", "local")
+			require.NoError(t, os.MkdirAll(local, 0o700))
+			path := filepath.Join(local, "inputs.conf")
+			if tt.dir {
+				require.NoError(t, os.Mkdir(path, 0o700))
+			} else {
+				require.NoError(t, os.WriteFile(path, []byte("[unclosed\n"), 0o600))
+			}
+			inputs, defaults, err := ReadInputs(SystemConfRootDirs(root))
+			if tt.dir {
+				var readErr *os.PathError
+				require.ErrorAs(t, err, &readErr)
+				require.Equal(t, path, readErr.Path)
+			} else {
+				require.ErrorContains(t, err, "parse "+path)
+			}
+			require.Nil(t, inputs)
+			require.Nil(t, defaults)
+
+			fragment, err := (&provider{}).build(root, "uf")
+			require.ErrorContains(t, err, "splunkconf: read inputs.conf:")
+			require.Nil(t, fragment)
+		})
+	}
+}
+
 func TestReadTransforms(t *testing.T) {
 	tests := []struct {
 		name          string

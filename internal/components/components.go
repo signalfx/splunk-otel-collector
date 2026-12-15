@@ -31,13 +31,13 @@ import (
 	"github.com/signalfx/splunk-otel-collector/pkg/extension/oracleencodingextension"
 	"github.com/signalfx/splunk-otel-collector/pkg/extension/smartagentextension"
 	"github.com/signalfx/splunk-otel-collector/pkg/receiver/smartagentreceiver"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/exporter/splunkhecout"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkbatch"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkmonitor"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkscript"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktcp"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkudp"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkwineventlog"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/exporter/splunktahecout"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktabatch"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktamonitor"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktascript"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktatcp"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktaudp"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktawineventlog"
 )
 
 const (
@@ -82,18 +82,18 @@ func Get() (otelcol.Factories, error) {
 		// they exist to be emitted from a .conf config source, not written by
 		// hand in YAML.
 		b.AddReceivers(
-			splunkmonitor.NewFactory(),
-			splunktcp.NewFactory(),
-			splunkudp.NewFactory(),
-			splunkscript.NewFactory(),
-			splunkbatch.NewFactory(),
-			splunkwineventlog.NewFactory(),
+			splunktamonitor.NewFactory(),
+			splunktatcp.NewFactory(),
+			splunktaudp.NewFactory(),
+			splunktascript.NewFactory(),
+			splunktabatch.NewFactory(),
+			splunktawineventlog.NewFactory(),
 		)
 
 		// UF-native exporter types, one per output stanza kind. [hecout] is
 		// experimental and can be removed at any time without notice; [tcpout] is
 		// supplied by a flavor registering its own output mapper.
-		b.AddExporters(splunkhecout.NewFactory())
+		b.AddExporters(splunktahecout.NewFactory())
 	}
 
 	return b.Build()

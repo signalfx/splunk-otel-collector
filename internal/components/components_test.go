@@ -27,6 +27,7 @@ func TestDefaultComponents(t *testing.T) {
 	expectedExtensions := []string{
 		"ack",
 		"aws_iam_db_auth",
+		"azure_auth",
 		"basic_auth",
 		"bearertokenauth",
 		"config_source_telemetry",
@@ -54,6 +55,7 @@ func TestDefaultComponents(t *testing.T) {
 	expectedExtensionAliases := map[string]string{
 		"basicauth":                    "basic_auth",
 		"googlecloudlogentry_encoding": "google_cloud_logentry_encoding",
+		"azureauth":                    "azure_auth",
 	}
 	expectedReceivers := []string{
 		"active_directory_ds",

@@ -514,6 +514,29 @@ cleanup_local_entries() {
     find .chloggen -maxdepth 1 -type f -name '*.yaml' ! -name 'TEMPLATE.yaml' -delete
 }
 
+# Collapse repeated blank lines after each successful preparation run.
+normalize_changelog_spacing() {
+    local normalized_file
+    local status
+    normalized_file=$(mktemp)
+
+    awk '
+        NF { blank_line = 0; print; next }
+        !blank_line { print ""; blank_line = 1 }
+    ' "$CHANGELOG_FILE" > "$normalized_file" || {
+        status=$?
+        rm -f "$normalized_file"
+        return "$status"
+    }
+
+    cat "$normalized_file" > "$CHANGELOG_FILE" || {
+        status=$?
+        rm -f "$normalized_file"
+        return "$status"
+    }
+    rm -f "$normalized_file"
+}
+
 main() {
     if [ ! -f "$CHANGELOG_FILE" ]; then
         echo "Error: CHANGELOG.md not found" >&2
@@ -555,12 +578,14 @@ main() {
     if [[ "$existing_section" == *"$PREPARED_INTRO"* ]]; then
         if [ -z "$(printf '%s' "$splunk_entries" | tr -d '[:space:]')" ]; then
             cleanup_local_entries
+            normalize_changelog_spacing
             echo "No new local changelog entries for version $VERSION"
             return
         fi
 
         insert_local_entries "$VERSION" "$splunk_entries"
         cleanup_local_entries
+        normalize_changelog_spacing
         echo "Added new local changelog entries for version $VERSION"
         return
     fi
@@ -596,6 +621,7 @@ $merged_content"
     if [ "$section_exists" -eq 1 ]; then
         cleanup_local_entries
     fi
+    normalize_changelog_spacing
 
     rm -rf "$TEMP_DIR"
     echo "Changelog preparation completed for version $VERSION"

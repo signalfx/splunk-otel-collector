@@ -119,3 +119,18 @@ func TestConfigMarshalDurationUsesUnits(t *testing.T) {
 
 	assert.Equal(t, "10s", got["httpTimeout"])
 }
+
+func TestConfigMarshalRedactsCookieHeader(t *testing.T) {
+	cfg := CreateDefaultConfig().(*Config)
+	require.NoError(t, cfg.Unmarshal(confmap.NewFromStringMap(map[string]any{
+		"type":        "http",
+		"host":        "localhost",
+		"port":        80,
+		"httpHeaders": map[string]any{"Cookie": "session=supersecret"},
+	})))
+
+	out, err := yaml.Marshal(marshalConfig(t, cfg))
+	require.NoError(t, err)
+
+	assert.NotContains(t, string(out), "supersecret")
+}

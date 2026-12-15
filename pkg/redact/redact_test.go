@@ -47,6 +47,14 @@ func TestMap(t *testing.T) {
 				"maxConnections":    10,
 			},
 		},
+		"Cookie header": {
+			given: map[string]any{
+				"httpHeaders": map[string]any{"Cookie": "session=s3cr3t", "Accept": "text/html"},
+			},
+			expected: map[string]any{
+				"httpHeaders": map[string]any{"Cookie": "[REDACTED]", "Accept": "text/html"},
+			},
+		},
 		"Nested map": {
 			given: map[string]any{
 				"auth": map[string]any{

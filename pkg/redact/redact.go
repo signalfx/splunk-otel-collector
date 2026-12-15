@@ -28,6 +28,7 @@ var sensitiveKeyFragments = []string{
 	"auth",
 	"connection_string",
 	"connectionstring",
+	"cookie",
 	"credential",
 	"creds",
 	"login",

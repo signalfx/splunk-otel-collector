@@ -68,6 +68,11 @@ func TestDefaultGatewayConfig(t *testing.T) {
 						"traces_endpoint": "https://ingest.not.real.observability.splunkcloud.com/v2/trace/otlp",
 						"sending_queue": map[string]any{
 							"num_consumers": 32,
+							"batch": map[string]any{
+								"partition": map[string]any{
+									"metadata_keys": []any{"X-SF-Token"},
+								},
+							},
 						},
 						"headers": map[string]any{
 							"X-SF-Token": "<redacted>",
@@ -87,6 +92,13 @@ func TestDefaultGatewayConfig(t *testing.T) {
 						"access_token":       "<redacted>",
 						"realm":              "not.real",
 						"sync_host_metadata": true,
+						"sending_queue": map[string]any{
+							"batch": map[string]any{
+								"partition": map[string]any{
+									"metadata_keys": []any{"X-SF-Token"},
+								},
+							},
+						},
 					},
 					"splunk_hec": map[string]any{
 						"endpoint":               "https://ingest.not.real.observability.splunkcloud.com/v1/log",
@@ -224,6 +236,11 @@ func TestDefaultGatewayConfig(t *testing.T) {
 											"regex":         "otelcol_processor_batch_.*",
 											"source_labels": []any{"__name__"},
 										},
+										map[string]any{
+											"action":        "drop",
+											"regex":         "otelcol_exporter_(enqueue|queue_batch)_.*",
+											"source_labels": []any{"__name__"},
+										},
 									},
 									"scrape_interval": "10s",
 									"static_configs": []any{
@@ -297,12 +314,12 @@ func TestDefaultGatewayConfig(t *testing.T) {
 						},
 						"metrics": map[string]any{
 							"exporters":  []any{"signalfx"},
-							"processors": []any{"memory_limiter", "transform/limit_histogram_buckets", "batch"},
+							"processors": []any{"memory_limiter", "transform/limit_histogram_buckets"},
 							"receivers":  []any{"otlp"},
 						},
 						"metrics/internal": map[string]any{
 							"exporters":  []any{"signalfx/internal"},
-							"processors": []any{"memory_limiter", "batch", "resource_detection/internal"},
+							"processors": []any{"memory_limiter", "resource_detection/internal"},
 							"receivers":  []any{"prometheus/internal"},
 						},
 						"traces": map[string]any{
@@ -356,6 +373,13 @@ func TestDefaultAgentConfig(t *testing.T) {
 					},
 					"otlp_grpc/gateway": map[string]any{
 						"endpoint": ":4317",
+						"sending_queue": map[string]any{
+							"batch": map[string]any{
+								"partition": map[string]any{
+									"metadata_keys": []any{"X-SF-Token"},
+								},
+							},
+						},
 						"tls": map[string]any{
 							"insecure": true,
 						},
@@ -378,6 +402,13 @@ func TestDefaultAgentConfig(t *testing.T) {
 						"correlation":        nil,
 						"ingest_url":         "https://ingest.not.real.observability.splunkcloud.com",
 						"sync_host_metadata": true,
+						"sending_queue": map[string]any{
+							"batch": map[string]any{
+								"partition": map[string]any{
+									"metadata_keys": []any{"X-SF-Token"},
+								},
+							},
+						},
 					},
 					"splunk_hec": map[string]any{
 						"endpoint":               "https://ingest.not.real.observability.splunkcloud.com/v1/log",
@@ -518,6 +549,11 @@ func TestDefaultAgentConfig(t *testing.T) {
 											"regex":         "otelcol_processor_batch_.*",
 											"source_labels": []any{"__name__"},
 										},
+										map[string]any{
+											"action":        "drop",
+											"regex":         "otelcol_exporter_(enqueue|queue_batch)_.*",
+											"source_labels": []any{"__name__"},
+										},
 									},
 									"scrape_interval": "10s",
 									"static_configs": []any{
@@ -548,12 +584,12 @@ func TestDefaultAgentConfig(t *testing.T) {
 						},
 						"metrics": map[string]any{
 							"exporters":  []any{"signalfx"},
-							"processors": []any{"memory_limiter", "transform/limit_histogram_buckets", "batch", "resource_detection"},
+							"processors": []any{"memory_limiter", "transform/limit_histogram_buckets", "resource_detection"},
 							"receivers":  []any{"host_metrics", "otlp"},
 						},
 						"metrics/internal": map[string]any{
 							"exporters":  []any{"signalfx"},
-							"processors": []any{"memory_limiter", "batch", "resource_detection"},
+							"processors": []any{"memory_limiter", "resource_detection"},
 							"receivers":  []any{"prometheus/internal"},
 						},
 						"traces": map[string]any{

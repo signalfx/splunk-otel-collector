@@ -27,6 +27,7 @@ import (
 	"go.uber.org/multierr"
 
 	"github.com/signalfx/splunk-otel-collector/internal/common/discovery"
+	"github.com/signalfx/splunk-otel-collector/internal/redact"
 )
 
 var (
@@ -62,6 +63,19 @@ type ReceiverEntry struct {
 	Config             map[string]any    `mapstructure:"config"`
 	ResourceAttributes map[string]string `mapstructure:"resource_attributes"`
 	Rule               Rule              `mapstructure:"rule"`
+}
+
+func (r ReceiverEntry) Marshal(conf *confmap.Conf) error {
+	ruleText, err := r.Rule.MarshalText()
+	if err != nil {
+		return err
+	}
+	m := map[string]any{
+		"config":              redact.Map(r.Config),
+		"resource_attributes": r.ResourceAttributes,
+		"rule":                string(ruleText),
+	}
+	return conf.Merge(confmap.NewFromStringMap(m))
 }
 
 // Status defines the Match rules for applicable app and telemetry sources.

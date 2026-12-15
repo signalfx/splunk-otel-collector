@@ -1079,6 +1079,8 @@ Splunk Platform:
   --splunk-platform-metrics-index <index>  Set the Splunk index to send metrics to. This option enables Splunk Platform
                                         metrics collection and must be specified when configuring metrics via this
                                         installer.
+  --splunk-platform-opamp-token <token> Set the bearer token used by Splunk Platform agent management. This is
+                                        separate from the Splunk Platform HEC token.
 
 Auto Instrumentation:
   --with[out]-instrumentation           Whether to install the splunk-otel-auto-instrumentation package and add the
@@ -1385,6 +1387,7 @@ parse_args_and_install() {
   local splunk_platform_logs_index=
   local with_logs="false"
   local splunk_platform_metrics_index=
+  local splunk_platform_opamp_token=
   local with_metrics="false"
   local godebug=
   local ingest_url=
@@ -1453,6 +1456,10 @@ parse_args_and_install() {
         ;;
       --splunk-platform-metrics-index)
         splunk_platform_metrics_index="$2"
+        shift 1
+        ;;
+      --splunk-platform-opamp-token)
+        splunk_platform_opamp_token="$2"
         shift 1
         ;;
       --godebug)
@@ -1682,9 +1689,20 @@ parse_args_and_install() {
     access_token=$(request_access_token)
   fi
 
-  if [ "$with_supervisor" = "true" ] && [ -z "$access_token" ]; then
-    echo "[ERROR] --with-supervisor requires a Splunk Observability Cloud access token." >&2
-    exit 1
+  if [ "$with_supervisor" = "true" ] && [ -n "$splunk_platform_url" ]; then
+    if [ -z "$splunk_platform_opamp_token" ] && [ -z "$access_token" ] && [ ! -f "${collector_config_dir}/supervisor/supervisor_config.yaml" ]; then
+      echo "[ERROR] --splunk-platform-opamp-token is required with --with-supervisor for Splunk Platform." >&2
+      exit 1
+    fi
+    if [ -n "$splunk_platform_opamp_token" ]; then
+      case "$splunk_platform_url" in
+        http://*|https://*) ;;
+        *)
+          echo "[ERROR] --splunk-platform-url must start with http:// or https:// to derive the Platform OpAMP endpoint." >&2
+          exit 1
+          ;;
+      esac
+    fi
   fi
 
   if [ -z "$api_url" ]; then
@@ -1943,6 +1961,9 @@ parse_args_and_install() {
   configure_env_file "SPLUNK_MEMORY_TOTAL_MIB" "$memory" "$collector_env_path"
   if [ "$with_supervisor" = "true" ]; then
     configure_env_file "SPLUNK_OPAMP_SUPERVISOR_ENABLED" "true" "$collector_env_path"
+  fi
+  if [ -n "$splunk_platform_opamp_token" ]; then
+    configure_env_file "SPLUNK_PLATFORM_OPAMP_TOKEN" "$splunk_platform_opamp_token" "$collector_env_path"
   fi
 
   mkdir -p "$state_dir"

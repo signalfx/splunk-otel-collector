@@ -109,6 +109,9 @@ func (iam *IAMAuthentication) Token(ctx context.Context, client *api.Client) (st
 	return secret.Auth.ClientToken, nil
 }
 
+// retrieveIAMCredentials preserves the legacy credential order. AWS_SDK_LOAD_CONFIG
+// opts in to the AWS config file independently of the shared credentials file.
+// Static keys from the credentials file take precedence over an environment web identity token.
 func retrieveIAMCredentials(ctx context.Context) (aws.Credentials, error) {
 	settings, err := loadVaultIAMSTSSharedSettings()
 	if err != nil {
@@ -139,14 +142,10 @@ func retrieveIAMCredentials(ctx context.Context) (aws.Credentials, error) {
 	}
 	loadSharedConfig := vaultIAMUsesSharedConfig()
 	if !loadSharedConfig {
-		// SDK v2 loads the shared config file by default. Keep the legacy opt-in
-		// without disabling the separate shared credentials file.
 		loadOptions = append(loadOptions, config.WithSharedConfigFiles([]string{}))
 	}
 	useEnvWebIdentity := !env.Credentials.HasKeys() && env.WebIdentityTokenFilePath != ""
 	if useEnvWebIdentity {
-		// The previous chain looked for static keys in the credentials file before
-		// trying an environment web identity token. Ignore the config file here.
 		profile := cmp.Or(os.Getenv("AWS_PROFILE"), config.DefaultSharedConfigProfile)
 		shared, sharedErr := config.LoadSharedConfigProfile(ctx, profile, func(opts *config.LoadSharedConfigOptions) {
 			opts.ConfigFiles = []string{}

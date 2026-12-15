@@ -300,3 +300,27 @@ func TestInitialRetrievalRetriesAndLogsRotation(t *testing.T) {
 		assert.Len(t, logs.FilterLevelExact(zap.ErrorLevel).FilterField(zap.String("cyberark_code", "APPAP282E")).All(), 1)
 	})
 }
+
+func TestRetrieveRejectsResponseWithoutPassword(t *testing.T) {
+	r := &fakeRetriever{result: func(int) (map[string]string, error) {
+		return map[string]string{"UserName": "test-account"}, nil
+	}}
+	source := newTestSource(r, false, defaultPollInterval)
+
+	_, err := source.Retrieve(t.Context(), "UserName", nil, nil)
+	require.ErrorContains(t, err, "invalid_response")
+	assert.Nil(t, source.fields)
+}
+
+func TestInitialFetchRespectsStartupDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := &fakeRetriever{result: func(int) (map[string]string, error) {
+			return nil, &retrievalError{kind: failureTransient, retryAfter: time.Minute}
+		}}
+		source := newTestSource(r, false, defaultPollInterval)
+
+		_, err := source.Retrieve(t.Context(), "", nil, nil)
+		require.ErrorContains(t, err, "provider_unavailable")
+		assert.Equal(t, 1, r.callCount())
+	})
+}

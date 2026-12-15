@@ -42,16 +42,15 @@ type retriever interface {
 }
 
 type cyberarkConfigSource struct {
-	logger       *zap.Logger
 	retriever    retriever
-	autoRefresh  bool
+	logger       *zap.Logger
+	fields       map[string]string
+	selected     map[string]struct{}
 	pollInterval time.Duration
 	timeout      time.Duration
-
-	mu       sync.Mutex
-	fields   map[string]string
-	selected map[string]struct{}
-	watching bool
+	mu           sync.Mutex
+	autoRefresh  bool
+	watching     bool
 }
 
 func newConfigSource(ctx context.Context, cfg *Config, logger *zap.Logger) (configsource.ConfigSource, error) {
@@ -189,6 +188,9 @@ func (c *cyberarkConfigSource) logRetry(failure *retrievalError, delay time.Dura
 	fields := []zap.Field{
 		zap.String("category", string(failure.kind)),
 		zap.Duration("retry_delay", delay),
+	}
+	if failure.operation != "" {
+		fields = append(fields, zap.String("operation", failure.operation))
 	}
 	if failure.code != "" {
 		fields = append(fields, zap.String("cyberark_code", failure.code))

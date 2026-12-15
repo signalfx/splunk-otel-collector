@@ -16,6 +16,7 @@
 package cyberarkconfigsource
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -26,6 +27,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,7 +91,8 @@ func TestCCPRetrieveGETAndErrorCodes(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	cfg := &Config{AppID: "collector", Safe: "DB Team", Object: "SQL metrics",
+	cfg := &Config{
+		AppID: "collector", Safe: "DB Team", Object: "SQL metrics",
 		CCP: &CCPConfig{Endpoint: server.URL + "/AIMWebService/api/Accounts", RequestMethod: "get"},
 	}
 	cfg.CCP.TLS.CAFile = writeMockCA(t, server)
@@ -113,7 +116,8 @@ func TestCCPRejectsUntrustedPeerAndRedirect(t *testing.T) {
 		http.Redirect(w, req, "/second", http.StatusTemporaryRedirect)
 	}))
 	t.Cleanup(server.Close)
-	cfg := &Config{AppID: "collector", Safe: "DB", Object: "db",
+	cfg := &Config{
+		AppID: "collector", Safe: "DB", Object: "db",
 		CCP: &CCPConfig{Endpoint: server.URL + "/AIMWebService/api/Accounts"},
 	}
 	r, err := newCCPRetriever(t.Context(), cfg)
@@ -144,6 +148,12 @@ func TestCCPRejectsInvalidResponses(t *testing.T) {
 		{`{"Content":"abc","ErrorCode":"APPAP306E"}`, failureResponse},
 		{`{"Content":"abc","PasswordChangeInProcess":true}`, failureRotation},
 		{`{"Content":"abc","PasswordChangeInProcess":"ambiguous"}`, failureResponse},
+		{`{"Content":false}`, failureResponse},
+		{`{"Content":{"nested":"value"}}`, failureResponse},
+		{`{"Content":"abc","Port":[]}`, failureResponse},
+		{`{"Content":}`, failureResponse},
+		{`{"Content":"abc"`, failureResponse},
+		{`{"Content":"abc",invalid}`, failureResponse},
 	} {
 		_, err := parseCCPOutput([]byte(tt.body))
 		require.Error(t, err)
@@ -193,4 +203,122 @@ func writeMockCA(t *testing.T, server *httptest.Server) string {
 	path := filepath.Join(t.TempDir(), "ccp-ca.pem")
 	require.NoError(t, os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600))
 	return path
+}
+
+func TestCCPHTTPFailures(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		kind   failureKind
+		status int
+	}{
+		{name: "unauthorized", kind: failureAuth, status: http.StatusUnauthorized},
+		{name: "forbidden", kind: failureAuth, status: http.StatusForbidden},
+		{name: "missing account", kind: failureNotFound, status: http.StatusNotFound},
+		{name: "too many requests", kind: failureTransient, status: http.StatusTooManyRequests},
+		{name: "upstream failure", kind: failureTransient, status: http.StatusBadGateway},
+		{name: "bad request", kind: failureRequest, status: http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resp := &http.Response{StatusCode: tc.status, Header: http.Header{"Retry-After": {"20"}}}
+			err := ccpFailure(resp, []byte(`{"ErrorCode":"not-allowlisted","ErrorMsg":"private response text"}`))
+			require.Equal(t, tc.kind, err.kind)
+			assert.Equal(t, tc.status, err.status)
+			assert.Empty(t, err.code)
+			assert.NotContains(t, err.Error(), "private response text")
+			if tc.kind == failureTransient {
+				assert.Equal(t, 20*time.Second, err.retryAfter)
+			} else {
+				assert.Zero(t, err.retryAfter)
+			}
+		})
+	}
+}
+
+func TestCCPRetryAfter(t *testing.T) {
+	now := time.Now()
+	assert.Equal(t, maxPollBackoff, retryAfter("3600"))
+	assert.InDelta(t, float64(2*time.Minute), float64(retryAfter(now.Add(2*time.Minute).UTC().Format(http.TimeFormat))), float64(2*time.Second))
+	assert.Zero(t, retryAfter(now.Add(-time.Minute).UTC().Format(http.TimeFormat)))
+	assert.Zero(t, retryAfter("invalid"))
+}
+
+func TestCCPTransportFailures(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/cancel/api/Accounts" {
+			<-req.Context().Done()
+			return
+		}
+		w.Header().Set("Content-Length", "1000")
+		_, _ = w.Write([]byte("short response"))
+	}))
+	t.Cleanup(server.Close)
+	cfg := &Config{CCP: &CCPConfig{Endpoint: server.URL + "/api/Accounts"}}
+	cfg.CCP.TLS.CAFile = writeMockCA(t, server)
+	r, err := newCCPRetriever(t.Context(), cfg)
+	require.NoError(t, err)
+	t.Cleanup(r.closeIdleConnections)
+
+	_, err = r.retrieve(t.Context())
+	require.Error(t, err)
+	failure := retrievalFailure(err)
+	assert.Equal(t, failureTransient, failure.kind)
+	assert.Equal(t, http.StatusOK, failure.status)
+
+	r.endpoint.Path = "/cancel/api/Accounts"
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = r.retrieve(ctx)
+	require.ErrorIs(t, err, context.Canceled)
+
+	server.Close()
+	_, err = r.retrieve(t.Context())
+	require.Error(t, err)
+	assert.Equal(t, failureTransient, retrievalFailure(err).kind)
+}
+
+func TestCCPRequestBuildErrorKeepsRedactedCause(t *testing.T) {
+	endpoint, err := url.Parse("https://ccp.example/api/Accounts")
+	require.NoError(t, err)
+	r := &ccpRetriever{method: "invalid private-method", endpoint: *endpoint}
+	_, err = r.retrieve(t.Context())
+	require.ErrorContains(t, err, "build CCP request")
+	assert.NotContains(t, err.Error(), "private-method")
+	assert.ErrorContains(t, retrievalFailure(err).Unwrap(), "private-method")
+}
+
+func TestCCPConfigurationFailures(t *testing.T) {
+	_, err := newCCPRetriever(t.Context(), &Config{})
+	require.ErrorContains(t, err, "ccp.endpoint is required")
+
+	cfg := &Config{
+		AppID: "collector", Safe: "dev", Folder: "Nested", Object: "a+b",
+		CCP: &CCPConfig{Endpoint: "https://ccp.example/api/Accounts", RequestMethod: "get"},
+	}
+	_, err = newCCPRetriever(t.Context(), cfg)
+	require.ErrorContains(t, err, "Object values")
+	assert.NotContains(t, err.Error(), "a+b")
+
+	cfg.Object = "account"
+	cfg.CCP.TLS.CAFile = filepath.Join(t.TempDir(), "missing.pem")
+	_, err = newCCPRetriever(t.Context(), cfg)
+	require.ErrorContains(t, err, "could not load ccp.tls")
+}
+
+func TestKnownCyberArkErrorCodes(t *testing.T) {
+	for _, tc := range []struct {
+		code string
+		kind failureKind
+	}{
+		{"APPAP306E", failureAuth},
+		{"APPAP004E", failureNotFound},
+		{"APPAP227E", failureAmbiguous},
+		{"AIMWS030E", failureRequest},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			fail := vendorFailure(tc.code)
+			require.NotNil(t, fail)
+			assert.Equal(t, tc.kind, fail.kind)
+			assert.Equal(t, tc.code, fail.code)
+		})
+	}
 }

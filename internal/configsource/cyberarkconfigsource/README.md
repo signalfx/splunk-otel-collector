@@ -1,11 +1,16 @@
-# CyberArk config source (Alpha)
+# CyberArk Config Source
+
+| Status | |
+| --- | --- |
+| Stability | Alpha |
+| Distributions | [Splunk OpenTelemetry Collector](https://github.com/signalfx/splunk-otel-collector) |
 
 Use the `cyberark` config source to resolve CyberArk account properties when the
 Collector loads its configuration. One retrieval supplies all references to the
 same named source, so the username and password come from the same account
 even when CyberArk switches an active dual account.
 
-## Configure CP or CCP
+## Configuration
 
 Use `retrieval_mode: cp` (the default) with a local CyberArk Credential Provider
 and its `CLIPasswordSDK` executable. Use `retrieval_mode: ccp` to connect to an
@@ -43,9 +48,14 @@ a query-based instance. Set `folder` for a fixed lookup on PAM Self-Hosted only
 when the account is stored in a specific folder. An optional `reason` is sent
 for CyberArk auditing. `timeout` limits each invocation or HTTP attempt.
 
+The Collector checks the syntax it uses to build requests. In a fixed lookup,
+a semicolon would split a CP query into separate terms. Fixed fields and query
+values reject control characters. CyberArk validates the account property names
+and values for the target deployment.
+
 Verify exact query matching and account uniqueness on the CyberArk versions
 you run, especially for queries without `Object`. A warm CP cache and CCP can
-handle an ambiguous query differently. [CP query rules](https://docs.cyberark.com/credential-providers/latest/en/content/cp%20and%20ascp/cli-application-password-sdk-egssyntax.htm)
+handle an ambiguous query differently. [CP query rules](https://raw.githubusercontent.com/cyberark/Idira-Partner-Integration-Docs/main/docs/secrets-management/credential-provider/development-guide.md)
 
 For CCP, the default `ccp.request_method` is `post`. Set it to `get` if the server
 supports only GET. GET includes account identifiers and audit reason in the URL,
@@ -54,9 +64,9 @@ certificate against the system roots or the configured CA. Supply a client
 certificate and key if the CCP application requires them. If using
 `ccp.tls.reload_interval` with certificate and key files, each request starts
 a new TLS handshake so the client can pick up the new certificate. Reload the
-Collector when changing its configuration or CA trust. [CCP 14.2 release notes](https://docs.cyberark.com/credential-providers/latest/en/content/landingpages/cp-wn-rn-14.2.htm)
+Collector when changing its configuration or CA trust. [CCP development guide](https://raw.githubusercontent.com/cyberark/Idira-Partner-Integration-Docs/main/docs/secrets-management/central-credential-provider/development-guide.md)
 
-## Select properties
+## Using the config source
 
 Available selectors are `Password`, `UserName`, `Address`, `Database`, `Port`,
 `Name`, `Safe`, and `Folder`. The empty selector is an alias for `Password`.
@@ -79,8 +89,9 @@ one minute. A valid response triggers a reload only if a referenced value
 changed and all referenced properties are available. During rotation or a
 retrieval failure, the Collector keeps the running config, writes an error log
 with the retry delay, and tries again. It sends no watch event for that failure.
-The log can include a recognized vendor error code or HTTP status. It does not
-include account values or raw SDK or HTTP output.
+The Collector writes these messages to its configured service logger. Messages
+include the retry category and may include a recognized vendor error code or
+HTTP status. Credential fields and raw provider responses are omitted.
 
 A reload resolves config sources again. If a fresh retrieval fails during the
 reload, a full Collector reload can still fail after the old service stops.
@@ -93,7 +104,7 @@ be unrepresentable, in which case the adapter rejects an invalid field count.
 
 ## Run without CyberArk
 
-Run these commands from the repository root:
+Run these commands from the repository root.
 
 ```sh
 GOTOOLCHAIN=go1.26.12 go test ./internal/confmapprovider/configsource \

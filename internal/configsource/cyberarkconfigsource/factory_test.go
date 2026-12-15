@@ -167,3 +167,37 @@ func TestCCPRejectsInsecureOrAmbiguousSettings(t *testing.T) {
 		})
 	}
 }
+
+func TestCPAndCCPModeSettings(t *testing.T) {
+	factory := NewFactory()
+	cfg := factory.CreateDefaultConfig().(*Config)
+	cfg.AppID, cfg.Safe, cfg.Object = "collector", "dev", "account"
+
+	_, err := factory.CreateConfigSource(t.Context(), cfg, zap.NewNop())
+	require.NoError(t, err)
+
+	cfg.CCP = &CCPConfig{Endpoint: "https://ccp.example/api/Accounts"}
+	_, err = factory.CreateConfigSource(t.Context(), cfg, zap.NewNop())
+	require.ErrorContains(t, err, "require retrieval_mode: ccp")
+
+	cfg.CCP = nil
+	cfg.RetrievalMode = retrievalModeCCP
+	_, err = factory.CreateConfigSource(t.Context(), cfg, zap.NewNop())
+	require.ErrorContains(t, err, "ccp.endpoint is required")
+}
+
+func TestLookupValidationIdentifiesInvalidField(t *testing.T) {
+	for _, tc := range []struct {
+		want   string
+		config Config
+	}{
+		{want: `duplicate property "object"`, config: Config{Query: "Safe=dev;Object=one;object=two"}},
+		{want: "safe cannot contain control characters", config: Config{Safe: "dev\tteam", Object: "one"}},
+		{want: "object cannot contain the query delimiter", config: Config{Safe: "dev", Object: "one;Other=two"}},
+		{want: "property names cannot contain whitespace", config: Config{Query: "Safe=dev;User Name=one"}},
+		{want: `property "object" cannot contain control characters`, config: Config{Query: "Safe=dev;Object=one\nother"}},
+	} {
+		err := tc.config.validateLookup()
+		require.ErrorContains(t, err, tc.want)
+	}
+}

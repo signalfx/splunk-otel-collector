@@ -21,6 +21,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -31,9 +32,9 @@ import (
 
 type ccpRetriever struct {
 	client   *http.Client
-	endpoint url.URL
-	method   string
 	params   map[string]string
+	method   string
+	endpoint url.URL
 }
 
 func newCCPRetriever(ctx context.Context, cfg *Config) (*ccpRetriever, error) {
@@ -72,7 +73,7 @@ func newCCPRetriever(ctx context.Context, cfg *Config) (*ccpRetriever, error) {
 	if method == http.MethodGet {
 		for key, value := range params {
 			if strings.ContainsAny(value, "+&%") {
-				return nil, errors.New("CCP GET does not support +, & or % in " + key + " values")
+				return nil, fmt.Errorf("CCP GET does not support +, & or %% in %s values", key)
 			}
 		}
 	}
@@ -81,7 +82,7 @@ func newCCPRetriever(ctx context.Context, cfg *Config) (*ccpRetriever, error) {
 	if tlsSettings.Insecure || tlsSettings.InsecureSkipVerify {
 		return nil, errors.New("ccp.tls must verify the server certificate")
 	}
-	if err := tlsSettings.Validate(); err != nil {
+	if validationErr := tlsSettings.Validate(); validationErr != nil {
 		return nil, errors.New("invalid ccp.tls settings")
 	}
 	tlsConfig, err := tlsSettings.LoadTLSConfig(ctx)
@@ -131,7 +132,7 @@ func (r *ccpRetriever) retrieve(ctx context.Context) (map[string]string, error) 
 		payload["FailRequestOnPasswordChange"] = true
 		data, err := json.Marshal(payload)
 		if err != nil {
-			return nil, &retrievalError{kind: failureRequest}
+			return nil, &retrievalError{kind: failureRequest, operation: "encode CCP request", cause: err}
 		}
 		body = bytes.NewReader(data)
 	} else {
@@ -145,7 +146,7 @@ func (r *ccpRetriever) retrieve(ctx context.Context) (map[string]string, error) 
 
 	req, err := http.NewRequestWithContext(ctx, r.method, endpoint.String(), body)
 	if err != nil {
-		return nil, &retrievalError{kind: failureRequest}
+		return nil, &retrievalError{kind: failureRequest, operation: "build CCP request", cause: err}
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Cache-Control", "no-store")

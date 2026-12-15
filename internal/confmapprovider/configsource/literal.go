@@ -47,8 +47,8 @@ func protectLiteral(protected map[string]string, value string) string {
 }
 
 type literalValues struct {
-	mu     sync.Mutex
 	values map[string]string
+	mu     sync.Mutex
 }
 
 func (l *literalValues) add(values map[string]string) {

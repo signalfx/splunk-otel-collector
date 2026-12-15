@@ -70,13 +70,13 @@ type Hook interface {
 // further resolved by any applicable ConfigSource directives (including
 // any initial `config_sources:` settings declarations).
 type ProviderWrapper struct {
-	providerFactories []confmap.ProviderFactory
 	providers         map[string]confmap.Provider
 	providersLock     *sync.Mutex
 	logger            *zap.Logger
 	factories         configsource.Factories
-	hooks             []Hook
 	literals          *literalValues
+	providerFactories []confmap.ProviderFactory
+	hooks             []Hook
 }
 
 func New(logger *zap.Logger, hooks []Hook) *ProviderWrapper {
@@ -117,7 +117,8 @@ func (w *wrappedProviderFactory) Create(settings confmap.ProviderSettings) confm
 
 // The Collector switches its provider logger from a startup buffer to the
 // service logger. Defer attaching fields until each log entry so config
-// sources created during startup continue to follow the active logger.
+// sources created during startup continue to use the same logger as the
+// Collector, including the configured output paths and log level.
 type providerLoggerCore struct {
 	zapcore.Core
 	fields []zapcore.Field
@@ -232,17 +233,21 @@ func (pw *ProviderWrapper) ResolveForWrapped(ctx context.Context, uri string, on
 		return nil, fmt.Errorf("failed resolving latestConf: %w", err)
 	}
 	resolveCtx := ctx
+	requiresLiteralConverter := false
 	for _, source := range configSources {
 		if _, literal := source.(configsource.LiteralStringConfigSource); literal {
-			if pw.literals == nil {
-				return nil, errors.New("literal config sources require the literal string converter")
-			}
-			protected = make(map[string]string)
-			resolveCtx = configsource.WithLiteralStringEncoder(ctx, func(value string) string {
-				return protectLiteral(protected, value)
-			})
+			requiresLiteralConverter = true
 			break
 		}
+	}
+	if requiresLiteralConverter {
+		if pw.literals == nil {
+			return nil, errors.New("literal config sources require the literal string converter")
+		}
+		protected = make(map[string]string)
+		resolveCtx = configsource.WithLiteralStringEncoder(ctx, func(value string) string {
+			return protectLiteral(protected, value)
+		})
 	}
 
 	resolved, closeFunc, err := configsource.ResolveWithConfigSources(resolveCtx, configSources, nil, confToResolve, onChange)

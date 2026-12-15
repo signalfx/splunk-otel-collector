@@ -158,7 +158,7 @@ func checkRotationFlag(value string) error {
 	}
 }
 
-var vendorCodePattern = regexp.MustCompile("\\b[A-Z]{5}[0-9]{3}[A-Z]\\b")
+var vendorCodePattern = regexp.MustCompile(`\b[A-Z]{5}\d{3}[A-Z]\b`)
 
 // sdkOutput caps retained command output while letting the child finish writing.
 type sdkOutput struct {

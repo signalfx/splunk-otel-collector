@@ -45,7 +45,7 @@ func TestCPRetriever(t *testing.T) {
 	fields, err := r.retrieve(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, "  p${env:SECRET}\n", fields["Password"])
-	assert.Equal(t, "", fields["Database"])
+	assert.Empty(t, fields["Database"])
 	assert.NotContains(t, fields, "Address")
 	assert.Equal(t, "svc", fields["UserName"])
 	assert.NotContains(t, fields, "PasswordChangeInProcess")
@@ -74,12 +74,12 @@ func TestCPBuildFixedQuery(t *testing.T) {
 func TestCPInvalidResponses(t *testing.T) {
 	for _, tt := range []struct {
 		name   string
-		output []byte
 		kind   failureKind
+		output []byte
 	}{
-		{"wrong_field_count", joinCPFields("value", "svc"), failureResponse},
-		{"active_rotation", joinCPFields("value", "svc", "", "", "", "", "", "", "true"), failureRotation},
-		{"bad_flag", joinCPFields("value", "svc", "", "", "", "", "", "", "invalid"), failureResponse},
+		{name: "wrong_field_count", output: joinCPFields("value", "svc"), kind: failureResponse},
+		{name: "active_rotation", output: joinCPFields("value", "svc", "", "", "", "", "", "", "true"), kind: failureRotation},
+		{name: "bad_flag", output: joinCPFields("value", "svc", "", "", "", "", "", "", "invalid"), kind: failureResponse},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := parseCPOutput(tt.output)
@@ -113,4 +113,42 @@ func TestExecCommandRunner(t *testing.T) {
 	assert.Equal(t, failureRotation, retrievalFailure(err).kind)
 	assert.Contains(t, err.Error(), "APPAP282E")
 	assert.NotContains(t, err.Error(), "secret-value")
+}
+
+func TestCPRetrieverReportsProviderAndContextErrors(t *testing.T) {
+	r := newCPRetriever(&Config{})
+	expected := &retrievalError{kind: failureAuth, code: "APPAP306E"}
+	r.runner = func(context.Context, string, ...string) ([]byte, error) {
+		return nil, expected
+	}
+	_, err := r.retrieve(t.Context())
+	require.ErrorIs(t, err, expected)
+
+	r.runner = func(ctx context.Context, _ string, _ ...string) ([]byte, error) {
+		return nil, ctx.Err()
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = r.retrieve(ctx)
+	require.ErrorIs(t, err, context.Canceled)
+}
+
+func TestSDKOutputLimit(t *testing.T) {
+	var output sdkOutput
+	data := []byte(strings.Repeat("a", maxResponseBytes+16))
+	written, err := output.Write(data)
+	require.NoError(t, err)
+	assert.Equal(t, len(data), written)
+	assert.True(t, output.overflow)
+	assert.Equal(t, maxResponseBytes, output.buffer.Len())
+}
+
+func TestCPExecUnknownErrorCode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("mock SDK uses a POSIX shell")
+	}
+	_, err := execCommandRunner(t.Context(), "sh", "-c", "printf 'APPAP999E private response text' >&2; exit 1")
+	require.Error(t, err)
+	assert.Equal(t, failureSDK, retrievalFailure(err).kind)
+	assert.NotContains(t, err.Error(), "private response text")
 }

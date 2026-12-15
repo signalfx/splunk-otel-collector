@@ -36,17 +36,22 @@ const (
 	failureSDK       failureKind = "sdk_failure"
 )
 
-// retrievalError contains only details safe to show in logs. Transport errors can
-// include the request URL, CLI output, or the password in the provider's message.
+// retrievalError formats safe details for logging. Its cause can contain
+// request data and is available through errors.Is and errors.As.
 type retrievalError struct {
+	cause      error
 	kind       failureKind
+	operation  string
 	code       string
 	status     int
 	retryAfter time.Duration
 }
 
 func (e *retrievalError) Error() string {
-	message := "CyberArk retrieval failed: " + string(e.kind)
+	message := "retrieval failed: " + string(e.kind)
+	if e.operation != "" {
+		message += " (" + e.operation + ")"
+	}
 	if e.status != 0 {
 		message += fmt.Sprintf(" (HTTP %d)", e.status)
 	}
@@ -54,6 +59,10 @@ func (e *retrievalError) Error() string {
 		message += " (" + e.code + ")"
 	}
 	return message
+}
+
+func (e *retrievalError) Unwrap() error {
+	return e.cause
 }
 
 func retrievalFailure(err error) *retrievalError {

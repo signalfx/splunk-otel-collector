@@ -41,6 +41,7 @@ import (
 
 const (
 	mockOldPassword = "true"
+	// #nosec G101 -- a synthetic test value used to verify literal expansion.
 	mockNewPassword = "  00123 ${env:CYBERARK_LITERAL} $$  "
 )
 
@@ -97,15 +98,15 @@ func TestCyberArkMockRotationAndRecovery(t *testing.T) {
 					return logs.FilterLevelExact(zap.ErrorLevel).FilterField(zap.String("category", category)).Len() > 0
 				}, 3*time.Second, 10*time.Millisecond)
 				select {
-				case err := <-resolver.Watch():
-					t.Fatalf("failed attempt triggered a configuration event: %v", err)
+				case watchErr := <-resolver.Watch():
+					t.Fatalf("failed attempt triggered a configuration event: %v", watchErr)
 				default:
 				}
 			}
 			setStage(4)
 			select {
-			case err := <-resolver.Watch():
-				require.NoError(t, err)
+			case watchErr := <-resolver.Watch():
+				require.NoError(t, watchErr)
 			case <-time.After(3 * time.Second):
 				t.Fatal("expected reload after a usable credential change")
 			}
@@ -134,6 +135,7 @@ func configureCyberArkMock(t *testing.T, mode, dir string, cfg map[string]any) f
 			t.Skip("mock SDK uses a POSIX shell")
 		}
 		sdk := filepath.Join(dir, "mock-sdk")
+		// #nosec G306 -- the mock SDK must be executable by the test process.
 		require.NoError(t, os.WriteFile(sdk, []byte(`#!/bin/sh
 {
     IFS= read -r status
@@ -159,7 +161,7 @@ func configureCyberArkMock(t *testing.T, mode, dir string, cfg map[string]any) f
 			require.NoError(t, os.Rename(temporary, sdk+".state"))
 		}
 	}
-	var stage atomic.Int32
+	var stage atomic.Int64
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		switch stage.Load() {
 		case 0:
@@ -180,7 +182,7 @@ func configureCyberArkMock(t *testing.T, mode, dir string, cfg map[string]any) f
 	ca := filepath.Join(dir, "ccp-ca.pem")
 	require.NoError(t, os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600))
 	cfg["ccp"] = map[string]any{"endpoint": server.URL + "/AIMWebService/api/Accounts", "tls": map[string]any{"ca_file": ca}}
-	return func(value int) { stage.Store(int32(value)) }
+	return func(value int) { stage.Store(int64(value)) }
 }
 
 func mockSDKOutput(password, user string) string {
@@ -199,6 +201,9 @@ func TestCyberArkMockMixedModes(t *testing.T) {
 		"config_sources": map[string]any{"cyberark/local": local, "cyberark/central": central},
 		"local":          "${cyberark/local:UserName}:${cyberark/local:Password}",
 		"central":        "${cyberark/central:UserName}:${cyberark/central:Password}",
+		"accounts": []any{
+			map[string]any{"password": "${cyberark/central:Password}"},
+		},
 	})
 	require.NoError(t, err)
 	file := filepath.Join(dir, "mixed.yaml")
@@ -215,4 +220,5 @@ func TestCyberArkMockMixedModes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "active-a:"+mockOldPassword, got.Get("local"))
 	assert.Equal(t, "active-b:"+mockNewPassword, got.Get("central"))
+	assert.Equal(t, []any{map[string]any{"password": mockNewPassword}}, got.Get("accounts"))
 }

@@ -58,14 +58,19 @@ type ConfigSource interface {
 	Retrieve(ctx context.Context, selector string, params *confmap.Conf, watcher confmap.WatcherFunc) (*confmap.Retrieved, error)
 }
 
-// LiteralStringConfigSource returns strings that must survive expansion verbatim.
+// LiteralStringConfigSource returns data that must reach components exactly as
+// retrieved. For example, an account password can contain ${env:NAME}, $$,
+// or text such as "false" that configuration resolution would otherwise expand
+// or YAML-decode. Sources that can supply structured YAML use ConfigSource.
 type LiteralStringConfigSource interface {
 	ConfigSource
 	LiteralStringValues()
 }
 
-type literalConfigString string
-type literalStringEncoderKey struct{}
+type (
+	literalConfigString     string
+	literalStringEncoderKey struct{}
+)
 
 // WithLiteralStringEncoder protects literal values across the Collector's subsequent provider expansion.
 func WithLiteralStringEncoder(ctx context.Context, encode func(string) string) context.Context {

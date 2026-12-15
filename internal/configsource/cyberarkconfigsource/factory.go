@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"go.opentelemetry.io/collector/component"
 	"go.uber.org/zap"
@@ -114,8 +115,12 @@ func (c *Config) validateLookup() error {
 	for _, item := range []struct{ name, value string }{
 		{"safe", c.Safe}, {"object", c.Object}, {"folder", c.Folder},
 	} {
-		if strings.ContainsAny(item.value, ";\x00\r\n") {
-			return fmt.Errorf("%s contains an unsupported character", item.name)
+		// CP joins fixed lookup fields into a semicolon-delimited query.
+		if strings.ContainsRune(item.value, ';') {
+			return fmt.Errorf("%s cannot contain the query delimiter ';'", item.name)
+		}
+		if strings.ContainsFunc(item.value, unicode.IsControl) {
+			return fmt.Errorf("%s cannot contain control characters", item.name)
 		}
 	}
 	return nil
@@ -125,12 +130,21 @@ func validateQuery(query string) error {
 	fields := map[string]string{}
 	for field := range strings.SplitSeq(strings.TrimSuffix(query, ";"), ";") {
 		key, value, ok := strings.Cut(field, "=")
+		if strings.ContainsFunc(key, unicode.IsControl) {
+			return errors.New("query property names cannot contain control characters")
+		}
 		key = strings.ToLower(strings.TrimSpace(key))
-		if !ok || key == "" || strings.ContainsAny(key, " \t\x00\r\n") || strings.ContainsAny(value, "\x00\r\n") {
+		if !ok || key == "" {
 			return errors.New("query must contain semicolon-separated property=value terms")
 		}
+		if strings.ContainsFunc(key, unicode.IsSpace) {
+			return errors.New("query property names cannot contain whitespace")
+		}
+		if strings.ContainsFunc(value, unicode.IsControl) {
+			return fmt.Errorf("query property %q cannot contain control characters", key)
+		}
 		if _, exists := fields[key]; exists {
-			return errors.New("query contains a duplicate property")
+			return fmt.Errorf("query contains duplicate property %q", key)
 		}
 		fields[key] = strings.TrimSpace(value)
 	}

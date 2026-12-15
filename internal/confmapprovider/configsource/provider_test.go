@@ -38,6 +38,35 @@ import (
 	"github.com/signalfx/splunk-otel-collector/internal/configsource"
 )
 
+func TestCyberArkSourceRequiresLiteralConverter(t *testing.T) {
+	wrapper := New(zap.NewNop(), nil)
+	provider := wrapper.Wrap(yamlprovider.NewFactory()).Create(confmap.ProviderSettings{})
+	t.Cleanup(func() { assert.NoError(t, provider.Shutdown(context.Background())) })
+
+	_, err := provider.Retrieve(t.Context(), `yaml:
+  config_sources:
+    cyberark:
+      retrieval_mode: ccp
+      app_id: test-app
+      safe: test-safe
+      object: test-account
+      ccp:
+        endpoint: https://ccp.example/api/Accounts
+  password: ${cyberark:Password}
+`, nil)
+	require.ErrorContains(t, err, "literal config sources require the literal string converter")
+}
+
+func TestLiteralConverterPreservesConfigWithoutLiteralSources(t *testing.T) {
+	wrapper := New(zap.NewNop(), nil)
+	converter := wrapper.LiteralStringConverter().Create(confmap.ConverterSettings{})
+	want := map[string]any{"password": "${env:NAME} $$"}
+	cfg := confmap.NewFromStringMap(want)
+
+	require.NoError(t, converter.Convert(t.Context(), cfg))
+	assert.Equal(t, want, cfg.ToStringMap())
+}
+
 func TestConfigSourceLoggerFollowsCollectorLogger(t *testing.T) {
 	startupCore, startupLogs := observer.New(zap.DebugLevel)
 	runningCore, runningLogs := observer.New(zap.DebugLevel)

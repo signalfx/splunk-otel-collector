@@ -194,6 +194,17 @@ func TestMSI(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			// MSI uninstall preserves supervisor_config.yaml because it is user-editable.
+			// Remove a config left by an earlier subtest so this case verifies the
+			// Platform endpoint generated on a fresh Supervisor start.
+			if tt.expectedSupervisorEndpoint != "" {
+				supervisorConfigPath := filepath.Join(
+					os.Getenv("PROGRAMDATA"), "Splunk", "OpenTelemetry Collector", "supervisor", "supervisor_config.yaml",
+				)
+				if err := os.Remove(supervisorConfigPath); err != nil && !os.IsNotExist(err) {
+					require.NoError(t, err)
+				}
+			}
 			runMsiTest(t, tt, msiInstallerPath)
 		})
 	}

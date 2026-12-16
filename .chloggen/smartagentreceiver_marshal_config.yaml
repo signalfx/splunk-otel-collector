@@ -8,7 +8,7 @@ component: receiver/smartagent
 note: Marshal the monitor settings of the Smart Agent receiver and redact sensitive values when the configuration is exposed.
 
 # One or more tracking issues related to the change
-issues: []
+issues: [8578]
 
 # (Optional) One or more lines of additional information to render under the primary note.
 # These lines will be padded with 2 spaces and then inserted directly into the document.

@@ -153,7 +153,7 @@ func redactAuthorityUserInfo(s string) string {
 	return out
 }
 
-var plainHost = regexp.MustCompile(`^([A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]+)?$`)
+var plainHost = regexp.MustCompile(`^([A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(:\d+)?$`)
 
 // Host returns s if it is a plain host name or address with an optional port. Anything else,
 // such as a value with user information, a path or a query, is replaced with "[REDACTED]".

@@ -234,7 +234,7 @@ func TestNewConfDropsDisabled(t *testing.T) {
 	require.Equal(t, "monitor:///on", tree.Inputs[0].Configuration.Stanza.Name)
 	entries := logs.All()
 	require.Len(t, entries, 1)
-	require.Equal(t, "splunkconf: unrecognized disabled values were treated as disabled", entries[0].Message)
+	require.Equal(t, "splunkconf: disabled input stanzas due to an invalid boolean value for \"disabled\"", entries[0].Message)
 	require.Equal(t, []zap.Field{zap.Strings("kinds", []string{"monitor"})}, entries[0].Context)
 }
 

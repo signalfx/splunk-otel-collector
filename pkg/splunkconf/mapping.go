@@ -101,7 +101,7 @@ func newConf(confRoot string, inputs []conf.Input, schemeDefaults map[string]con
 		byApp[inputs[i].AppDir] = append(byApp[inputs[i].AppDir], inputs[i])
 	}
 	if len(invalidDisabledKinds) > 0 {
-		logger.Warn("splunkconf: unrecognized disabled values were treated as disabled",
+		logger.Warn("splunkconf: disabled input stanzas due to an invalid boolean value for \"disabled\"",
 			zap.Strings("kinds", sortedKeys(invalidDisabledKinds)))
 	}
 

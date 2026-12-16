@@ -34,15 +34,14 @@ import (
 
 const defaultIntervalSeconds = 10
 
-// safeMonitorFields lists the monitor settings that are exposed when marshaling the config.
+// safeMonitorFields lists the monitor settings that are exposed as they are when marshaling the config.
+// The host and the endpoint are reduced to their host and port separately.
 // Every other string value is redacted, because the settings of the monitors are free-form
 // and may carry credentials under any name.
 var safeMonitorFields = []string{
 	"dimensionClients",
-	"endpoint",
 	"extraGroups",
 	"extraMetrics",
-	"host",
 	"port",
 	"type",
 }
@@ -109,9 +108,13 @@ func (cfg Config) Marshal(conf *confmap.Conf) error {
 		}
 	}
 
+	host, hasHost := settings["host"].(string)
 	settings = redact.MapAllowing(settings, safeMonitorFields...)
+	if hasHost {
+		settings["host"] = redact.Host(host)
+	}
 	settings["type"] = cfg.MonitorType
-	settings["endpoint"] = cfg.Endpoint
+	settings["endpoint"] = redact.Endpoint(cfg.Endpoint)
 	settings["dimensionClients"] = cfg.DimensionClients
 	return conf.Merge(confmap.NewFromStringMap(settings))
 }

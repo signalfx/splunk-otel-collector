@@ -151,3 +151,25 @@ func TestConfigMarshalRedactsURLCredentials(t *testing.T) {
 
 	assert.Equal(t, "[REDACTED]", got["url"])
 }
+
+func TestConfigMarshalRedactsHostUserInfo(t *testing.T) {
+	cfg := CreateDefaultConfig().(*Config)
+	require.NoError(t, cfg.Unmarshal(confmap.NewFromStringMap(map[string]any{
+		"type": "supervisor",
+		"host": "collector:supersecret@localhost",
+	})))
+
+	got := marshalConfig(t, cfg)
+
+	assert.Equal(t, "[REDACTED]", got["host"])
+}
+
+func TestConfigMarshalReducesEndpoint(t *testing.T) {
+	cfg := CreateDefaultConfig().(*Config)
+	cfg.MonitorType = "supervisor"
+	cfg.Endpoint = "http://collector:supersecret@localhost:9001/RPC2?token=x"
+
+	got := marshalConfig(t, cfg)
+
+	assert.Equal(t, "http://localhost:9001", got["endpoint"])
+}

@@ -17,6 +17,7 @@ package redact
 import (
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -117,11 +118,14 @@ func isSensitiveKey(key string) bool {
 	return false
 }
 
-// redactURLUserInfo replaces credentials embedded in a URL (scheme://user:password@host) with "[REDACTED]".
-// Values that are not URLs with user information are returned unchanged.
+// redactURLUserInfo replaces credentials embedded in a URL or a host (user:password@host) with "[REDACTED]".
+// Values that do not carry user information are returned unchanged.
 func redactURLUserInfo(s string) string {
-	if !strings.Contains(s, "://") || !strings.Contains(s, "@") {
+	if !strings.Contains(s, "@") {
 		return s
+	}
+	if !strings.Contains(s, "://") {
+		return redactAuthorityUserInfo(s)
 	}
 	u, err := url.Parse(s)
 	if err != nil || u.User == nil {
@@ -129,4 +133,47 @@ func redactURLUserInfo(s string) string {
 	}
 	u.User = nil
 	return u.Scheme + "://" + redacted + "@" + strings.TrimPrefix(u.String(), u.Scheme+"://")
+}
+
+// redactAuthorityUserInfo handles values without a scheme, like "user:password@host:port/path".
+// Text with whitespace is not treated as a host.
+func redactAuthorityUserInfo(s string) string {
+	authority, rest, hasPath := strings.Cut(s, "/")
+	if strings.ContainsAny(authority, " \t\n") {
+		return s
+	}
+	at := strings.LastIndex(authority, "@")
+	if at < 0 {
+		return s
+	}
+	out := redacted + authority[at:]
+	if hasPath {
+		out += "/" + rest
+	}
+	return out
+}
+
+var plainHost = regexp.MustCompile(`^([A-Za-z0-9._-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]+)?$`)
+
+// Host returns s if it is a plain host name or address with an optional port. Anything else,
+// such as a value with user information, a path or a query, is replaced with "[REDACTED]".
+func Host(s string) string {
+	if plainHost.MatchString(s) {
+		return s
+	}
+	return redacted
+}
+
+// Endpoint reduces a URL to its scheme, host and port, dropping user information, path, query and fragment.
+// A value without a scheme must be a plain host with an optional port, see Host.
+// Anything that cannot be reduced this way is replaced with "[REDACTED]".
+func Endpoint(s string) string {
+	if !strings.Contains(s, "://") {
+		return Host(s)
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme == "" || Host(u.Host) == redacted {
+		return redacted
+	}
+	return u.Scheme + "://" + u.Host
 }

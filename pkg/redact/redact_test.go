@@ -60,8 +60,12 @@ func TestMap(t *testing.T) {
 				"url":      "http://collector:s3cr3t@localhost:9001/RPC2",
 				"endpoint": "http://localhost:9001",
 				"note":     "mail me at a@b.c",
+				"host":     "collector:s3cr3t@localhost",
+				"addr":     "u:p@db:5432/x",
 			},
 			expected: map[string]any{
+				"host":     "[REDACTED]@localhost",
+				"addr":     "[REDACTED]@db:5432/x",
 				"url":      "http://[REDACTED]@localhost:9001/RPC2",
 				"endpoint": "http://localhost:9001",
 				"note":     "mail me at a@b.c",
@@ -191,4 +195,23 @@ func TestMapAllowing(t *testing.T) {
 		"password":    "[REDACTED]",
 		"url":         "[REDACTED]",
 	}, got)
+}
+
+func TestHost(t *testing.T) {
+	assert.Equal(t, "localhost", Host("localhost"))
+	assert.Equal(t, "db.example.com:5432", Host("db.example.com:5432"))
+	assert.Equal(t, "[::1]:80", Host("[::1]:80"))
+	assert.Equal(t, "[REDACTED]", Host("u:p@localhost"))
+	assert.Equal(t, "[REDACTED]", Host("localhost/path"))
+	assert.Equal(t, "[REDACTED]", Host("localhost?token=x"))
+	assert.Equal(t, "[REDACTED]", Host(""))
+}
+
+func TestEndpoint(t *testing.T) {
+	assert.Equal(t, "localhost:9200", Endpoint("localhost:9200"))
+	assert.Equal(t, "http://localhost:9001", Endpoint("http://u:p@localhost:9001/RPC2?token=x#f"))
+	assert.Equal(t, "https://example.com", Endpoint("https://example.com/a"))
+	assert.Equal(t, "[REDACTED]", Endpoint("u:p@localhost"))
+	assert.Equal(t, "[REDACTED]", Endpoint("localhost:9200/path"))
+	assert.Equal(t, "[REDACTED]", Endpoint("http://"))
 }

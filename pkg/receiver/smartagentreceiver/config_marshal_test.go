@@ -17,11 +17,12 @@ package smartagentreceiver
 import (
 	"testing"
 
-	"github.com/signalfx/signalfx-agent/pkg/monitors/elasticsearch/stats"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/collector/confmap"
 	"gopkg.in/yaml.v2"
+
+	"github.com/signalfx/signalfx-agent/pkg/monitors/elasticsearch/stats"
 )
 
 func newElasticsearchConfig(t *testing.T) *Config {

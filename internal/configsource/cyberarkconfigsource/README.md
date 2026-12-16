@@ -101,22 +101,3 @@ dual-account rollover windows.
 
 The CP CLI uses delimited output. A value containing its `@#@` separator can
 be unrepresentable, in which case the adapter rejects an invalid field count.
-
-## Run without CyberArk
-
-Run these commands from the repository root.
-
-```sh
-GOTOOLCHAIN=go1.26.12 go test ./internal/confmapprovider/configsource \
-  -run '^TestCyberArkMockRotationAndRecovery$' -count=1 -v
-GOTOOLCHAIN=go1.26.12 go test ./internal/configsource/cyberarkconfigsource \
-  -run '^TestCCPRetrievePOSTWithClientCertificate$' -count=1 -v
-```
-
-The first test runs the real Collector config resolver against a temporary CP
-SDK script on Unix and a loopback HTTPS CCP server. Each mock starts with a
-valid credential, then simulates a provider outage, a password change in
-progress, and a response missing the referenced username. Each failure logs
-and retries. Only the final valid response triggers a reload. The test also
-checks that a password containing a provider reference is kept verbatim.
-The second test verifies the CCP request with mutual TLS.

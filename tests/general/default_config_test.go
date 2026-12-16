@@ -68,11 +68,6 @@ func TestDefaultGatewayConfig(t *testing.T) {
 						"traces_endpoint": "https://ingest.not.real.observability.splunkcloud.com/v2/trace/otlp",
 						"sending_queue": map[string]any{
 							"num_consumers": 32,
-							"batch": map[string]any{
-								"partition": map[string]any{
-									"metadata_keys": []any{"X-SF-Token"},
-								},
-							},
 						},
 						"headers": map[string]any{
 							"X-SF-Token": "<redacted>",
@@ -86,6 +81,11 @@ func TestDefaultGatewayConfig(t *testing.T) {
 						"realm":        "not.real",
 						"sending_queue": map[string]any{
 							"num_consumers": 32,
+							"batch": map[string]any{
+								"partition": map[string]any{
+									"metadata_keys": []any{"X-SF-Token"},
+								},
+							},
 						},
 					},
 					"signalfx/internal": map[string]any{

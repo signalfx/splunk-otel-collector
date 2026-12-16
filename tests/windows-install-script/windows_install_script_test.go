@@ -108,9 +108,11 @@ func TestInstallPlatformOnlyWithSupervisor(t *testing.T) {
 		getFilePathFromEnvVar(t, "INSTALL_SCRIPT_PATH"),
 		"",
 		getFilePathFromEnvVar(t, "MSI_COLLECTOR_PATH"),
+		"-with_supervisor",
+		"$true",
 		"-msi_public_properties",
 		fmt.Sprintf(
-			"'SPLUNK_PLATFORM_URL=%s SPLUNK_PLATFORM_TOKEN=%s SPLUNK_PLATFORM_LOGS_INDEX=%s SPLUNK_OPAMP_SUPERVISOR_ENABLED=true SPLUNK_PLATFORM_OPAMP_TOKEN=%s'",
+			"'SPLUNK_PLATFORM_URL=%s SPLUNK_PLATFORM_TOKEN=%s SPLUNK_PLATFORM_LOGS_INDEX=%s SPLUNK_PLATFORM_OPAMP_TOKEN=%s'",
 			platformURL,
 			platformToken,
 			platformLogsIndex,
@@ -217,6 +219,106 @@ func TestUpgradeAndRollbackSupervisorMode(t *testing.T) {
 	verifyServiceEnvironmentContains(t, fipsEnvironment, "SPLUNK_OPAMP_SUPERVISOR_ENABLED=false")
 	verifyServiceRunningWithProcess(t, scm, "otelcol.exe")
 	require.Equal(t, configHash, hashFile(t, configPath), "Collector configuration changed while switching supervisor modes")
+	requireNoPendingFileOperations(t)
+
+	uninstallCollector(t)
+}
+
+func TestUpgradeAndRollbackPlatformSupervisorMode(t *testing.T) {
+	t.Setenv("VERIFY_ACCESS_TOKEN", "false")
+	requireNoPendingFileOperations(t)
+
+	scm, err := mgr.Connect()
+	require.NoError(t, err)
+	defer scm.Disconnect()
+
+	const (
+		platformURL           = "https://splunk.example.com:8088/services/collector"
+		platformToken         = "test-hec-token"
+		platformLogsIndex     = "test-logs-index"
+		platformOpAMPToken    = "test-platform-opamp-token"
+		platformOpAMPEndpoint = "https://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel"
+	)
+	installScriptPath := getFilePathFromEnvVar(t, "INSTALL_SCRIPT_PATH")
+	platformProperties := fmt.Sprintf(
+		"'SPLUNK_PLATFORM_URL=%s SPLUNK_PLATFORM_TOKEN=%s SPLUNK_PLATFORM_LOGS_INDEX=%s'",
+		platformURL,
+		platformToken,
+		platformLogsIndex,
+	)
+
+	t.Log("*** Installing a Platform-only Collector without Supervisor support")
+	installCollectorWithoutAccessToken(
+		t,
+		installScriptPath,
+		"0.166.0",
+		"",
+		"-msi_public_properties", platformProperties,
+	)
+	verifyServiceExists(t, scm)
+	verifyServiceState(t, scm, svc.Running)
+	verifyServiceRunningWithProcess(t, scm, "otelcol.exe")
+	verifyServiceEnvironmentContains(t,
+		"SPLUNK_PLATFORM_URL="+platformURL,
+		"SPLUNK_PLATFORM_TOKEN="+platformToken,
+		"SPLUNK_PLATFORM_LOGS_INDEX="+platformLogsIndex,
+	)
+
+	msiInstallerPath := getFilePathFromEnvVar(t, "MSI_COLLECTOR_PATH")
+	t.Logf("*** Upgrading the Platform-only Collector from %q and enabling Supervisor", msiInstallerPath)
+	installCollectorWithoutAccessToken(
+		t,
+		installScriptPath,
+		"",
+		msiInstallerPath,
+		"-with_supervisor", "$true",
+		"-msi_public_properties",
+		fmt.Sprintf(
+			"'SPLUNK_PLATFORM_URL=%s SPLUNK_PLATFORM_TOKEN=%s SPLUNK_PLATFORM_LOGS_INDEX=%s SPLUNK_PLATFORM_OPAMP_TOKEN=%s'",
+			platformURL,
+			platformToken,
+			platformLogsIndex,
+			platformOpAMPToken,
+		),
+	)
+	verifyLauncherServiceEntrypoint(t, scm)
+	verifyServiceState(t, scm, svc.Running)
+	verifyServiceEnvironmentContains(t,
+		"SPLUNK_OPAMP_SUPERVISOR_ENABLED=true",
+		"SPLUNK_PLATFORM_URL="+platformURL,
+		"SPLUNK_PLATFORM_TOKEN="+platformToken,
+		"SPLUNK_PLATFORM_LOGS_INDEX="+platformLogsIndex,
+		"SPLUNK_PLATFORM_OPAMP_TOKEN="+platformOpAMPToken,
+	)
+	verifyServiceRunningWithProcess(t, scm, "opampsupervisor.exe")
+	verifySupervisorConfigFiles(t)
+
+	supervisorConfigPath := filepath.Join(
+		os.Getenv("PROGRAMDATA"), "Splunk", "OpenTelemetry Collector", "supervisor", "supervisor_config.yaml",
+	)
+	supervisorConfig, err := os.ReadFile(supervisorConfigPath)
+	require.NoError(t, err)
+	require.Contains(t, string(supervisorConfig), platformOpAMPEndpoint)
+	runtimeConfigPath := filepath.Join(
+		os.Getenv("PROGRAMDATA"), "Splunk", "OpenTelemetry Collector", "supervisor", "supervisor_runtime_config.yaml",
+	)
+	runtimeConfig, err := os.ReadFile(runtimeConfigPath)
+	require.NoError(t, err)
+	require.Contains(t, string(runtimeConfig), "splunk_logs_config_windows.yaml")
+
+	logsConfigPath := filepath.Join(os.Getenv("PROGRAMDATA"), "Splunk", "OpenTelemetry Collector", "splunk_logs_config_windows.yaml")
+	logsConfigHash := hashFile(t, logsConfigPath)
+	t.Log("*** Rolling back to direct Collector mode")
+	setServiceEnvironmentVariable(t, "SPLUNK_OPAMP_SUPERVISOR_ENABLED", "false")
+	restartService(t, scm)
+	verifyServiceEnvironmentContains(t,
+		"SPLUNK_OPAMP_SUPERVISOR_ENABLED=false",
+		"SPLUNK_PLATFORM_URL="+platformURL,
+		"SPLUNK_PLATFORM_OPAMP_TOKEN="+platformOpAMPToken,
+	)
+	verifyServiceRunningWithProcess(t, scm, "otelcol.exe")
+	verifyServiceNotRunningWithProcess(t, scm, "opampsupervisor.exe")
+	require.Equal(t, logsConfigHash, hashFile(t, logsConfigPath), "Platform logs config changed during Supervisor rollback")
 	requireNoPendingFileOperations(t)
 
 	uninstallCollector(t)
@@ -413,6 +515,42 @@ func verifyServiceRunningWithProcess(t *testing.T, scm *mgr.Mgr, expectedProcess
 		}
 		return false
 	}, 30*time.Second, time.Second, "Service failed to run with %s", expectedProcessName)
+}
+
+func verifyServiceNotRunningWithProcess(t *testing.T, scm *mgr.Mgr, unexpectedProcessName string) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		service, err := scm.OpenService(serviceName)
+		if err != nil {
+			return false
+		}
+		defer service.Close()
+
+		status, err := service.Query()
+		if err != nil || status.State != svc.Running || status.ProcessId == 0 {
+			return false
+		}
+
+		serviceProcess, err := process.NewProcess(int32(status.ProcessId))
+		if err != nil {
+			return false
+		}
+		children, err := serviceProcess.Children()
+		if err != nil {
+			return false
+		}
+
+		for _, child := range children {
+			name, nameErr := child.Name()
+			if nameErr != nil {
+				return false
+			}
+			if strings.EqualFold(name, unexpectedProcessName) {
+				return false
+			}
+		}
+		return true
+	}, 30*time.Second, time.Second, "Service is still running with %s", unexpectedProcessName)
 }
 
 func verifySupervisorConfigFiles(t *testing.T) {

@@ -13,4 +13,4 @@ issues: [8574]
 # (Optional) One or more lines of additional information to render under the primary note.
 # These lines will be padded with 2 spaces and then inserted directly into the document.
 # Use pipe (|) for multiline entries.
-subtext: Set `SPLUNK_OPAMP_SUPERVISOR_ENABLED=true` and provide `SPLUNK_PLATFORM_OPAMP_TOKEN` in `-msi_public_properties`. The OpAMP endpoint is derived from `SPLUNK_PLATFORM_URL`.
+subtext: For Platform-only installs, pass `-with_supervisor $true` and provide the separate agent-management bearer token as `SPLUNK_PLATFORM_OPAMP_TOKEN` in `-msi_public_properties`. The installer derives the OpAMP endpoint from `SPLUNK_PLATFORM_URL`. See the [0.167.0 upgrade guideline](README.md#upgrading-to-01670) for more details.

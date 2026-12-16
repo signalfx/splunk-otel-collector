@@ -72,33 +72,21 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-      - name: Find latest main reference
+      - name: Find latest successful main run
         id: main
         if: github.event_name == 'pull_request'
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Resolve the workflow ID from the current run so the first PR can
-          # bootstrap even before this workflow file exists on main.
-          runs="repos/$GITHUB_REPOSITORY/actions/runs"
-          workflow_id=$(gh api "$runs/$GITHUB_RUN_ID" --jq '.workflow_id')
-          workflow_runs="repos/$GITHUB_REPOSITORY/actions/workflows/$workflow_id/runs"
-          main_run=$(gh api "$workflow_runs?branch=main&event=push&status=success&per_page=1" \
-            --jq '.workflow_runs[0].id // empty')
-          if [[ -z "$main_run" ]]; then
-            echo "::notice::No successful main run yet. Recorded the PR size without a comparison."
-            exit 0
-          fi
-
-          artifact_id=$(gh api "$runs/$main_run/artifacts?name=$ARTIFACT_NAME-size" \
-            --jq '.artifacts[] | select(.expired == false) | .id')
-          if [[ -z "$artifact_id" ]]; then
-            echo "::notice::Main run $main_run has no retained size for $PLATFORM. Recorded the PR size without a comparison."
-            exit 0
-          fi
-          echo "Comparing against main run $main_run"
-          echo "run_id=$main_run" >> "$GITHUB_OUTPUT"
+          run_id=$(gh run list \
+            --workflow .github/workflows/otelcol-baseline.yml \
+            --branch main \
+            --event push \
+            --status success \
+            --limit 1 \
+            --json databaseId \
+            --jq '.[0].databaseId // empty')
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
 
       - name: Download main size
         if: steps.main.outputs.run_id != ''

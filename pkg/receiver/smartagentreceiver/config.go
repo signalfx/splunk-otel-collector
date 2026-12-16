@@ -34,14 +34,17 @@ import (
 
 const defaultIntervalSeconds = 10
 
-// sensitiveMonitorFields lists monitor settings that may carry credentials but have names that
-// the generic redaction does not recognize: free-form HTTP headers, SQL connection parameters
-// and commands with arguments of exec-style monitors.
-var sensitiveMonitorFields = []string{
-	"command",
-	"commands",
-	"httpHeaders",
-	"params",
+// safeMonitorFields lists the monitor settings that are exposed when marshaling the config.
+// Every other string value is redacted, because the settings of the monitors are free-form
+// and may carry credentials under any name.
+var safeMonitorFields = []string{
+	"dimensionClients",
+	"endpoint",
+	"extraGroups",
+	"extraMetrics",
+	"host",
+	"port",
+	"type",
 }
 
 const telegrafExecFeatureGateID = "receiver.smartagentreceiver.TelegrafExec"
@@ -106,7 +109,7 @@ func (cfg Config) Marshal(conf *confmap.Conf) error {
 		}
 	}
 
-	settings = redact.Map(settings, sensitiveMonitorFields...)
+	settings = redact.MapAllowing(settings, safeMonitorFields...)
 	settings["type"] = cfg.MonitorType
 	settings["endpoint"] = cfg.Endpoint
 	settings["dimensionClients"] = cfg.DimensionClients

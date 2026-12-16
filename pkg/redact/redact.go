@@ -41,58 +41,67 @@ var sensitiveKeyFragments = []string{
 }
 
 // Map returns a copy of m where the values of sensitive keys are replaced with "[REDACTED]".
-// Keys are sensitive if they contain one of the well-known fragments or equal (ignoring case)
-// one of extraKeys; for the latter, every scalar below the key is redacted, whatever its own name.
-func Map(m map[string]any, extraKeys ...string) map[string]any {
-	r := redactor{extraKeys: make(map[string]struct{}, len(extraKeys))}
-	for _, k := range extraKeys {
-		r.extraKeys[strings.ToLower(k)] = struct{}{}
+func Map(m map[string]any) map[string]any {
+	return redactor{}.mapValue(m, false)
+}
+
+// MapAllowing is a stricter variant of Map for configurations whose keys cannot be enumerated.
+// Besides the sensitive keys, every string below a key that is not in allowedKeys (compared
+// ignoring case) is redacted, including strings inside maps and lists. Numbers and booleans are kept.
+// The values of allowed keys are handled like in Map.
+func MapAllowing(m map[string]any, allowedKeys ...string) map[string]any {
+	r := redactor{strict: true, allowed: make(map[string]struct{}, len(allowedKeys))}
+	for _, k := range allowedKeys {
+		r.allowed[strings.ToLower(k)] = struct{}{}
 	}
 	return r.mapValue(m, false)
 }
 
 type redactor struct {
-	extraKeys map[string]struct{}
+	allowed map[string]struct{}
+	strict  bool
 }
 
-func (r redactor) mapValue(m map[string]any, force bool) map[string]any {
+func (r redactor) mapValue(m map[string]any, allowed bool) map[string]any {
 	out := make(map[string]any, len(m))
 	for k, v := range m {
-		out[k] = r.value(k, v, force)
+		out[k] = r.value(k, v, allowed)
 	}
 	return out
 }
 
-// value returns a copy of v. Scalars under a sensitive key (or any key if force is set) are redacted,
-// maps and lists are traversed and keep the key they were found under.
-func (r redactor) value(key string, v any, force bool) any {
-	if _, ok := r.extraKeys[strings.ToLower(key)]; ok {
-		force = true
+// value returns a copy of v. Scalars under a sensitive key are redacted, maps and
+// lists are traversed and keep the key they were found under.
+func (r redactor) value(key string, v any, allowed bool) any {
+	if _, ok := r.allowed[strings.ToLower(key)]; ok {
+		allowed = true
 	}
 	switch typed := v.(type) {
 	case map[string]any:
-		return r.mapValue(typed, force)
+		return r.mapValue(typed, allowed)
 	case map[any]any:
 		out := make(map[string]any, len(typed))
 		for k, item := range typed {
 			ks := fmt.Sprint(k)
-			out[ks] = r.value(ks, item, force)
+			out[ks] = r.value(ks, item, allowed)
 		}
 		return out
 	case []any:
 		out := make([]any, len(typed))
 		for i, item := range typed {
-			out[i] = r.value(key, item, force)
+			out[i] = r.value(key, item, allowed)
 		}
 		return out
 	case nil:
 		return nil
-	default:
-		if force || isSensitiveKey(key) {
+	case string:
+		if isSensitiveKey(key) || (r.strict && !allowed) {
 			return redacted
 		}
-		if s, ok := v.(string); ok {
-			return redactURLUserInfo(s)
+		return redactURLUserInfo(typed)
+	default:
+		if isSensitiveKey(key) {
+			return redacted
 		}
 		return v
 	}

@@ -163,18 +163,32 @@ func TestMap_OriginalNotMutated(t *testing.T) {
 	assert.Equal(t, "s3cr3t", cfg["password"])
 }
 
-func TestMap_ExtraKeys(t *testing.T) {
+func TestMapAllowing(t *testing.T) {
 	given := map[string]any{
-		"httpHeaders": map[string]any{"X-Session": "s3cr3t", "Accept": "text/html"},
+		"type":        "http",
+		"host":        "localhost",
+		"port":        80,
+		"useHTTPS":    true,
+		"requestBody": `{"x":"y"}`,
+		"httpHeaders": map[string]any{"X-Session": "s3cr3t"},
 		"commands":    []any{"run", "--flag"},
-		"endpoint":    "localhost",
+		"Clients":     []any{"signalfx"},
+		"password":    "s3cr3t",
+		"url":         "http://u:p@localhost",
 	}
 
-	got := Map(given, "HTTPHeaders", "commands")
+	got := MapAllowing(given, "TYPE", "host", "clients")
 
 	assert.Equal(t, map[string]any{
-		"httpHeaders": map[string]any{"X-Session": "[REDACTED]", "Accept": "[REDACTED]"},
+		"type":        "http",
+		"host":        "localhost",
+		"port":        80,
+		"useHTTPS":    true,
+		"requestBody": "[REDACTED]",
+		"httpHeaders": map[string]any{"X-Session": "[REDACTED]"},
 		"commands":    []any{"[REDACTED]", "[REDACTED]"},
-		"endpoint":    "localhost",
+		"Clients":     []any{"signalfx"},
+		"password":    "[REDACTED]",
+		"url":         "[REDACTED]",
 	}, got)
 }

@@ -104,20 +104,24 @@ func TestConfigMarshalRedactsConnectionString(t *testing.T) {
 	got := marshalConfig(t, cfg)
 
 	assert.Equal(t, "[REDACTED]", got["connectionString"])
-	assert.Equal(t, "postgres", got["dbDriver"])
+	assert.Equal(t, "[REDACTED]", got["dbDriver"])
 }
 
-func TestConfigMarshalDurationUsesUnits(t *testing.T) {
+func TestConfigMarshalRedactsRequestBody(t *testing.T) {
 	cfg := CreateDefaultConfig().(*Config)
 	require.NoError(t, cfg.Unmarshal(confmap.NewFromStringMap(map[string]any{
-		"type": "http",
-		"host": "localhost",
-		"port": 80,
+		"type":        "http",
+		"host":        "localhost",
+		"port":        80,
+		"method":      "POST",
+		"requestBody": `{"password":"supersecret"}`,
 	})))
 
 	got := marshalConfig(t, cfg)
 
-	assert.Equal(t, "10s", got["httpTimeout"])
+	assert.Equal(t, "[REDACTED]", got["requestBody"])
+	assert.Equal(t, "[REDACTED]", got["method"])
+	assert.Equal(t, "localhost", got["host"])
 }
 
 func TestConfigMarshalRedactsCookieHeader(t *testing.T) {
@@ -144,5 +148,5 @@ func TestConfigMarshalRedactsURLCredentials(t *testing.T) {
 
 	got := marshalConfig(t, cfg)
 
-	assert.Equal(t, "http://[REDACTED]@localhost:9001/RPC2", got["url"])
+	assert.Equal(t, "[REDACTED]", got["url"])
 }

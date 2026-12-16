@@ -1,7 +1,7 @@
 change_type: enhancement
 component: configuration
 note: Update host collector default metrics pipelines to batch in exporter sending queues.
-issues: [4234]
+issues: [8580]
 subtext: |
   Custom host collector configs can migrate by removing the `batch` processor from metrics pipelines and adding `sending_queue.batch.partition.metadata_keys: [X-SF-Token]` to the metrics exporters. To roll back, restore the `batch` processor with `metadata_keys: [X-SF-Token]` and remove the exporter `sending_queue.batch` settings.
   Internal telemetry continues to filter the batch processor metrics and the exporter enqueue and queue-batch metrics introduced by this change.

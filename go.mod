@@ -66,7 +66,6 @@ require (
 	go.opentelemetry.io/collector/extension/extensionauth v1.73.0
 	go.opentelemetry.io/collector/extension/extensiontest v0.167.0
 	go.opentelemetry.io/collector/extension/xextension v0.167.0
-	go.opentelemetry.io/collector/filter v0.167.0
 	go.opentelemetry.io/collector/otelcol v0.167.0
 	go.opentelemetry.io/collector/pdata v1.73.0
 	go.opentelemetry.io/collector/pdata/xpdata v0.167.0
@@ -78,6 +77,7 @@ require (
 	go.opentelemetry.io/collector/scraper v0.167.0
 	go.opentelemetry.io/collector/scraper/scraperhelper v0.167.0
 	go.opentelemetry.io/collector/service v0.167.0
+	go.opentelemetry.io/collector/strmatch v0.167.0
 	go.opentelemetry.io/otel/metric v1.48.0
 	go.opentelemetry.io/otel/trace v1.48.0
 	go.uber.org/goleak v1.3.0
@@ -551,7 +551,6 @@ require (
 	go.opentelemetry.io/collector/scraper/scraperhelper/xscraperhelper v0.167.0 // indirect
 	go.opentelemetry.io/collector/scraper/xscraper v0.167.0 // indirect
 	go.opentelemetry.io/collector/service/hostcapabilities v0.167.0 // indirect
-	go.opentelemetry.io/collector/strmatch v0.167.0 // indirect
 	go.opentelemetry.io/contrib/bridges/otelzap v0.21.0 // indirect
 	go.opentelemetry.io/contrib/detectors/akamai v0.0.0-20261106092722-ca27f49bc143 // indirect
 	go.opentelemetry.io/contrib/detectors/alibaba/ecs v0.0.0-20261106092722-ca27f49bc143 // indirect

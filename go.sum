@@ -1872,8 +1872,6 @@ go.opentelemetry.io/collector/extension/zpagesextension v0.167.0 h1:sKwVDEYXfB+i
 go.opentelemetry.io/collector/extension/zpagesextension v0.167.0/go.mod h1:70m+fWuT7yuET1PTl75f72m51Uw9HGWBRuurvWjx7UQ=
 go.opentelemetry.io/collector/featuregate v1.73.0 h1:bWcLFafHukeQREP8pxl7vYyC/SdbVmfEfo5d3Y9VS1k=
 go.opentelemetry.io/collector/featuregate v1.73.0/go.mod h1:dRYifiJa2vQ6LWpPwHny4mL82mnGWsWEVeVWw+DhYJw=
-go.opentelemetry.io/collector/filter v0.167.0 h1:2RhH4TuviEqYwZBNjfp0AH0QMgn7SLm3bzVGTDy0nqE=
-go.opentelemetry.io/collector/filter v0.167.0/go.mod h1:c501rDLzOSZWFJtHDuYbXPMfVeFGSPw95FA6knf4euY=
 go.opentelemetry.io/collector/internal/componentalias v0.167.0 h1:aeRL+sXs4TMoFzth6xHStnSz2D4n6QGqXGQXmU9lgc4=
 go.opentelemetry.io/collector/internal/componentalias v0.167.0/go.mod h1:mnE0EjVbcwVLma5jvn8se3uuROtw1qh+iRScPWuLdwM=
 go.opentelemetry.io/collector/internal/fanoutconsumer v0.167.0 h1:suxH6wNIVJAP04EWgcl9PxPqkDGFzNju7BgWxN5DLig=

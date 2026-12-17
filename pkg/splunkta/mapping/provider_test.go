@@ -50,8 +50,8 @@ var (
 		splunktamonitor.TypeStr + "/monitor-var-log-other-log-44426e37",
 		splunktascript.TypeStr + "/script-bin-collect-sh-55e5ff8f",
 		splunktatcp.TypeStr + "/tcp-0-0-0-0-5514-4c1c5e09",
-		splunktaudp.TypeStr + "/udp-1-5516-3417bfdb",
 		splunktaudp.TypeStr + "/udp-5515-016ce446",
+		splunktaudp.TypeStr + "/udp-ffff-192-0-2-3-5516-00a60eea",
 		splunktawineventlog.TypeStr + "/wineventlog-application-9a1a225b",
 	}
 	wantExporters = []string{splunktahecout.TypeStr + "/hecout-d6a24a0d"}
@@ -183,6 +183,26 @@ func TestResolveAndBuild(t *testing.T) {
 	require.NotNil(t, e)
 }
 
+func TestUDPBindIPAndEmptyAcceptFromSurviveProvider(t *testing.T) {
+	t.Setenv("SPLUNK_BINDIP", "192.0.2.100")
+	root := writeConfTree(t, map[string]string{
+		"inputs.conf":  "[udp://198.51.100.3:1514]\nacceptFrom=\n",
+		"outputs.conf": "[hecout]\nuri=https://127.0.0.1:8088\nhttpEventCollectorToken=test\n",
+	})
+	require.NoError(t, os.WriteFile(filepath.Join(root, "splunk-launch.conf"), []byte("SPLUNK_BINDIP=127.0.0.1\n"), 0o600))
+	merged := resolve(t, "splunkconf://"+root)
+	recvs, _ := pipelineIDs(t, merged, "logs/uf")
+	require.Len(t, recvs, 1)
+	sub, err := merged.Sub("receivers::" + recvs[0])
+	require.NoError(t, err)
+	cfg := &splunktaudp.Config{}
+	require.NoError(t, sub.Unmarshal(cfg))
+	require.Equal(t, "127.0.0.1", cfg.ListenAddress)
+	require.Equal(t, "198.51.100.3", cfg.RemoteAddress)
+	require.NotNil(t, cfg.AcceptFrom)
+	require.Empty(t, *cfg.AcceptFrom)
+}
+
 // Spot-check the emitted fields that carry a design decision, rather than every
 // key: the decisions are what a future change is likely to undo.
 func TestEmittedFields(t *testing.T) {
@@ -231,13 +251,11 @@ func TestEmittedFields(t *testing.T) {
 			},
 		},
 		{
-			// A bracketed IPv6 literal is a valid UF listen target, and its own
-			// colons must not be read as the port separator. listen_address is
-			// unbracketed because the receiver re-encodes it with net.JoinHostPort.
-			name: "udp bracketed IPv6 literal keeps its address and port",
-			id:   splunktaudp.TypeStr + "/udp-1-5516-3417bfdb",
+			name: "udp IPv4-mapped IPv6 literal selects the IPv4 sender",
+			id:   splunktaudp.TypeStr + "/udp-ffff-192-0-2-3-5516-00a60eea",
 			want: map[string]any{
-				"listen_address": "::1",
+				"listen_address": "0.0.0.0",
+				"remote_address": "192.0.2.3",
 				"port":           5516,
 			},
 		},

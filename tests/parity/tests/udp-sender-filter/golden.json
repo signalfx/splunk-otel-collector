@@ -1,0 +1,9 @@
+[
+  {
+    "raw": "2026-01-02 03:04:06 permitted sender",
+    "host": "127.0.0.1",
+    "source": "parity_udp_sender",
+    "sourcetype": "parity_udp_sender",
+    "index": "parity_udp-sender-filter"
+  }
+]

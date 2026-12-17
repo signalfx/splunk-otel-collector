@@ -1,0 +1,44 @@
+name: "UDP sender filter"
+description: |
+  The stanza's remote address selects the sender. A datagram from a different
+  source address reaching the same UDP listener stays out of Splunk.
+os: ["darwin", "linux"]
+script: |
+  for _ in $(seq 60); do
+    if lsof -nP -iUDP:19106 >/dev/null 2>&1; then
+      break
+    fi
+    sleep 1
+  done
+  if ! lsof -nP -iUDP:19106; then
+    echo "nothing bound port 19106" >&2
+    exit 1
+  fi
+  python3 - <<'PY'
+  import socket
+
+  endpoint = ("127.0.0.1", 19106)
+  with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as other:
+      try:
+          other.bind(("127.0.0.2", 0))
+      except OSError:
+          # macOS does not assign the whole loopback range. Find the local
+          # outbound interface without sending a packet to an external host.
+          with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
+              route.connect(("192.0.2.1", 9))
+              address, _ = route.getsockname()
+          if address == endpoint[0]:
+              raise RuntimeError("a second local sender address is required")
+          other.bind((address, 0))
+      assert other.getsockname()[0] != endpoint[0]
+      other.sendto(b"2026-01-02 03:04:05 excluded sender\n", endpoint)
+  with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as allowed:
+      allowed.bind((endpoint[0], 0))
+      allowed.sendto(b"2026-01-02 03:04:06 permitted sender\n", endpoint)
+  PY
+expected:
+  raw: true
+  host: true
+  source: true
+  sourcetype: true
+  index: true

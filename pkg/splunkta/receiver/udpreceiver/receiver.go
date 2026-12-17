@@ -18,6 +18,7 @@ import (
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/pkg/stanza/operator/helper"
 	"go.opentelemetry.io/collector/component"
+	"go.opentelemetry.io/collector/config/configoptional"
 )
 
 type monitor struct{}
@@ -40,6 +41,15 @@ func createDefaultConfig() *Config {
 func (monitor) BaseConfig(cfg component.Config) adapter.BaseConfig {
 	rcfg := cfg.(Config)
 	var operators []operator.Config
+	if rcfg.needsSender() {
+		operators = append(operators, operator.NewConfig(&senderConfig{
+			TransformerConfig: helper.NewTransformerConfig("udp-sender", "udp-sender"),
+			acceptFrom:        rcfg.AcceptFrom,
+			remoteAddress:     rcfg.RemoteAddress,
+			connectionHost:    rcfg.ConnectionHost,
+			ipv4Only:          rcfg.IPv4Only,
+		}))
+	}
 
 	for _, p := range rcfg.Props {
 		ops := prop.CreateOperatorConfigs(p, rcfg.Transforms)
@@ -63,9 +73,11 @@ func (t monitor) InputConfig(config component.Config) operator.Config {
 	oc := udp.NewConfig()
 	listenAddress, _ := stanza.ParseName(rcfg.Input.Configuration.Stanza.Name)
 	oc.ListenAddress = stanza.ListenAddress(listenAddress.Target)
+	oc.AddAttributes = rcfg.needsSender()
+	// Resolve names in the sender filter after checking the socket peer.
+	oc.ResolveNames = configoptional.Some(false)
 	oc.Attributes = map[string]helper.ExprStringConfig{}
 	if hostParam := rcfg.Input.Configuration.Stanza.Params.Get("host"); hostParam != nil {
-		// TODO: find a way to run host detection when requested.
 		oc.Attributes["host"] = helper.ExprStringConfig(hostParam.Value)
 	}
 

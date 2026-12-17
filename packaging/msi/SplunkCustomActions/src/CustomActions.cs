@@ -175,6 +175,7 @@ public class CustomActions
             "SPLUNK_OPAMP_SUPERVISOR_ENABLED",
             "SPLUNK_PLATFORM_URL",
             "SPLUNK_PLATFORM_TOKEN",
+            "SPLUNK_PLATFORM_OPAMP_TOKEN",
             "SPLUNK_PLATFORM_LOGS_INDEX",
             "SPLUNK_PLATFORM_METRICS_INDEX"
         };

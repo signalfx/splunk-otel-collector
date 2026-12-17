@@ -1,8 +1,9 @@
 name: "Monitor disabled"
-description: A stanza with disabled=1 is not monitored; its sibling still is.
+description: Stanzas with disabled=1 or an unrecognized disabled value are skipped. The enabled sibling is monitored.
 setup: |
   echo "enabled line" > on.txt
   echo "disabled line" > off.txt
+  echo "invalid disabled value line" > invalid.txt
 expected:
   raw: true
   host: true

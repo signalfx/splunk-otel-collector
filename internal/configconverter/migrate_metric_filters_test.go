@@ -47,3 +47,77 @@ func TestMigrateLegacyMetricFilters(t *testing.T) {
 	require.False(t, cfg.IsSet("processors::filter/empty::metric_conditions"))
 	require.Equal(t, []any{`metric.name == "existing"`}, cfg.Get("processors::filter/current::metric_conditions"))
 }
+
+func TestMigrateLegacyMetricFiltersLeavesExistingConfigAlone(t *testing.T) {
+	cfg := confmap.NewFromStringMap(map[string]any{
+		"processors": map[string]any{
+			"batch": map[string]any{"send_batch_size": 256},
+			"filter/current": map[string]any{
+				"metric_conditions": []any{`metric.name == "existing"`},
+			},
+		},
+	})
+	want := cfg.ToStringMap()
+
+	require.NoError(t, MigrateLegacyMetricFilters(t.Context(), cfg))
+	require.Equal(t, want, cfg.ToStringMap())
+}
+
+func TestMigrateLegacyMetricFiltersRejectsInvalidConfig(t *testing.T) {
+	strictMatcher := map[string]any{"match_type": "strict", "metric_names": []any{"metric.one"}}
+	tests := []struct {
+		name      string
+		processor map[string]any
+		wantError string
+	}{
+		{
+			name: "legacy and modern conditions",
+			processor: map[string]any{
+				"metrics":           map[string]any{"include": strictMatcher},
+				"metric_conditions": []any{`metric.name == "existing"`},
+			},
+			wantError: `processor "filter/test" mixes legacy metric name filters and OTTL metric conditions`,
+		},
+		{
+			name: "legacy match and nested OTTL conditions",
+			processor: map[string]any{"metrics": map[string]any{
+				"exclude": strictMatcher,
+				"metric":  []any{`name == "existing"`},
+			}},
+			wantError: `processor "filter/test" mixes legacy metric name filters and OTTL metric conditions`,
+		},
+		{
+			name: "include must be a map",
+			processor: map[string]any{"metrics": map[string]any{
+				"include": []any{"metric.one"},
+			}},
+			wantError: `processor "filter/test" metrics.include: expected a map`,
+		},
+		{
+			name: "exclude rejects unknown fields",
+			processor: map[string]any{"metrics": map[string]any{
+				"exclude": map[string]any{"match_type": "strict", "metric_name": "metric.one"},
+			}},
+			wantError: `processor "filter/test" metrics.exclude:`,
+		},
+		{
+			name: "exclude rejects unsupported match type",
+			processor: map[string]any{"metrics": map[string]any{
+				"exclude": map[string]any{"match_type": "glob", "metric_names": []any{"metric.*"}},
+			}},
+			wantError: `processor "filter/test" metrics.exclude: unsupported match_type "glob"`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := confmap.NewFromStringMap(map[string]any{
+				"processors": map[string]any{"filter/test": tt.processor},
+			})
+			want := cfg.ToStringMap()
+
+			require.ErrorContains(t, MigrateLegacyMetricFilters(t.Context(), cfg), tt.wantError)
+			require.Equal(t, want, cfg.ToStringMap())
+		})
+	}
+}

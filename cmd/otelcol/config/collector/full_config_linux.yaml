@@ -103,7 +103,7 @@ receivers:
   # Enables the host_metrics receiver with default settings
   # Full configuration here: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/receiver/hostmetricsreceiver
   host_metrics:
-    collection_interval: 10s
+    collection_interval: 1m
     scrapers:
       cpu:
       disk:

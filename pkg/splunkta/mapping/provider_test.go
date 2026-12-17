@@ -24,13 +24,13 @@ import (
 
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf"
 	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/exporter/splunkhecout"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkbatch"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkmonitor"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkscript"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktcp"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkudp"
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunkwineventlog"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/exporter/splunktahecout"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktabatch"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktamonitor"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktascript"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktatcp"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktaudp"
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/receiver/splunktawineventlog"
 )
 
 const (
@@ -44,27 +44,27 @@ const (
 // plus a hash of the raw stanza name, so any change to either shows up here.
 var (
 	wantReceivers = []string{
-		"splunk_batch/batch-var-lib-batch-txt-3fccdf42",
-		"splunk_monitor/monitor-var-log-bar-with-space-c81f7357",
-		"splunk_monitor/monitor-var-log-foo-31463e8f",
-		"splunk_monitor/monitor-var-log-other-log-44426e37",
-		"splunk_script/script-bin-collect-sh-55e5ff8f",
-		"splunk_tcp/tcp-0-0-0-0-5514-4c1c5e09",
-		"splunk_udp/udp-1-5516-3417bfdb",
-		"splunk_udp/udp-5515-016ce446",
-		"splunk_wineventlog/wineventlog-application-9a1a225b",
+		splunktabatch.TypeStr + "/batch-var-lib-batch-txt-3fccdf42",
+		splunktamonitor.TypeStr + "/monitor-var-log-bar-with-space-c81f7357",
+		splunktamonitor.TypeStr + "/monitor-var-log-foo-31463e8f",
+		splunktamonitor.TypeStr + "/monitor-var-log-other-log-44426e37",
+		splunktascript.TypeStr + "/script-bin-collect-sh-55e5ff8f",
+		splunktatcp.TypeStr + "/tcp-0-0-0-0-5514-4c1c5e09",
+		splunktaudp.TypeStr + "/udp-1-5516-3417bfdb",
+		splunktaudp.TypeStr + "/udp-5515-016ce446",
+		splunktawineventlog.TypeStr + "/wineventlog-application-9a1a225b",
 	}
-	wantExporters = []string{"splunk_hecout/hecout-d6a24a0d"}
+	wantExporters = []string{splunktahecout.TypeStr + "/hecout-d6a24a0d"}
 )
 
 func receiverFactories() map[string]receiver.Factory {
 	return map[string]receiver.Factory{
-		splunkmonitor.TypeStr:     splunkmonitor.NewFactory(),
-		splunktcp.TypeStr:         splunktcp.NewFactory(),
-		splunkudp.TypeStr:         splunkudp.NewFactory(),
-		splunkscript.TypeStr:      splunkscript.NewFactory(),
-		splunkbatch.TypeStr:       splunkbatch.NewFactory(),
-		splunkwineventlog.TypeStr: splunkwineventlog.NewFactory(),
+		splunktamonitor.TypeStr:     splunktamonitor.NewFactory(),
+		splunktatcp.TypeStr:         splunktatcp.NewFactory(),
+		splunktaudp.TypeStr:         splunktaudp.NewFactory(),
+		splunktascript.TypeStr:      splunktascript.NewFactory(),
+		splunktabatch.TypeStr:       splunktabatch.NewFactory(),
+		splunktawineventlog.TypeStr: splunktawineventlog.NewFactory(),
 	}
 }
 
@@ -73,14 +73,14 @@ func receiverFactories() map[string]receiver.Factory {
 func providerFactory() confmap.ProviderFactory {
 	return splunkconf.NewFactory(
 		splunkconf.WithInputMappers(
-			splunkmonitor.NewFactory(),
-			splunktcp.NewFactory(),
-			splunkudp.NewFactory(),
-			splunkscript.NewFactory(),
-			splunkbatch.NewFactory(),
-			splunkwineventlog.NewFactory(),
+			splunktamonitor.NewFactory(),
+			splunktatcp.NewFactory(),
+			splunktaudp.NewFactory(),
+			splunktascript.NewFactory(),
+			splunktabatch.NewFactory(),
+			splunktawineventlog.NewFactory(),
 		),
-		splunkconf.WithOutputMappers(splunkhecout.NewFactory()),
+		splunkconf.WithOutputMappers(splunktahecout.NewFactory()),
 	)
 }
 
@@ -160,7 +160,7 @@ func TestResolveAndBuild(t *testing.T) {
 			r, buildErr := f.CreateLogs(ctx, receivertest.NewNopSettings(f.Type()), cfg, consumertest.NewNop())
 			// The underlying wineventlog receiver is build-tagged and its factory
 			// refuses off Windows, so the expectation is platform-dependent.
-			if cid.Type().String() == splunkwineventlog.TypeStr && runtime.GOOS != "windows" {
+			if cid.Type().String() == splunktawineventlog.TypeStr && runtime.GOOS != "windows" {
 				require.ErrorContains(t, buildErr, "wineventlog is not supported outside Windows environments")
 				require.Nil(t, r)
 				return
@@ -172,7 +172,7 @@ func TestResolveAndBuild(t *testing.T) {
 
 	exporters, err := merged.Sub("exporters")
 	require.NoError(t, err)
-	ef := splunkhecout.NewFactory()
+	ef := splunktahecout.NewFactory()
 	esub, err := exporters.Sub(expIDs[0])
 	require.NoError(t, err)
 	ecfg := ef.CreateDefaultConfig()
@@ -200,7 +200,7 @@ func TestEmittedFields(t *testing.T) {
 			// one target. blacklist is unmodeled so it round-trips verbatim rather
 			// than being re-encoded into an exclude list.
 			name: "monitor target is scalar and blacklist survives verbatim",
-			id:   "splunk_monitor/monitor-var-log-foo-31463e8f",
+			id:   splunktamonitor.TypeStr + "/monitor-var-log-foo-31463e8f",
 			want: map[string]any{
 				"path":       "/var/log/foo",
 				"index":      "main",
@@ -212,7 +212,7 @@ func TestEmittedFields(t *testing.T) {
 			// app_dir is what lets a relative script target resolve against the app
 			// that declared it instead of the collector's working directory.
 			name: "script carries the declaring app dir",
-			id:   "splunk_script/script-bin-collect-sh-55e5ff8f",
+			id:   splunktascript.TypeStr + "/script-bin-collect-sh-55e5ff8f",
 			want: map[string]any{
 				"script_filename": "./bin/collect.sh",
 				// app_dir is a filesystem path, so it carries the platform separator.
@@ -224,7 +224,7 @@ func TestEmittedFields(t *testing.T) {
 		{
 			// UF's port-only form ([udp://5515]) means every interface.
 			name: "udp port-only form binds every interface",
-			id:   "splunk_udp/udp-5515-016ce446",
+			id:   splunktaudp.TypeStr + "/udp-5515-016ce446",
 			want: map[string]any{
 				"listen_address": "0.0.0.0",
 				"port":           5515,
@@ -235,7 +235,7 @@ func TestEmittedFields(t *testing.T) {
 			// colons must not be read as the port separator. listen_address is
 			// unbracketed because the receiver re-encodes it with net.JoinHostPort.
 			name: "udp bracketed IPv6 literal keeps its address and port",
-			id:   "splunk_udp/udp-1-5516-3417bfdb",
+			id:   splunktaudp.TypeStr + "/udp-1-5516-3417bfdb",
 			want: map[string]any{
 				"listen_address": "::1",
 				"port":           5516,
@@ -245,7 +245,7 @@ func TestEmittedFields(t *testing.T) {
 			// [WinEventLog://...] is the only input kind whose canonical spelling
 			// is not lowercase, and was previously dropped entirely.
 			name: "WinEventLog stanza maps despite its mixed-case kind",
-			id:   "splunk_wineventlog/wineventlog-application-9a1a225b",
+			id:   splunktawineventlog.TypeStr + "/wineventlog-application-9a1a225b",
 			want: map[string]any{
 				"event_log_name": "Application",
 				"index":          "wineventlog",
@@ -254,7 +254,7 @@ func TestEmittedFields(t *testing.T) {
 		},
 		{
 			name: "tcp keeps an unmodeled param for the Extra passthrough",
-			id:   "splunk_tcp/tcp-0-0-0-0-5514-4c1c5e09",
+			id:   splunktatcp.TypeStr + "/tcp-0-0-0-0-5514-4c1c5e09",
 			want: map[string]any{
 				"listen_address": "0.0.0.0",
 				"port":           5514,
@@ -324,9 +324,9 @@ func TestPropsTransformsParity(t *testing.T) {
 	receivers, err := merged.Sub("receivers")
 	require.NoError(t, err)
 
-	sub, err := receivers.Sub("splunk_tcp/tcp-0-0-0-0-5514-4c1c5e09")
+	sub, err := receivers.Sub(splunktatcp.TypeStr + "/tcp-0-0-0-0-5514-4c1c5e09")
 	require.NoError(t, err)
-	cfg := splunktcp.NewFactory().CreateDefaultConfig().(*splunktcp.Config)
+	cfg := splunktatcp.NewFactory().CreateDefaultConfig().(*splunktatcp.Config)
 	require.NoError(t, sub.Unmarshal(cfg))
 
 	require.Equal(t, wantProps, cfg.Props)
@@ -373,19 +373,19 @@ func TestPropsScopedToDeclaringApp(t *testing.T) {
 	}{
 		{
 			name:    "app receiver gets its own props",
-			id:      "splunk_script/script-bin-collect-sh-55e5ff8f",
+			id:      splunktascript.TypeStr + "/script-bin-collect-sh-55e5ff8f",
 			wants:   demoOnly,
 			missing: otherOnly,
 		},
 		{
 			name:    "sibling app receiver gets its own, not the other app's",
-			id:      "splunk_monitor/monitor-var-log-other-log-44426e37",
+			id:      splunktamonitor.TypeStr + "/monitor-var-log-other-log-44426e37",
 			wants:   otherOnly,
 			missing: demoOnly,
 		},
 		{
 			name:    "system receiver gets no app props at all",
-			id:      "splunk_tcp/tcp-0-0-0-0-5514-4c1c5e09",
+			id:      splunktatcp.TypeStr + "/tcp-0-0-0-0-5514-4c1c5e09",
 			wants:   systemOne,
 			missing: demoOnly,
 		},
@@ -409,7 +409,7 @@ func TestDollarInConfValues(t *testing.T) {
 	})
 	// The ID is spelled out rather than recomputed: an external test should not
 	// reach for the unexported name rule it is meant to pin.
-	recvID := splunkmonitor.TypeStr + "/monitor-var-log-app-dollar-log-73ffe9d8"
+	recvID := splunktamonitor.TypeStr + "/monitor-var-log-app-dollar-log-73ffe9d8"
 
 	retrieved, err := providerFactory().Create(confmap.ProviderSettings{}).Retrieve(context.Background(), uri, nil)
 	require.NoError(t, err)
@@ -545,7 +545,7 @@ func TestNoUsableInputsReadsFromNop(t *testing.T) {
 
 			recvIDs, expIDs := pipelineIDs(t, resolved, "logs/uf")
 			require.Equal(t, []string{"nop"}, recvIDs)
-			require.Equal(t, []string{"splunk_hecout/hecout-d6a24a0d"}, expIDs)
+			require.Equal(t, []string{splunktahecout.TypeStr + "/hecout-d6a24a0d"}, expIDs)
 
 			receivers, err := resolved.Sub("receivers")
 			require.NoError(t, err)
@@ -618,8 +618,8 @@ func TestRegisteredProcessorMapper(t *testing.T) {
 	res, err := confmap.NewResolver(confmap.ResolverSettings{
 		URIs: []string{uri},
 		ProviderFactories: []confmap.ProviderFactory{splunkconf.NewFactory(
-			splunkconf.WithInputMappers(splunkmonitor.NewFactory()),
-			splunkconf.WithOutputMappers(splunkhecout.NewFactory()),
+			splunkconf.WithInputMappers(splunktamonitor.NewFactory()),
+			splunkconf.WithOutputMappers(splunktahecout.NewFactory()),
 			splunkconf.WithProcessorMappers(f),
 		)},
 	})
@@ -697,7 +697,7 @@ func TestSchemeDefaultReachesTheMapper(t *testing.T) {
 		URIs: []string{uri},
 		ProviderFactories: []confmap.ProviderFactory{splunkconf.NewFactory(
 			splunkconf.WithInputMappers(f),
-			splunkconf.WithOutputMappers(splunkhecout.NewFactory()),
+			splunkconf.WithOutputMappers(splunktahecout.NewFactory()),
 		)},
 	})
 	require.NoError(t, err)
@@ -735,7 +735,7 @@ func TestNoSchemeDefaultIsNil(t *testing.T) {
 		URIs: []string{uri},
 		ProviderFactories: []confmap.ProviderFactory{splunkconf.NewFactory(
 			splunkconf.WithInputMappers(f),
-			splunkconf.WithOutputMappers(splunkhecout.NewFactory()),
+			splunkconf.WithOutputMappers(splunktahecout.NewFactory()),
 		)},
 	})
 	require.NoError(t, err)
@@ -774,8 +774,8 @@ func TestRegisteredOutputMapper(t *testing.T) {
 	res, err := confmap.NewResolver(confmap.ResolverSettings{
 		URIs: []string{uri},
 		ProviderFactories: []confmap.ProviderFactory{splunkconf.NewFactory(
-			splunkconf.WithInputMappers(splunkmonitor.NewFactory()),
-			splunkconf.WithOutputMappers(splunkhecout.NewFactory(), f),
+			splunkconf.WithInputMappers(splunktamonitor.NewFactory()),
+			splunkconf.WithOutputMappers(splunktahecout.NewFactory(), f),
 		)},
 	})
 	require.NoError(t, err)
@@ -784,7 +784,7 @@ func TestRegisteredOutputMapper(t *testing.T) {
 
 	const s2sID = "splunk_s2s/tcpout-primary-bc98bd6f"
 	_, expIDs := pipelineIDs(t, resolved, "logs/uf")
-	require.Equal(t, []string{"splunk_hecout/hecout-d6a24a0d", s2sID}, expIDs)
+	require.Equal(t, []string{s2sID, splunktahecout.TypeStr + "/hecout-d6a24a0d"}, expIDs)
 
 	exporters, err := resolved.Sub("exporters")
 	require.NoError(t, err)
@@ -804,8 +804,8 @@ func TestUnclaimedOutputStanzaIsSkipped(t *testing.T) {
 	res, err := confmap.NewResolver(confmap.ResolverSettings{
 		URIs: []string{uri},
 		ProviderFactories: []confmap.ProviderFactory{splunkconf.NewFactory(
-			splunkconf.WithInputMappers(splunkmonitor.NewFactory()),
-			splunkconf.WithOutputMappers(splunkhecout.NewFactory()),
+			splunkconf.WithInputMappers(splunktamonitor.NewFactory()),
+			splunkconf.WithOutputMappers(splunktahecout.NewFactory()),
 		)},
 	})
 	require.NoError(t, err)
@@ -813,7 +813,7 @@ func TestUnclaimedOutputStanzaIsSkipped(t *testing.T) {
 	require.NoError(t, err)
 
 	_, expIDs := pipelineIDs(t, resolved, "logs/uf")
-	require.Equal(t, []string{"splunk_hecout/hecout-d6a24a0d"}, expIDs)
+	require.Equal(t, []string{splunktahecout.TypeStr + "/hecout-d6a24a0d"}, expIDs)
 }
 
 func TestShutdownIsANoop(t *testing.T) {
@@ -830,7 +830,7 @@ func TestParamDoesNotOverrideEmittedKey(t *testing.T) {
 
 	receivers, err := resolve(t, uri).Sub("receivers")
 	require.NoError(t, err)
-	recv, err := receivers.Sub(splunkmonitor.TypeStr + "/monitor-var-log-foo-31463e8f")
+	recv, err := receivers.Sub(splunktamonitor.TypeStr + "/monitor-var-log-foo-31463e8f")
 	require.NoError(t, err)
 	require.Equal(t, "/var/log/foo", recv.ToStringMap()["path"])
 }
@@ -859,8 +859,8 @@ func TestGlobalStanzasReachEmittedReceivers(t *testing.T) {
 		id             string
 		wantSourcetype string
 	}{
-		{id: "splunk_monitor/monitor-var-log-a-77c17b38", wantSourcetype: "from_default"},
-		{id: "splunk_monitor/monitor-var-log-b-82d2526a", wantSourcetype: "own_st"},
+		{id: splunktamonitor.TypeStr + "/monitor-var-log-a-77c17b38", wantSourcetype: "from_default"},
+		{id: splunktamonitor.TypeStr + "/monitor-var-log-b-82d2526a", wantSourcetype: "own_st"},
 	} {
 		require.Contains(t, ids, tt.id)
 		sub, subErr := receivers.Sub(tt.id)

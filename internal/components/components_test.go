@@ -27,7 +27,8 @@ func TestDefaultComponents(t *testing.T) {
 	expectedExtensions := []string{
 		"ack",
 		"aws_iam_db_auth",
-		"basicauth",
+		"azure_auth",
+		"basic_auth",
 		"bearertokenauth",
 		"config_source_telemetry",
 		"disk_queue_storage",
@@ -52,7 +53,9 @@ func TestDefaultComponents(t *testing.T) {
 		"zpages",
 	}
 	expectedExtensionAliases := map[string]string{
+		"basicauth":                    "basic_auth",
 		"googlecloudlogentry_encoding": "google_cloud_logentry_encoding",
+		"azureauth":                    "azure_auth",
 	}
 	expectedReceivers := []string{
 		"active_directory_ds",
@@ -116,7 +119,6 @@ func TestDefaultComponents(t *testing.T) {
 		"smartagent",
 		"snmp",
 		"snowflake",
-		"solace",
 		"splunk_enterprise",
 		"splunk_hec",
 		"sql_query",

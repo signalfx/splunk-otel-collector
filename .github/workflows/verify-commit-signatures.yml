@@ -1,0 +1,37 @@
+name: Verify commit signatures
+
+on:
+  pull_request_target:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+      - edited
+
+permissions:
+  contents: read
+
+jobs:
+  verify-signatures:
+    name: Verify commit signatures
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check every pull request commit
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh api --paginate --jq '
+            .commits[]
+            | select(.commit.verification.verified != true)
+            | [.sha, (.commit.verification.reason // "missing verification")]
+            | @tsv
+          ' "repos/${GITHUB_REPOSITORY}/compare/${BASE_SHA}...${HEAD_SHA}?per_page=100" > unsigned-commits.tsv
+
+          if [[ -s unsigned-commits.tsv ]]; then
+            echo "::error::Pull request contains unsigned or unverified commits (SHA and verification reason):"
+            cat unsigned-commits.tsv
+            exit 1
+          fi

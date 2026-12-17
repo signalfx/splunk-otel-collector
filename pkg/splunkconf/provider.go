@@ -18,9 +18,10 @@
 //	splunkconf://C:\Program Files\Splunk\etc      absolute path with drive letter
 //
 // The provider knows nothing about $SPLUNK_HOME, $SPLUNK_ETC, or any install
-// layout: the caller resolves those and passes a plain path, so the same URI
-// always resolves the same way regardless of ambient env, and a relocated tree
-// needs no special handling (splunkconf:///etc/splunk-config).
+// layout: the caller resolves those and passes a plain path. A relocated tree
+// needs no special handling (splunkconf:///etc/splunk-config). When a mapper
+// requests SPLUNK_BINDIP, the provider uses the environment value unless
+// splunk-launch.conf sets it.
 //
 // The pipeline (default "uf") names the emitted pipeline (logs/<pipeline>).
 // Enable/disable of the whole pipeline is done at the launch level by including
@@ -37,6 +38,8 @@ import (
 
 	"go.opentelemetry.io/collector/confmap"
 	"go.uber.org/zap"
+
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
 )
 
 const schemeName = "splunkconf"
@@ -146,25 +149,37 @@ func parseURI(uri string) (confRoot, pipeline string, err error) {
 func (p *provider) build(confRoot, pipeline string) (map[string]any, error) {
 	dirs := ConfRootDirs(confRoot)
 
-	inputs, schemeDefaults, err := ReadInputs(dirs)
+	mergedInputs, err := readMergedInputs(dirs)
 	if err != nil {
 		return nil, fmt.Errorf("splunkconf: read inputs.conf: %w", err)
 	}
 
-	tree, err := newConf(confRoot, inputs, schemeDefaults)
+	inputs, schemeDefaults := conf.ApplyGlobals(mergedInputs)
+	tree, err := newConf(confRoot, inputs, schemeDefaults, p.logger)
 	if err != nil {
 		return nil, err
 	}
-	recvs, skipped, err := p.mapInputs(tree)
+	recvs, skipped, err := p.mapInputs(tree, inputSource{
+		root: confRoot, dirs: dirs, beforeFolding: mergedInputs, beforeFiltering: inputs,
+	})
 	if err != nil {
 		return nil, err
+	}
+	unclaimedKinds := map[string]struct{}{}
+	for _, name := range skipped {
+		if kind := inputKindForWarning(name); kind != "" {
+			unclaimedKinds[kind] = struct{}{}
+		}
+	}
+	if len(unclaimedKinds) > 0 {
+		p.logger.Warn("splunkconf: enabled input stanzas were not claimed by a receiver mapper",
+			zap.Strings("kinds", sortedKeys(unclaimedKinds)))
 	}
 	// An idle agent is a normal state, so a tree with nothing to read still
 	// resolves rather than refusing to start.
 	if len(recvs) == 0 {
 		p.logger.Info("splunkconf: no supported input stanzas, reading from nop",
-			zap.String("config_root", confRoot),
-			zap.Strings("skipped", skipped))
+			zap.String("config_root", confRoot))
 		recvs = []emitted{{id: nopReceiverID, cfg: map[string]any{}}}
 	}
 
@@ -232,6 +247,21 @@ func (p *provider) build(confRoot, pipeline string) (map[string]any, error) {
 		logs["processors"] = toAnySlice(procIDs)
 	}
 	return frag, nil
+}
+
+// Input names can include script arguments, so diagnostics use only the kind.
+// Bare sections and shared settings sections do not define receivers.
+func inputKindForWarning(name string) string {
+	kind, _, hasSeparator := strings.Cut(name, ":")
+	if !hasSeparator {
+		return ""
+	}
+	kind = strings.ToLower(kind)
+	switch kind {
+	case "blacklist", "filter", "splunktcptoken", "ssl":
+		return ""
+	}
+	return kind
 }
 
 func toAnySlice(s []string) []any {

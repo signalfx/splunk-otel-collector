@@ -161,6 +161,32 @@ manually before the backward compatibility is dropped. For every configuration u
 [the default agent config](https://github.com/signalfx/splunk-otel-collector/blob/main/cmd/otelcol/config/collector/agent_config.yaml)
 as a reference.
 
+### Upgrading to 0.167.0
+
+Platform-only Linux and Windows log installations can now be managed with the OpAMP Supervisor. On Linux, pass
+`--with-supervisor` and `--splunk-platform-opamp-token <token>` to the installer. On Windows, pass
+`-with_supervisor $true` and include `SPLUNK_PLATFORM_OPAMP_TOKEN=<token>` with the Platform settings in
+`-msi_public_properties`. The OpAMP bearer token is separate from the HEC token, and the installer derives the
+Platform OpAMP endpoint from the Platform URL, including its HTTP or HTTPS scheme. HTTPS is recommended because the
+OpAMP bearer token is sent with this connection.
+Use the Supervisor when you want Splunk Platform Agent Management to remotely configure Collectors and monitor their
+status and effective configuration across hosts. See the Splunk Enterprise documentation for [remote configuration](https://help.splunk.com/en/splunk-enterprise/administer/update-your-deployment/10.6/monitor-and-manage-opentelemetry-collectors/monitoring-the-status-of-opentelemetry-collectors/remote-configuration-of-opentelemetry-collectors)
+and [monitoring Collector status](https://help.splunk.com/en/splunk-enterprise/administer/update-your-deployment/10.6/monitor-and-manage-opentelemetry-collectors/monitoring-the-status-of-opentelemetry-collectors).
+
+To enable the Supervisor on an existing Platform-only installation, use Collector 0.167.0 or later. On Linux, after
+upgrading, set `SPLUNK_OPAMP_SUPERVISOR_ENABLED=true` and `SPLUNK_PLATFORM_OPAMP_TOKEN=<token>` in
+`/etc/otel/collector/splunk-otel-collector.conf` and restart the service. On Windows, after upgrading, add
+`SPLUNK_OPAMP_SUPERVISOR_ENABLED=true` and `SPLUNK_PLATFORM_OPAMP_TOKEN=<token>` to the `Environment` value under
+`HKLM:\SYSTEM\CurrentControlSet\Services\splunk-otel-collector`, preserve the existing `SPLUNK_PLATFORM_URL`, and
+restart the service. The Platform URL supplies the scheme and host for the OpAMP endpoint. See the
+[Linux log collection guide](docs/getting-started/linux-logs.md) and
+[Windows log collection guide](docs/getting-started/windows-logs.md) for details.
+
+To stop running the Collector under the Supervisor, set `SPLUNK_OPAMP_SUPERVISOR_ENABLED=false` in
+`/etc/otel/collector/splunk-otel-collector.conf` on Linux or in the service's `Environment` value under
+`HKLM:\SYSTEM\CurrentControlSet\Services\splunk-otel-collector` on Windows, then restart the service. Remote
+configuration delivered through the Supervisor is no longer applied.
+
 ### Upgrading to 0.160.0
 
 The Linux DEB/RPM `splunk-otel-auto-instrumentation` package now installs the official [OpenTelemetry

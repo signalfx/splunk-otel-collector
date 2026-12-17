@@ -21,6 +21,7 @@ license_finder licenses add github.com/hashicorp/consul/api "Mozilla Public Lice
 license_finder licenses add github.com/hashicorp/go-kms-wrapping/v2 "Mozilla Public License 2.0"
 license_finder licenses add github.com/hashicorp/go-plugin "Mozilla Public License 2.0"
 license_finder licenses add github.com/hashicorp/go-retryablehttp "Mozilla Public License 2.0"
+license_finder licenses add github.com/hashicorp/go-rootcerts "Mozilla Public License 2.0"
 license_finder licenses add github.com/hashicorp/go-secure-stdlib/awsutil "Mozilla Public License 2.0"
 license_finder licenses add github.com/hashicorp/go-secure-stdlib/cryptoutil "Mozilla Public License 2.0"
 license_finder licenses add github.com/hashicorp/go-secure-stdlib/mlock "Mozilla Public License 2.0"

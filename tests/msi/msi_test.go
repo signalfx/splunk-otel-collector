@@ -39,13 +39,14 @@ const supervisorEnabledProperty = "SPLUNK_OPAMP_SUPERVISOR_ENABLED"
 
 // Test structure for MSI installation tests
 type msiTest struct {
-	name                   string
-	collectorMSIProperties map[string]string
-	genericMSIProperties   map[string]string
-	expectedCustomEnvVars  map[string]string
-	skipUninstall          bool
-	skipSvcStart           bool
-	skipSvcStop            bool
+	name                       string
+	collectorMSIProperties     map[string]string
+	genericMSIProperties       map[string]string
+	expectedCustomEnvVars      map[string]string
+	expectedSupervisorEndpoint string
+	skipUninstall              bool
+	skipSvcStart               bool
+	skipSvcStop                bool
 }
 
 const (
@@ -169,10 +170,41 @@ func TestMSI(t *testing.T) {
 				supervisorEnabledProperty: "true",
 			},
 		},
+		{
+			name: "platform-only-supervisor-enabled",
+			collectorMSIProperties: map[string]string{
+				supervisorEnabledProperty:     "true",
+				"SPLUNK_PLATFORM_URL":         "https://splunk.example.com:8088/services/collector",
+				"SPLUNK_PLATFORM_TOKEN":       "platformToken",
+				"SPLUNK_PLATFORM_LOGS_INDEX":  "otel_logs",
+				"SPLUNK_PLATFORM_OPAMP_TOKEN": "platformOpAMPToken",
+			},
+			expectedSupervisorEndpoint: "https://splunk.example.com:8089/services/tenant/agent-management/v2/opamp/otel",
+		},
+		{
+			name: "platform-only-supervisor-disabled",
+			collectorMSIProperties: map[string]string{
+				supervisorEnabledProperty:    "false",
+				"SPLUNK_PLATFORM_URL":        "http://localhost:8088/services/collector",
+				"SPLUNK_PLATFORM_TOKEN":      "platformToken",
+				"SPLUNK_PLATFORM_LOGS_INDEX": "otel_logs",
+			},
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			// MSI uninstall preserves supervisor_config.yaml because it is user-editable.
+			// Remove a config left by an earlier subtest so this case verifies the
+			// Platform endpoint generated on a fresh Supervisor start.
+			if tt.expectedSupervisorEndpoint != "" {
+				supervisorConfigPath := filepath.Join(
+					os.Getenv("PROGRAMDATA"), "Splunk", "OpenTelemetry Collector", "supervisor", "supervisor_config.yaml",
+				)
+				if err := os.Remove(supervisorConfigPath); err != nil && !os.IsNotExist(err) {
+					require.NoError(t, err)
+				}
+			}
 			runMsiTest(t, tt, msiInstallerPath)
 		})
 	}
@@ -261,6 +293,23 @@ func TestMSILaunchConditions(t *testing.T) {
 				"SPLUNK_PLATFORM_METRICS_INDEX": "otel_metrics",
 			},
 			expectedLogMessage: "SPLUNK_PLATFORM_URL is required when SPLUNK_PLATFORM_METRICS_INDEX is set.",
+		},
+		{
+			name: "platform-opamp-token-requires-enabled-supervisor",
+			collectorMSIProperties: map[string]string{
+				"SPLUNK_PLATFORM_URL":         "https://splunk.example.com:8088/services/collector",
+				"SPLUNK_PLATFORM_TOKEN":       "platformToken",
+				"SPLUNK_PLATFORM_OPAMP_TOKEN": "platformOpAMPToken",
+				supervisorEnabledProperty:     "false",
+			},
+			expectedLogMessage: "SPLUNK_OPAMP_SUPERVISOR_ENABLED is required when SPLUNK_PLATFORM_OPAMP_TOKEN is set.",
+		},
+		{
+			name: "enabled-supervisor-requires-access-token-or-platform-opamp-token",
+			collectorMSIProperties: map[string]string{
+				supervisorEnabledProperty: "true",
+			},
+			expectedLogMessage: "An access token or a Platform URL and SPLUNK_PLATFORM_OPAMP_TOKEN are required to enable the Supervisor.",
 		},
 		{
 			name: "platform-not-supported-in-gateway-mode",
@@ -558,6 +607,14 @@ func runMsiTest(t *testing.T, test msiTest, msiInstallerPath string) {
 	require.NoError(t, err, "Failed to get service configuration")
 
 	assertServiceConfiguration(t, test.collectorMSIProperties, test.expectedCustomEnvVars, svcConfig)
+	if test.expectedSupervisorEndpoint != "" {
+		supervisorConfigPath := filepath.Join(
+			os.Getenv("PROGRAMDATA"), "Splunk", "OpenTelemetry Collector", "supervisor", "supervisor_config.yaml",
+		)
+		supervisorConfig, err := os.ReadFile(supervisorConfigPath)
+		require.NoError(t, err)
+		assert.Contains(t, string(supervisorConfig), test.expectedSupervisorEndpoint)
+	}
 }
 
 func startServiceIfStopped(t *testing.T, service *mgr.Service) {
@@ -654,6 +711,7 @@ func assertServiceConfiguration(t *testing.T, msiProperties, expectedCustomEnvVa
 		"SPLUNK_MEMORY_LIMIT_MIB",
 		"SPLUNK_PLATFORM_URL",
 		"SPLUNK_PLATFORM_TOKEN",
+		"SPLUNK_PLATFORM_OPAMP_TOKEN",
 		"SPLUNK_PLATFORM_LOGS_INDEX",
 		"SPLUNK_PLATFORM_METRICS_INDEX",
 		supervisorEnabledProperty,

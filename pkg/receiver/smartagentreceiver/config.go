@@ -1,11 +1,11 @@
 // Copyright OpenTelemetry Authors
-//
+
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
-//
+
 //     http://www.apache.org/licenses/LICENSE-2.0
-//
+
 // Unless required by applicable law or agreed to in writing, software
 // distributed under the License is distributed on an "AS IS" BASIS,
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -29,14 +29,28 @@ import (
 	saconfig "github.com/signalfx/signalfx-agent/pkg/core/config"
 	"github.com/signalfx/signalfx-agent/pkg/core/config/validation"
 	"github.com/signalfx/signalfx-agent/pkg/monitors"
+	"github.com/signalfx/splunk-otel-collector/pkg/redact"
 )
 
 const defaultIntervalSeconds = 10
+
+// safeMonitorFields lists the monitor settings that are exposed as they are when marshaling the config.
+// The host and the endpoint are reduced to their host and port separately.
+// Every other string value is redacted, because the settings of the monitors are free-form
+// and may carry credentials under any name.
+var safeMonitorFields = []string{
+	"dimensionClients",
+	"extraGroups",
+	"extraMetrics",
+	"port",
+	"type",
+}
 
 const telegrafExecFeatureGateID = "receiver.smartagentreceiver.TelegrafExec"
 
 var (
 	_ confmap.Unmarshaler = (*Config)(nil)
+	_ confmap.Marshaler   = (*Config)(nil)
 	_ confmap.Validator   = (*Config)(nil)
 
 	telegrafExecFeatureGate = featuregate.GlobalRegistry().MustRegister(
@@ -76,6 +90,33 @@ func (cfg *Config) Validate() error {
 		return err
 	}
 	return validation.ValidateCustomConfig(cfg.monitorConfig)
+}
+
+// Marshal implements confmap.Marshaler. The monitor settings are kept in an unexported field,
+// so a generic encoding would drop them. They are marshaled here, next to the receiver settings,
+// with the values of sensitive keys replaced with "[REDACTED]". The configuration itself is not modified.
+// It has a value receiver because the encoder only looks for Marshal on the value, not on a pointer to it.
+func (cfg Config) Marshal(conf *confmap.Conf) error {
+	settings := map[string]any{}
+	if cfg.monitorConfig != nil {
+		asBytes, err := yaml.Marshal(cfg.monitorConfig)
+		if err != nil {
+			return fmt.Errorf("failed marshaling Smart Agent Monitor config: %w", err)
+		}
+		if err = yaml.Unmarshal(asBytes, &settings); err != nil {
+			return fmt.Errorf("failed reading marshaled Smart Agent Monitor config: %w", err)
+		}
+	}
+
+	host, hasHost := settings["host"].(string)
+	settings = redact.MapAllowing(settings, safeMonitorFields...)
+	if hasHost {
+		settings["host"] = redact.Host(host)
+	}
+	settings["type"] = cfg.MonitorType
+	settings["endpoint"] = redact.Endpoint(cfg.Endpoint)
+	settings["dimensionClients"] = cfg.DimensionClients
+	return conf.Merge(confmap.NewFromStringMap(settings))
 }
 
 // Unmarshal dynamically creates the desired Smart Agent monitor config

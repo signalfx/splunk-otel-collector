@@ -58,11 +58,14 @@ OTEL_BINARY_DOWNLOAD_URL=https://github.com/signalfx/splunk-otel-collector/relea
 wget -nv -O "$SCRIPT_DIR/$OTEL_BINARY" $OTEL_BINARY_DOWNLOAD_URL
 
 # The release directory is already initialized in the repository and newer BOSH CLI versions fail on init-release
-# in that case, so only create the blobs index that init-release would have added.
+# in that case, so only create what init-release would have added: the blobs index and the src directory.
 if [ ! -f "$SCRIPT_DIR/config/final.yml" ]; then
   bosh init-release
-elif [ ! -f "$SCRIPT_DIR/config/blobs.yml" ]; then
-  echo '--- {}' > "$SCRIPT_DIR/config/blobs.yml"
+else
+  mkdir -p "$SCRIPT_DIR/src"
+  if [ ! -f "$SCRIPT_DIR/config/blobs.yml" ]; then
+    echo '--- {}' > "$SCRIPT_DIR/config/blobs.yml"
+  fi
 fi
 # blobs are the way Bosh releases handle external dependencies.
 bosh add-blob ${SCRIPT_DIR}/${OTEL_BINARY} ${OTEL_BINARY}/${OTEL_BINARY}

@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/common/model"
 	"github.com/prometheus/prometheus/model/labels"
 	"github.com/prometheus/prometheus/model/relabel"
 	"github.com/stretchr/testify/require"
@@ -37,7 +38,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const batchTokenHeader = "X-SF-Token"
+const batchPartitionHeader = "X-SF-Token"
 
 type hostMetricsBatchingConfig struct {
 	Exporters map[string]struct {
@@ -134,7 +135,7 @@ func TestShippedHostMetricsBatching(t *testing.T) {
 				{"otelcol_exporter_queue_size", true},
 				{"otelcol_exporter_sent_metric_points", true},
 			} {
-				builder := labels.NewBuilder(labels.FromStrings(labels.MetricName, metric.name))
+				builder := labels.NewBuilder(labels.FromStrings(model.MetricNameLabel, metric.name))
 				require.Equal(t, metric.keep, relabel.ProcessBuilder(builder, scrapes[0].MetricRelabelConfigs...), metric.name)
 			}
 		})
@@ -149,7 +150,7 @@ func (cfg hostMetricsBatchingConfig) metricsQueue(t *testing.T, name string) exp
 	require.NoError(t, confmap.NewFromStringMap(exporterConfig.SendingQueue).Unmarshal(&queue))
 	batch := queue.Batch.Get()
 	require.NotNil(t, batch, "%s must enable queue batching", name)
-	require.Equal(t, []string{batchTokenHeader}, batch.Partition.MetadataKeys, name)
+	require.Equal(t, []string{batchPartitionHeader}, batch.Partition.MetadataKeys, name)
 	return queue
 }
 
@@ -167,7 +168,7 @@ func TestShippedHostMetricsTokenPartitioning(t *testing.T) {
 	var sent []sentBatch
 	settings := exportertest.NewNopSettings(exportertest.NopType)
 	exp, err := exporterhelper.NewMetrics(t.Context(), settings, &queue, func(ctx context.Context, md pmetric.Metrics) error {
-		batch := sentBatch{tokens: client.FromContext(ctx).Metadata.Get(batchTokenHeader)}
+		batch := sentBatch{tokens: client.FromContext(ctx).Metadata.Get(batchPartitionHeader)}
 		for _, rm := range md.ResourceMetrics().All() {
 			for _, sm := range rm.ScopeMetrics().All() {
 				for _, metric := range sm.Metrics().All() {
@@ -194,12 +195,12 @@ func TestShippedHostMetricsTokenPartitioning(t *testing.T) {
 		name, header string
 		values       []string
 	}{
-		{"test.a1", batchTokenHeader, []string{"synthetic-a"}},
-		{"test.b1", batchTokenHeader, []string{"synthetic-b"}},
+		{"test.a1", batchPartitionHeader, []string{"synthetic-a"}},
+		{"test.b1", batchPartitionHeader, []string{"synthetic-b"}},
 		{"test.missing", "", nil},
-		{"test.empty", batchTokenHeader, []string{""}},
+		{"test.empty", batchPartitionHeader, []string{""}},
 		{"test.a2", "x-sf-token", []string{"synthetic-a"}},
-		{"test.b2", batchTokenHeader, []string{"synthetic-b"}},
+		{"test.b2", batchPartitionHeader, []string{"synthetic-b"}},
 	} {
 		ctx := t.Context()
 		if input.header != "" {

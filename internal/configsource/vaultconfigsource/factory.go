@@ -59,7 +59,7 @@ func (v *vaultFactory) CreateDefaultConfig() configsource.Settings {
 	}
 }
 
-func (v *vaultFactory) CreateConfigSource(_ context.Context, settings configsource.Settings, logger *zap.Logger) (configsource.ConfigSource, error) {
+func (v *vaultFactory) CreateConfigSource(ctx context.Context, settings configsource.Settings, logger *zap.Logger) (configsource.ConfigSource, error) {
 	vaultCfg := settings.(*Config)
 
 	if vaultCfg.Endpoint == "" {
@@ -82,7 +82,7 @@ func (v *vaultFactory) CreateConfigSource(_ context.Context, settings configsour
 		return nil, &errNonPositivePollInterval{errors.New("poll_interval must to be positive")}
 	}
 
-	return newConfigSource(vaultCfg, logger)
+	return newConfigSource(ctx, vaultCfg, logger)
 }
 
 // NewFactory creates a factory for Vault ConfigSource objects.

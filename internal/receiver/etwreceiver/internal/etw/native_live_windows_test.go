@@ -23,14 +23,14 @@ func TestNativeRealTimeSession(t *testing.T) {
 	defer cancel()
 
 	const providerName = "Microsoft-Windows-Kernel-Process"
-	guid, manifest, err := ResolveProvider(providerName)
-	if err != nil || !manifest {
-		t.Fatalf("resolve %s: manifest=%v err=%v", providerName, manifest, err)
+	guid, manifest, resolveErr := ResolveProvider(providerName)
+	if resolveErr != nil || !manifest {
+		t.Fatalf("resolve %s: manifest=%v err=%v", providerName, manifest, resolveErr)
 	}
 	sessionName := fmt.Sprintf("OtelCollectorETW-Native-Test-%d", os.Getpid())
-	controller, err := StartTrace(sessionName)
-	if err != nil {
-		t.Fatalf("start isolated ETW session: %v", err)
+	controller, startErr := StartTrace(sessionName)
+	if startErr != nil {
+		t.Fatalf("start isolated ETW session: %v", startErr)
 	}
 	stopped := false
 	defer func() {
@@ -42,7 +42,7 @@ func TestNativeRealTimeSession(t *testing.T) {
 	}()
 
 	events := make(chan Record, 1)
-	consumer, err := OpenTrace(sessionName, func(event Record) {
+	consumer, openErr := OpenTrace(sessionName, func(event Record) {
 		if event.ProviderID == guid {
 			select {
 			case events <- event:
@@ -50,8 +50,8 @@ func TestNativeRealTimeSession(t *testing.T) {
 			}
 		}
 	})
-	if err != nil {
-		t.Fatal(err)
+	if openErr != nil {
+		t.Fatal(openErr)
 	}
 	processing := make(chan error, 1)
 	go func() { processing <- consumer.Process() }()

@@ -22,9 +22,9 @@ import (
 
 func TestDispatchEndsSubscriptions(t *testing.T) {
 	for _, test := range []struct {
+		native   error
 		name     string
 		stopping bool
-		native   error
 	}{
 		{name: "external stop"},
 		{name: "native error", native: windows.ERROR_ACCESS_DENIED},

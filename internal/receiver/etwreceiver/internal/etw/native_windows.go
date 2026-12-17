@@ -55,38 +55,38 @@ var (
 type GUID = windows.GUID
 
 type Provider struct {
-	GUID               GUID
-	Level              uint8
-	Keywords           uint64
 	EventIDs           []uint16
+	GUID               GUID
+	Keywords           uint64
+	Level              uint8
 	EnableInContainers bool
 }
 
 type Record struct {
+	Timestamp     time.Time
+	UserData      []byte
+	ExtendedData  []ExtendedDataItem
 	ProviderID    GUID
 	ActivityID    GUID
+	Keywords      uint64
 	ProcessID     uint32
 	ThreadID      uint32
-	Timestamp     time.Time
+	BufferContext uint32
 	ID            uint16
+	Task          uint16
+	Flags         uint16
+	EventProperty uint16
 	Version       uint8
 	Channel       uint8
 	Level         uint8
 	Opcode        uint8
-	Task          uint16
-	Flags         uint16
-	EventProperty uint16
-	BufferContext uint32
-	Keywords      uint64
-	UserData      []byte
-	ExtendedData  []ExtendedDataItem
 }
 
 type ExtendedDataItem struct {
+	Data      []byte
 	Type      uint16
 	Reserved1 uint16
 	Linkage   uint16
-	Data      []byte
 }
 
 type Stats struct {
@@ -143,6 +143,7 @@ type nativeEventFilterDescriptor struct {
 	Type uint32
 }
 
+//nolint:govet // Field order matches ENABLE_TRACE_PARAMETERS in the Windows ABI.
 type nativeEnableTraceParameters struct {
 	Version         uint32
 	EnableProperty  uint32
@@ -176,6 +177,7 @@ type nativeEventHeader struct {
 	ActivityID    GUID
 }
 
+//nolint:govet // Field order matches EVENT_HEADER_EXTENDED_DATA_ITEM in the Windows ABI.
 type nativeExtendedDataItem struct {
 	Reserved1 uint16
 	Type      uint16
@@ -184,6 +186,7 @@ type nativeExtendedDataItem struct {
 	Data      *byte // ULONGLONG pointer value on 64-bit Windows.
 }
 
+//nolint:govet // Field order matches EVENT_RECORD in the Windows ABI.
 type nativeEventRecord struct {
 	Header            nativeEventHeader
 	BufferContext     uint32
@@ -194,6 +197,7 @@ type nativeEventRecord struct {
 	Context           uintptr
 }
 
+//nolint:govet // Field order matches EVENT_TRACE_LOGFILEW in the Windows ABI.
 type nativeTraceLogfile struct {
 	LogFileName      *uint16
 	LoggerName       *uint16
@@ -235,7 +239,7 @@ func StartTrace(name string) (Controller, error) {
 	props.LogFileMode = eventTraceRealTimeMode
 	props.LoggerNameOffset = uint32(unsafe.Offsetof(buffer.LoggerName))
 	var handle Controller
-	status, _, _ := nativeStartTrace.Call(uintptr(unsafe.Pointer(&handle)), uintptr(unsafe.Pointer(&encoded[0])), uintptr(unsafe.Pointer(props)))
+	status, _, _ := nativeStartTrace.Call(uintptr(unsafe.Pointer(&handle)), uintptr(unsafe.Pointer(&encoded[0])), uintptr(unsafe.Pointer(props))) // #nosec G103 -- StartTraceW reads the name and properties and returns the handle synchronously.
 	return handle, traceStatus("StartTraceW", status)
 }
 
@@ -271,7 +275,7 @@ func controlTrace(handle Controller, name *uint16, code uintptr) (Stats, error) 
 	props.Wnode.BufferSize = uint32(unsafe.Sizeof(buffer))
 	props.LoggerNameOffset = uint32(unsafe.Offsetof(buffer.LoggerName))
 	props.LogFileNameOffset = uint32(unsafe.Offsetof(buffer.LogFile))
-	status, _, _ := nativeControlTrace.Call(uintptr(handle), uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(props)), code)
+	status, _, _ := nativeControlTrace.Call(uintptr(handle), uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(props)), code) // #nosec G103 -- ControlTraceW reads the name and fills the properties synchronously.
 	return Stats{
 		EventsLost:          props.EventsLost,
 		BuffersWritten:      props.BuffersWritten,
@@ -293,18 +297,18 @@ func (c Controller) Enable(provider Provider) error {
 		// EVENT_FILTER_EVENT_ID starts with two byte fields, then Count.
 		// The first byte selects inclusion and the second is reserved.
 		data[0] = 1
-		data[1] = uint16(len(provider.EventIDs))
+		data[1] = uint16(len(provider.EventIDs)) // #nosec G115 -- The event ID count is capped above.
 		copy(data[2:], provider.EventIDs)
 		parameters.EnableFilter = &nativeEventFilterDescriptor{
 			Data: &data[0],
-			Size: uint32(2 * (2 + len(provider.EventIDs))),
+			Size: uint32(2 * (2 + len(provider.EventIDs))), // #nosec G115 -- The event ID count is capped above.
 			Type: filterTypeEventID,
 		}
 		parameters.FilterDescCount = 1
 	}
 	const timeoutMilliseconds = 5000
-	status, _, _ := nativeEnableTrace.Call(uintptr(c), uintptr(unsafe.Pointer(&provider.GUID)), enableProvider,
-		uintptr(provider.Level), uintptr(provider.Keywords), 0, timeoutMilliseconds, uintptr(unsafe.Pointer(&parameters)))
+	status, _, _ := nativeEnableTrace.Call(uintptr(c), uintptr(unsafe.Pointer(&provider.GUID)), enableProvider, // #nosec G103 -- ETW reads this provider GUID during the call.
+		uintptr(provider.Level), uintptr(provider.Keywords), 0, timeoutMilliseconds, uintptr(unsafe.Pointer(&parameters))) // #nosec G103 -- ETW reads the enable parameters during the call.
 	return traceStatus("EnableTraceEx2", status)
 }
 
@@ -333,7 +337,7 @@ func OpenTrace(name string, deliver func(Record)) (*Consumer, error) {
 		EventCallback:    nativeEventCB,
 		Context:          token,
 	}
-	handle, _, lastErr := nativeOpenTrace.Call(uintptr(unsafe.Pointer(&logfile)))
+	handle, _, lastErr := nativeOpenTrace.Call(uintptr(unsafe.Pointer(&logfile))) // #nosec G103 -- OpenTraceW consumes the logger descriptor synchronously.
 	if handle == ^uintptr(0) {
 		traceCallbacks.Delete(token)
 		return nil, fmt.Errorf("OpenTraceW: %w", lastErr)
@@ -357,12 +361,13 @@ func (c *Consumer) Process() error {
 	c.mu.Unlock()
 	defer traceCallbacks.Delete(c.token)
 
-	status, _, _ := nativeProcessTrace.Call(uintptr(unsafe.Pointer(&c.handle)), 1, 0, 0)
+	status, _, _ := nativeProcessTrace.Call(uintptr(unsafe.Pointer(&c.handle)), 1, 0, 0) // #nosec G103 -- ProcessTrace holds this trace handle for the duration of the call.
 	c.mu.Lock()
 	closed := c.closed
 	c.mu.Unlock()
 	err := traceStatus("ProcessTrace", status)
-	if closed && (errors.Is(err, windows.ERROR_INVALID_HANDLE) || errors.Is(err, windows.ERROR_CANCELLED)) {
+	canceled := errors.Is(err, windows.ERROR_CANCELLED) //nolint:misspell
+	if closed && (errors.Is(err, windows.ERROR_INVALID_HANDLE) || canceled) {
 		return nil
 	}
 	return err
@@ -413,18 +418,19 @@ func copyTraceRecord(event *nativeEventRecord) Record {
 		Keywords:      descriptor.Keywords,
 	}
 	if header.Timestamp > 0 {
-		ft := windows.Filetime{LowDateTime: uint32(header.Timestamp), HighDateTime: uint32(header.Timestamp >> 32)}
+		ft := windows.Filetime{LowDateTime: uint32(header.Timestamp), HighDateTime: uint32(header.Timestamp >> 32)} // #nosec G115 -- Split the 64-bit timestamp into two 32-bit words.
 		record.Timestamp = time.Unix(0, ft.Nanoseconds())
 	}
 	if event.UserData != nil {
-		record.UserData = slices.Clone(unsafe.Slice(event.UserData, int(event.UserDataLength)))
+		record.UserData = slices.Clone(unsafe.Slice(event.UserData, int(event.UserDataLength))) // #nosec G103 -- Copy the callback's payload before Windows releases it.
 	}
 	if event.ExtendedData != nil && event.ExtendedDataCount > 0 {
 		record.ExtendedData = make([]ExtendedDataItem, 0, int(event.ExtendedDataCount))
-		for _, item := range unsafe.Slice(event.ExtendedData, int(event.ExtendedDataCount)) {
+		items := unsafe.Slice(event.ExtendedData, int(event.ExtendedDataCount)) // #nosec G103 -- Copy the callback's extended data while it is valid.
+		for _, item := range items {
 			copied := ExtendedDataItem{Type: item.Type, Reserved1: item.Reserved1, Linkage: item.Linkage}
 			if item.Data != nil {
-				copied.Data = slices.Clone(unsafe.Slice(item.Data, int(item.DataSize)))
+				copied.Data = slices.Clone(unsafe.Slice(item.Data, int(item.DataSize))) // #nosec G103 -- The callback supplies the size for this extended item.
 			}
 			record.ExtendedData = append(record.ExtendedData, copied)
 		}

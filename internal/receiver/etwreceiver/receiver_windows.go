@@ -27,15 +27,14 @@ import (
 )
 
 type logsReceiver struct {
+	obs      *receiverhelper.ObsReport
+	session  *sharedSession
+	events   chan decodedRecord
+	done     chan struct{}
+	cancel   context.CancelFunc
+	next     consumer.Logs
 	settings receiver.Settings
 	config   runtimeConfig
-	next     consumer.Logs
-	obs      *receiverhelper.ObsReport
-
-	session *sharedSession
-	events  chan decodedRecord
-	done    chan struct{}
-	cancel  context.CancelFunc
 }
 
 func newLogsReceiver(settings receiver.Settings, config runtimeConfig, next consumer.Logs) (receiver.Logs, error) {
@@ -59,7 +58,7 @@ func (r *logsReceiver) Start(ctx context.Context, host component.Host) error {
 	r.session = session
 	r.events = events
 	r.done = make(chan struct{})
-	deliveryContext, cancel := context.WithCancel(context.Background())
+	deliveryContext, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	r.cancel = cancel
 	go r.consume(deliveryContext, host, session)
 	return nil
@@ -100,8 +99,8 @@ func (r *logsReceiver) consume(ctx context.Context, host component.Host, session
 		records := scope.LogRecords()
 		records.EnsureCapacity(len(batch))
 		observed := pcommon.NewTimestampFromTime(time.Now())
-		for _, entry := range batch {
-			appendLog(records.AppendEmpty(), entry, observed)
+		for i := range batch {
+			appendLog(records.AppendEmpty(), batch[i], observed)
 		}
 		count := records.Len()
 		clear(batch)
@@ -142,10 +141,10 @@ func (r *logsReceiver) consume(ctx context.Context, host component.Host, session
 }
 
 type decodedRecord struct {
-	record       etw.Record
+	fields       map[string]any
 	eventName    string
 	providerName string
-	fields       map[string]any
+	record       etw.Record
 }
 
 func appendLog(log plog.LogRecord, entry decodedRecord, observed pcommon.Timestamp) {
@@ -172,10 +171,13 @@ func appendLog(log plog.LogRecord, entry decodedRecord, observed pcommon.Timesta
 	attrs.PutInt("etw.level", int64(event.Level))
 	attrs.PutInt("etw.opcode", int64(event.Opcode))
 	attrs.PutInt("etw.version", int64(event.Version))
-	attrs.PutInt("etw.keywords", int64(min(event.Keywords, uint64(math.MaxInt64))))
-	if event.Keywords > math.MaxInt64 {
+	keywords := int64(math.MaxInt64)
+	if event.Keywords <= math.MaxInt64 {
+		keywords = int64(event.Keywords)
+	} else {
 		attrs.PutStr("etw.keywords.hex", fmt.Sprintf("0x%016x", event.Keywords))
 	}
+	attrs.PutInt("etw.keywords", keywords)
 	attrs.PutInt("etw.process.id", int64(event.ProcessID))
 	attrs.PutInt("etw.thread.id", int64(event.ThreadID))
 	if event.ActivityID != (etw.GUID{}) {
@@ -209,7 +211,7 @@ func setContainerID(attrs pcommon.Map, extended []etw.ExtendedDataItem) {
 			continue
 		}
 		id := strings.TrimSuffix(string(item.Data), "\x00")
-		if len(id) == 0 || len(id) > 256 {
+		if id == "" || len(id) > 256 {
 			continue
 		}
 		if strings.IndexFunc(id, func(c rune) bool { return c < 0x20 || c > 0x7e }) == -1 {

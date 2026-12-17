@@ -55,9 +55,10 @@ func TestTraceABI(t *testing.T) {
 }
 
 func TestTraceRecordCopiesCallbackMemory(t *testing.T) {
-	user := []byte{1, 2}
-	extended := []byte("container")
-	entry := nativeExtendedDataItem{Type: ExtendedDataContainerID, Linkage: 1, DataSize: uint16(len(extended)), Data: &extended[0]}
+	const container = "container"
+	user := [...]byte{1, 2}
+	extended := []byte(container)
+	entry := nativeExtendedDataItem{Type: ExtendedDataContainerID, Linkage: 1, DataSize: uint16(len(container)), Data: &extended[0]}
 	native := nativeEventRecord{
 		Header: nativeEventHeader{
 			ProcessID:  12,

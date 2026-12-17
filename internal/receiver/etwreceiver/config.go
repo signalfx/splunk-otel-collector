@@ -6,6 +6,7 @@ package etwreceiver
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -34,8 +35,8 @@ type Config struct {
 
 // SessionConfig configures how the receiver opens an ETW session.
 type SessionConfig struct {
-	Mode       string  `mapstructure:"mode"`
 	OnConflict *string `mapstructure:"on_conflict,omitempty"`
+	Mode       string  `mapstructure:"mode"`
 }
 
 // ProviderConfig selects a provider and its ETW filters.
@@ -44,8 +45,8 @@ type ProviderConfig struct {
 	GUID               *string  `mapstructure:"guid,omitempty"`
 	Kind               string   `mapstructure:"kind,omitempty"`
 	Level              string   `mapstructure:"level,omitempty"`
-	Keywords           uint64   `mapstructure:"keywords,omitempty"`
 	EventIDs           []uint16 `mapstructure:"event_ids,omitempty"`
+	Keywords           uint64   `mapstructure:"keywords,omitempty"`
 	EnableInContainers bool     `mapstructure:"enable_in_containers,omitempty"`
 }
 
@@ -67,9 +68,9 @@ type runtimeProvider struct {
 	Name               string
 	GUID               string
 	Kind               string
-	Level              uint8
-	Keywords           uint64
 	EventIDs           []uint16
+	Keywords           uint64
+	Level              uint8
 	EnableInContainers bool
 }
 
@@ -91,10 +92,10 @@ func (c *Config) Unmarshal(conf *confmap.Conf) error {
 		return err
 	}
 	if conf.IsSet("session_name") && decoded.SessionName == nil {
-		return fmt.Errorf("session_name must be a nonblank string")
+		return errors.New("session_name must be a nonblank string")
 	}
 	if conf.IsSet("session::on_conflict") && decoded.Session.OnConflict == nil {
-		return fmt.Errorf("session.on_conflict must be replace or fail")
+		return errors.New("session.on_conflict must be replace or fail")
 	}
 	*c = Config(decoded)
 	return nil
@@ -111,9 +112,9 @@ func (b *BatchConfig) Unmarshal(conf *confmap.Conf) error {
 	}
 	maxSize, err := readUint(decoded.MaxSize, 16, false)
 	if err != nil || maxSize == 0 {
-		return fmt.Errorf("max_size must be an integer from 1 through 65535")
+		return errors.New("max_size must be an integer from 1 through 65535")
 	}
-	*b = BatchConfig{MaxSize: uint16(maxSize), MaxDuration: decoded.MaxDuration}
+	*b = BatchConfig{MaxSize: uint16(maxSize), MaxDuration: decoded.MaxDuration} // #nosec G115 -- readUint bounds max_size to 16 bits.
 	return nil
 }
 
@@ -132,13 +133,13 @@ func (p *ProviderConfig) Unmarshal(conf *confmap.Conf) error {
 		return err
 	}
 	if (conf.IsSet("name") && decoded.Name == nil) || (conf.IsSet("guid") && decoded.GUID == nil) {
-		return fmt.Errorf("name or guid must be a nonblank string")
+		return errors.New("name or guid must be a nonblank string")
 	}
 	if conf.IsSet("kind") && decoded.Kind == "" {
-		return fmt.Errorf("kind must be manifest or tracelogging when set")
+		return errors.New("kind must be manifest or tracelogging when set")
 	}
 	if decoded.Level == "" {
-		return fmt.Errorf("level must be a named ETW level")
+		return errors.New("level must be a named ETW level")
 	}
 	var keywords uint64
 	if conf.IsSet("keywords") {
@@ -156,7 +157,7 @@ func (p *ProviderConfig) Unmarshal(conf *confmap.Conf) error {
 			if err != nil {
 				return fmt.Errorf("event_ids[%d] must be a 16-bit unsigned integer: %w", i, err)
 			}
-			eventIDs = append(eventIDs, uint16(id))
+			eventIDs = append(eventIDs, uint16(id)) // #nosec G115 -- readUint bounds event IDs to 16 bits.
 		}
 	}
 	*p = ProviderConfig{
@@ -178,7 +179,7 @@ func (c *Config) effectiveConfig(instanceName string) (runtimeConfig, error) {
 	}
 	mode := c.Session.Mode
 	if mode != "standard" && mode != "attach" {
-		return runtimeConfig{}, fmt.Errorf("session.mode must be standard or attach")
+		return runtimeConfig{}, errors.New("session.mode must be standard or attach")
 	}
 	var name string
 	switch {
@@ -187,20 +188,20 @@ func (c *Config) effectiveConfig(instanceName string) (runtimeConfig, error) {
 	case mode == "standard" && instanceName == "":
 		name = defaultSessionName
 	default:
-		return runtimeConfig{}, fmt.Errorf("session_name is required for a named receiver or attach mode")
+		return runtimeConfig{}, errors.New("session_name is required for a named receiver or attach mode")
 	}
 	if strings.TrimSpace(name) == "" || strings.ContainsRune(name, 0) || len(utf16.Encode([]rune(name))) > 1024 {
-		return runtimeConfig{}, fmt.Errorf("session_name must be a nonblank ETW name of up to 1024 UTF-16 code units without NUL")
+		return runtimeConfig{}, errors.New("session_name must be a nonblank ETW name of up to 1024 UTF-16 code units without NUL")
 	}
 	if mode == "standard" && strings.EqualFold(name, "NT Kernel Logger") {
-		return runtimeConfig{}, fmt.Errorf("session_name NT Kernel Logger is reserved for the kernel logger")
+		return runtimeConfig{}, errors.New("session_name NT Kernel Logger is reserved for the kernel logger")
 	}
 	if c.Batching.MaxSize == 0 || c.Batching.MaxDuration <= 0 {
-		return runtimeConfig{}, fmt.Errorf("batching requires positive max_size and max_duration")
+		return runtimeConfig{}, errors.New("batching requires positive max_size and max_duration")
 	}
 	if mode == "attach" {
 		if c.Session.OnConflict != nil || len(c.Providers) > 0 {
-			return runtimeConfig{}, fmt.Errorf("attach mode cannot configure providers or session.on_conflict")
+			return runtimeConfig{}, errors.New("attach mode cannot configure providers or session.on_conflict")
 		}
 		return runtimeConfig{SessionName: name, Mode: mode, Batching: c.Batching}, nil
 	}
@@ -209,10 +210,10 @@ func (c *Config) effectiveConfig(instanceName string) (runtimeConfig, error) {
 		conflict = *c.Session.OnConflict
 	}
 	if conflict != "replace" && conflict != "fail" {
-		return runtimeConfig{}, fmt.Errorf("session.on_conflict must be replace or fail")
+		return runtimeConfig{}, errors.New("session.on_conflict must be replace or fail")
 	}
 	if len(c.Providers) == 0 {
-		return runtimeConfig{}, fmt.Errorf("standard mode requires at least one provider")
+		return runtimeConfig{}, errors.New("standard mode requires at least one provider")
 	}
 	providers := make([]runtimeProvider, 0, len(c.Providers))
 	guids := make(map[string]struct{}, len(c.Providers))
@@ -234,25 +235,25 @@ func (c *Config) effectiveConfig(instanceName string) (runtimeConfig, error) {
 
 func (p ProviderConfig) effectiveProvider() (runtimeProvider, error) {
 	if (p.Name == nil) == (p.GUID == nil) {
-		return runtimeProvider{}, fmt.Errorf("exactly one of name or guid is required")
+		return runtimeProvider{}, errors.New("exactly one of name or guid is required")
 	}
 	provider := runtimeProvider{Kind: p.Kind, Keywords: p.Keywords, EnableInContainers: p.EnableInContainers}
 	if p.Name != nil {
 		if strings.TrimSpace(*p.Name) == "" || strings.ContainsRune(*p.Name, 0) {
-			return runtimeProvider{}, fmt.Errorf("name must be nonblank and contain no NUL")
+			return runtimeProvider{}, errors.New("name must be nonblank and contain no NUL")
 		}
 		provider.Name = *p.Name
 	} else {
 		if !validGUID(*p.GUID) {
-			return runtimeProvider{}, fmt.Errorf("guid must use the canonical hyphenated form")
+			return runtimeProvider{}, errors.New("guid must use the canonical hyphenated form")
 		}
 		provider.GUID = strings.ToLower(*p.GUID)
 		if p.Kind != "" {
-			return runtimeProvider{}, fmt.Errorf("kind applies only to providers selected by name")
+			return runtimeProvider{}, errors.New("kind applies only to providers selected by name")
 		}
 	}
 	if p.Kind != "" && p.Kind != "manifest" && p.Kind != "tracelogging" {
-		return runtimeProvider{}, fmt.Errorf("kind must be manifest or tracelogging when set")
+		return runtimeProvider{}, errors.New("kind must be manifest or tracelogging when set")
 	}
 	switch p.Level {
 	case "critical":
@@ -266,11 +267,11 @@ func (p ProviderConfig) effectiveProvider() (runtimeProvider, error) {
 	case "verbose":
 		provider.Level = 5
 	default:
-		return runtimeProvider{}, fmt.Errorf("level must be critical, error, warning, information, or verbose")
+		return runtimeProvider{}, errors.New("level must be critical, error, warning, information, or verbose")
 	}
 	if p.EventIDs != nil {
 		if p.Name == nil || p.Kind == "tracelogging" {
-			return runtimeProvider{}, fmt.Errorf("event_ids requires a name resolving to a registered manifest provider")
+			return runtimeProvider{}, errors.New("event_ids requires a name resolving to a registered manifest provider")
 		}
 		ids := slices.Clone(p.EventIDs)
 		slices.Sort(ids)
@@ -294,7 +295,7 @@ func validGUID(value string) bool {
 				return false
 			}
 		default:
-			if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f' || r >= 'A' && r <= 'F') {
+			if !strings.ContainsRune("0123456789abcdefABCDEF", r) {
 				return false
 			}
 		}
@@ -319,14 +320,15 @@ func readUint(value any, bits int, allowString bool) (uint64, error) {
 	num := reflect.ValueOf(value)
 	switch num.Kind() {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		if num.Int() < 0 {
-			return 0, fmt.Errorf("negative integer")
+		signed := num.Int()
+		if signed < 0 {
+			return 0, errors.New("negative integer")
 		}
-		valueUint = uint64(num.Int())
+		valueUint = uint64(signed)
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		valueUint = num.Uint()
 	default:
-		return 0, fmt.Errorf("expected an unsigned integer")
+		return 0, errors.New("expected an unsigned integer")
 	}
 	if bits < 64 && valueUint >= uint64(1)<<bits {
 		return 0, fmt.Errorf("integer exceeds %d bits", bits)

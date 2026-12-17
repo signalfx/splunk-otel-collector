@@ -34,10 +34,10 @@ func ResolveProvider(name string) (GUID, bool, error) {
 	var data []byte
 	// Registration may change between the sizing and enumeration calls.
 	for range 4 {
-		size := uint32(len(data))
-		status, _, _ := nativeEnumProviders.Call(uintptr(unsafe.Pointer(unsafe.SliceData(data))), uintptr(unsafe.Pointer(&size)))
+		size := uint32(len(data))                                                                                                 // #nosec G115 -- The allocation below caps the provider list size.
+		status, _, _ := nativeEnumProviders.Call(uintptr(unsafe.Pointer(unsafe.SliceData(data))), uintptr(unsafe.Pointer(&size))) // #nosec G103 -- TDH fills this buffer synchronously.
 		if status == 0 {
-			if size > uint32(len(data)) {
+			if int(size) > len(data) {
 				return GUID{}, false, errors.New("TdhEnumerateProviders returned an invalid provider list size")
 			}
 			return lookupNativeProvider(data[:size], name)
@@ -45,7 +45,7 @@ func ResolveProvider(name string) (GUID, bool, error) {
 		if status != uintptr(windows.ERROR_INSUFFICIENT_BUFFER) {
 			return GUID{}, false, traceStatus("TdhEnumerateProviders", status)
 		}
-		if size > maxProviderListBytes || size <= uint32(len(data)) {
+		if size > maxProviderListBytes || int(size) <= len(data) {
 			return GUID{}, false, fmt.Errorf("TdhEnumerateProviders requested an invalid provider list size of %d bytes", size)
 		}
 		data = make([]byte, size)
@@ -69,7 +69,7 @@ func lookupNativeProvider(data []byte, wanted string) (GUID, bool, error) {
 		if nameOffset < lastEntry || nameOffset > len(data)-2 || nameOffset%2 != 0 {
 			continue
 		}
-		wide := unsafe.Slice((*uint16)(unsafe.Pointer(&data[nameOffset])), (len(data)-nameOffset)/2)
+		wide := unsafe.Slice((*uint16)(unsafe.Pointer(&data[nameOffset])), (len(data)-nameOffset)/2) // #nosec G103 -- The offset is aligned and bounded by the returned buffer.
 		if strings.EqualFold(windows.UTF16ToString(wide), wanted) {
 			guid := GUID{
 				Data1: binary.LittleEndian.Uint32(entry[:4]),

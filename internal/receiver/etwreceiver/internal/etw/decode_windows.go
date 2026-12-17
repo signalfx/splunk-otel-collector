@@ -33,18 +33,18 @@ const (
 )
 
 var (
-	decodeDLL          = windows.NewLazySystemDLL("tdh.dll")
-	getEventInfo       = decodeDLL.NewProc("TdhGetEventInformation")
-	getPropertySize    = decodeDLL.NewProc("TdhGetPropertySize")
-	getProperty        = decodeDLL.NewProc("TdhGetProperty")
-	invalidEventSchema = errors.New("malformed ETW event schema")
+	decodeDLL             = windows.NewLazySystemDLL("tdh.dll")
+	getEventInfo          = decodeDLL.NewProc("TdhGetEventInformation")
+	getPropertySize       = decodeDLL.NewProc("TdhGetPropertySize")
+	getProperty           = decodeDLL.NewProc("TdhGetProperty")
+	errInvalidEventSchema = errors.New("malformed ETW event schema")
 )
 
 // Decoded describes the provider information and typed event payload TDH found.
 type Decoded struct {
+	Fields       map[string]any
 	ProviderName string
 	EventName    string
-	Fields       map[string]any
 }
 
 type propertyDescriptor struct {
@@ -56,11 +56,17 @@ type propertyDescriptor struct {
 // Decode uses TDH on an owned EVENT_RECORD snapshot. Header and decoded fields
 // remain usable when TDH reports an error on an individual payload field.
 func Decode(record Record) (Decoded, error) {
+	if len(record.ExtendedData) > math.MaxUint16 || len(record.UserData) > math.MaxUint16 {
+		return Decoded{}, errInvalidEventSchema
+	}
 	extended := make([]nativeExtendedDataItem, len(record.ExtendedData))
 	for i, item := range record.ExtendedData {
+		if len(item.Data) > math.MaxUint16 {
+			return Decoded{}, errInvalidEventSchema
+		}
 		extended[i] = nativeExtendedDataItem{
 			Reserved1: item.Reserved1, Type: item.Type, Linkage: item.Linkage,
-			DataSize: uint16(len(item.Data)), Data: unsafe.SliceData(item.Data),
+			DataSize: uint16(len(item.Data)), Data: unsafe.SliceData(item.Data), // #nosec G103 G115 -- TDH reads the owned extended data whose length was checked above.
 		}
 	}
 	native := &nativeEventRecord{
@@ -73,9 +79,9 @@ func Decode(record Record) (Decoded, error) {
 				Opcode: record.Opcode, Task: record.Task, Keywords: record.Keywords,
 			},
 		},
-		BufferContext: record.BufferContext, ExtendedDataCount: uint16(len(extended)),
-		UserDataLength: uint16(len(record.UserData)), ExtendedData: unsafe.SliceData(extended),
-		UserData: unsafe.SliceData(record.UserData),
+		BufferContext: record.BufferContext, ExtendedDataCount: uint16(len(record.ExtendedData)), // #nosec G115 -- The extended data count was checked above.
+		UserDataLength: uint16(len(record.UserData)), ExtendedData: unsafe.SliceData(extended), // #nosec G103 G115 -- TDH reads the owned snapshot whose payload length was checked above.
+		UserData: unsafe.SliceData(record.UserData), // #nosec G103 -- TDH reads the owned event payload.
 	}
 	metadata, err := loadEventInfo(native)
 	if err != nil {
@@ -92,7 +98,7 @@ func Decode(record Record) (Decoded, error) {
 	count := binary.LittleEndian.Uint32(metadata[100:104])
 	topLevel := binary.LittleEndian.Uint32(metadata[104:108])
 	if count > maxDecodedProperties || topLevel > count || int(count) > (len(metadata)-traceEventInfoHeaderSize)/propertyInfoSize {
-		return decoded, invalidEventSchema
+		return decoded, errInvalidEventSchema
 	}
 
 	decoder := fieldDecoder{record: native, metadata: metadata, fields: decoded.Fields, count: count}
@@ -107,36 +113,36 @@ func Decode(record Record) (Decoded, error) {
 
 func loadEventInfo(event *nativeEventRecord) ([]byte, error) {
 	var size uint32
-	ret, _, _ := getEventInfo.Call(uintptr(unsafe.Pointer(event)), 0, 0, 0, uintptr(unsafe.Pointer(&size)))
+	ret, _, _ := getEventInfo.Call(uintptr(unsafe.Pointer(event)), 0, 0, 0, uintptr(unsafe.Pointer(&size))) // #nosec G103 -- TDH reports the event metadata size synchronously.
 	if err := windows.Errno(ret); err != windows.ERROR_INSUFFICIENT_BUFFER {
 		return nil, fmt.Errorf("size ETW event metadata: %w", err)
 	}
 	if size < traceEventInfoHeaderSize || size > maxMetadataSize {
-		return nil, invalidEventSchema
+		return nil, errInvalidEventSchema
 	}
 	buffer := make([]byte, size)
-	ret, _, _ = getEventInfo.Call(uintptr(unsafe.Pointer(event)), 0, 0,
-		uintptr(unsafe.Pointer(unsafe.SliceData(buffer))), uintptr(unsafe.Pointer(&size)))
+	ret, _, _ = getEventInfo.Call(uintptr(unsafe.Pointer(event)), 0, 0, // #nosec G103 -- TDH reads the owned record during this call.
+		uintptr(unsafe.Pointer(unsafe.SliceData(buffer))), uintptr(unsafe.Pointer(&size))) // #nosec G103 -- TDH fills the metadata buffer during this call.
 	if ret != 0 {
 		return nil, fmt.Errorf("read ETW event metadata: %w", windows.Errno(ret))
 	}
 	if size < traceEventInfoHeaderSize || int(size) > len(buffer) {
-		return nil, invalidEventSchema
+		return nil, errInvalidEventSchema
 	}
 	return buffer[:size], nil
 }
 
 type fieldDecoder struct {
 	record     *nativeEventRecord
-	metadata   []byte
 	fields     map[string]any
-	count      uint32
 	firstError error
+	metadata   []byte
+	count      uint32
 }
 
 func (d *fieldDecoder) decode(index uint32, prefix string, path []propertyDescriptor) {
 	if index >= d.count || len(path) >= 4 {
-		d.fail(invalidEventSchema)
+		d.fail(errInvalidEventSchema)
 		return
 	}
 	offset := traceEventInfoHeaderSize + int(index)*propertyInfoSize
@@ -145,13 +151,13 @@ func (d *fieldDecoder) decode(index uint32, prefix string, path []propertyDescri
 	nameOffset := binary.LittleEndian.Uint32(property[4:8])
 	name := utf16StringAt(d.metadata, nameOffset)
 	if name == "" {
-		d.fail(invalidEventSchema)
+		d.fail(errInvalidEventSchema)
 		return
 	}
 	path = append(path, propertyDescriptor{
-		name: uint64(uintptr(unsafe.Pointer(&d.metadata[nameOffset]))),
+		name: uint64(uintptr(unsafe.Pointer(&d.metadata[nameOffset]))), // #nosec G103 -- TDH expects a pointer to the validated property name.
 	})
-	count := int(binary.LittleEndian.Uint16(property[16:18]))
+	count := uint32(binary.LittleEndian.Uint16(property[16:18]))
 	if flags&propertyParamCount != 0 {
 		// The union contains an index of another property, not a fixed count.
 		// Variable-length arrays are kept out of this first decoding milestone.
@@ -162,7 +168,7 @@ func (d *fieldDecoder) decode(index uint32, prefix string, path []propertyDescri
 		first := uint32(binary.LittleEndian.Uint16(property[8:10]))
 		members := uint32(binary.LittleEndian.Uint16(property[10:12]))
 		if first <= index || first+members > d.count || count > maxDecodedProperties {
-			d.fail(invalidEventSchema)
+			d.fail(errInvalidEventSchema)
 			return
 		}
 		if count < 2 {
@@ -171,8 +177,8 @@ func (d *fieldDecoder) decode(index uint32, prefix string, path []propertyDescri
 			}
 			return
 		}
-		for i := 0; i < count; i++ {
-			path[len(path)-1].arrayIndex = uint32(i)
+		for i := range count {
+			path[len(path)-1].arrayIndex = i
 			for child := first; child < first+members; child++ {
 				d.decode(child, fmt.Sprintf("%s%s.%d.", prefix, name, i), path)
 			}
@@ -183,12 +189,12 @@ func (d *fieldDecoder) decode(index uint32, prefix string, path []propertyDescri
 	inType := binary.LittleEndian.Uint16(property[8:10])
 	if count > 1 || flags&propertyParamFixedCount != 0 {
 		if count > maxDecodedProperties {
-			d.fail(invalidEventSchema)
+			d.fail(errInvalidEventSchema)
 			return
 		}
 		values := make([]any, 0, count)
-		for i := 0; i < count; i++ {
-			path[len(path)-1].arrayIndex = uint32(i)
+		for i := range count {
+			path[len(path)-1].arrayIndex = i
 			data, err := d.read(path)
 			if err != nil {
 				d.fail(err)
@@ -215,21 +221,21 @@ func (d *fieldDecoder) fail(err error) {
 
 func (d *fieldDecoder) read(path []propertyDescriptor) ([]byte, error) {
 	var size uint32
-	ret, _, _ := getPropertySize.Call(uintptr(unsafe.Pointer(d.record)), 0, 0,
-		uintptr(len(path)), uintptr(unsafe.Pointer(unsafe.SliceData(path))), uintptr(unsafe.Pointer(&size)))
+	ret, _, _ := getPropertySize.Call(uintptr(unsafe.Pointer(d.record)), 0, 0, // #nosec G103 -- TDH reads the owned record during this call.
+		uintptr(len(path)), uintptr(unsafe.Pointer(unsafe.SliceData(path))), uintptr(unsafe.Pointer(&size))) // #nosec G103 -- TDH reads the descriptors and returns the field size.
 	if ret != 0 {
 		return nil, windows.Errno(ret)
 	}
 	if size > maxPropertySize {
-		return nil, invalidEventSchema
+		return nil, errInvalidEventSchema
 	}
 	if size == 0 {
 		return nil, nil
 	}
 	buffer := make([]byte, size)
-	ret, _, _ = getProperty.Call(uintptr(unsafe.Pointer(d.record)), 0, 0,
-		uintptr(len(path)), uintptr(unsafe.Pointer(unsafe.SliceData(path))), uintptr(size),
-		uintptr(unsafe.Pointer(unsafe.SliceData(buffer))))
+	ret, _, _ = getProperty.Call(uintptr(unsafe.Pointer(d.record)), 0, 0, // #nosec G103 -- TDH reads the owned record during this call.
+		uintptr(len(path)), uintptr(unsafe.Pointer(unsafe.SliceData(path))), uintptr(size), // #nosec G103 -- TDH reads the descriptors during this call.
+		uintptr(unsafe.Pointer(unsafe.SliceData(buffer)))) // #nosec G103 -- TDH fills the field buffer during this call.
 	if ret != 0 {
 		return nil, windows.Errno(ret)
 	}
@@ -274,7 +280,7 @@ func propertyValue(inType uint16, data []byte) any {
 		if len(data) == 2 {
 			value := binary.LittleEndian.Uint16(data)
 			if inType == 5 {
-				return int64(int16(value))
+				return int64(int16(value)) // #nosec G115 -- Interpret the signed INT16 payload bits.
 			}
 			return int64(value)
 		}
@@ -282,7 +288,7 @@ func propertyValue(inType uint16, data []byte) any {
 		if len(data) == 4 {
 			value := binary.LittleEndian.Uint32(data)
 			if inType == 7 {
-				return int64(int32(value))
+				return int64(int32(value)) // #nosec G115 -- Interpret the signed INT32 payload bits.
 			}
 			return int64(value)
 		}
@@ -290,9 +296,12 @@ func propertyValue(inType uint16, data []byte) any {
 		if len(data) == 8 {
 			value := binary.LittleEndian.Uint64(data)
 			if inType == 9 {
+				return int64(value) // #nosec G115 -- Interpret the signed INT64 payload bits.
+			}
+			if value <= math.MaxInt64 {
 				return int64(value)
 			}
-			return int64(min(value, uint64(math.MaxInt64)))
+			return int64(math.MaxInt64)
 		}
 	case 11: // FLOAT
 		if len(data) == 4 {
@@ -308,9 +317,12 @@ func propertyValue(inType uint16, data []byte) any {
 		}
 	case 17: // FILETIME
 		if len(data) == 8 {
-			ticks := int64(binary.LittleEndian.Uint64(data)) - 116444736000000000
-			if ticks >= math.MinInt64/100 && ticks <= math.MaxInt64/100 {
-				return ticks * 100
+			value := binary.LittleEndian.Uint64(data)
+			if value <= math.MaxInt64 {
+				ticks := int64(value) - 116444736000000000
+				if ticks >= math.MinInt64/100 && ticks <= math.MaxInt64/100 {
+					return ticks * 100
+				}
 			}
 		}
 	}

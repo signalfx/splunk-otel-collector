@@ -8,7 +8,7 @@ package etwreceiver
 
 import (
 	"context"
-	"crypto/sha1"
+	"crypto/sha1" // #nosec G505 -- TraceLogging provider IDs are defined using SHA-1.
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -31,33 +31,32 @@ const sessionQueueSize = 256
 var sessions = sessionRegistry{entries: make(map[string]*sharedSession)}
 
 type sessionRegistry struct {
-	mu      sync.Mutex
 	entries map[string]*sharedSession
+	mu      sync.Mutex
 }
 
 type resolvedProvider struct {
-	native etw.Provider
 	name   string
+	native etw.Provider
 }
 
 type sharedSession struct {
-	config     runtimeConfig
-	owner      string
-	log        *zap.Logger
-	providers  []resolvedProvider
-	controller etw.Controller
-	reader     *etw.Consumer
-	queue      chan etw.Record
-	done       chan struct{}
-	ready      chan struct{}
-	released   chan struct{}
-	stopping   atomic.Bool
-	dropped    atomic.Uint64
-	processErr error
-
-	mu          sync.Mutex
-	finished    bool
+	log         *zap.Logger
+	reader      *etw.Consumer
+	queue       chan etw.Record
+	done        chan struct{}
+	ready       chan struct{}
+	released    chan struct{}
 	subscribers map[chan decodedRecord]uint64
+	processErr  error
+	owner       string
+	providers   []resolvedProvider
+	config      runtimeConfig
+	controller  etw.Controller
+	dropped     atomic.Uint64
+	mu          sync.Mutex
+	stopping    atomic.Bool
+	finished    bool
 }
 
 func (registry *sessionRegistry) subscribe(ctx context.Context, settings receiver.Settings, config runtimeConfig, events chan decodedRecord) (*sharedSession, error) {
@@ -147,8 +146,8 @@ func (s *sharedSession) matches(config runtimeConfig, providers []resolvedProvid
 }
 
 func (s *sharedSession) start(ctx context.Context) (err error) {
-	if err := ctx.Err(); err != nil {
-		return err
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
 	}
 	switch s.config.Mode {
 	case "standard":
@@ -197,7 +196,7 @@ func (s *sharedSession) start(ctx context.Context) (err error) {
 func (s *sharedSession) endProcess(err error) {
 	if !s.stopping.Load() {
 		if err == nil {
-			err = errors.New("Windows stopped the real-time trace")
+			err = errors.New("real-time trace ended")
 		}
 		s.processErr = fmt.Errorf("ETW session %q stopped unexpectedly: %w", s.config.SessionName, err)
 	}
@@ -233,22 +232,22 @@ func (operations controllerOperations) create(ctx context.Context, name, onConfl
 	if onConflict != "replace" {
 		return 0, fmt.Errorf("ETW logger already in use; choose a different session_name or allow replacement: %w", err)
 	}
-	if err := ctx.Err(); err != nil {
-		return 0, err
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return 0, ctxErr
 	}
 	stopErr := operations.stop(name)
 	switch {
 	case stopErr == nil, errors.Is(stopErr, windows.ERROR_MORE_DATA),
 		errors.Is(stopErr, windows.ERROR_WMI_INSTANCE_NOT_FOUND):
 	case errors.Is(stopErr, windows.ERROR_ACTIVE_CONNECTIONS):
-		if err := operations.waitForStop(ctx, name); err != nil {
-			return 0, err
+		if waitErr := operations.waitForStop(ctx, name); waitErr != nil {
+			return 0, waitErr
 		}
 	default:
 		return 0, fmt.Errorf("stop existing logger: %w", stopErr)
 	}
-	if err := ctx.Err(); err != nil {
-		return 0, err
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return 0, ctxErr
 	}
 	controller, err = operations.start(name)
 	if err != nil {
@@ -373,14 +372,15 @@ func resolveProviders(configs []runtimeProvider, log *zap.Logger) ([]resolvedPro
 	for _, config := range configs {
 		var guid etw.GUID
 		var err error
-		if config.GUID != "" {
+		switch {
+		case config.GUID != "":
 			guid, err = windows.GUIDFromString("{" + config.GUID + "}")
 			if err != nil {
 				return nil, fmt.Errorf("parse ETW provider GUID %q: %w", config.GUID, err)
 			}
-		} else if config.Kind == "tracelogging" {
+		case config.Kind == "tracelogging":
 			guid, err = traceLoggingGUID(config.Name)
-		} else {
+		default:
 			var manifest bool
 			guid, manifest, err = etw.ResolveProvider(config.Name)
 			if err != nil {
@@ -419,7 +419,7 @@ func traceLoggingGUID(name string) (etw.GUID, error) {
 	for _, char := range utf16.Encode([]rune(strings.ToUpper(name))) {
 		input = binary.BigEndian.AppendUint16(input, char)
 	}
-	hash := sha1.New()
+	hash := sha1.New() // #nosec G401 -- TraceLogging provider IDs are defined using SHA-1.
 	if _, err := hash.Write(input); err != nil {
 		return etw.GUID{}, err
 	}

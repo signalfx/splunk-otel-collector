@@ -40,7 +40,7 @@ func TestConfigDefaults(t *testing.T) {
 		t.Errorf("unexpected batching defaults: %+v", effective.Batching)
 	}
 	got := effective.Providers[0]
-	if got.Level != 4 || got.GUID != strings.ToLower(configTestGUID) || got.Keywords != 0 || got.EnableInContainers || got.EventIDs != nil {
+	if got.Level != 4 || got.GUID != "22fb2cd6-0e7b-422b-a0c7-2fad1fd0e716" || got.Keywords != 0 || got.EnableInContainers || got.EventIDs != nil {
 		t.Errorf("unexpected provider defaults: %+v", got)
 	}
 	if _, err := cfg.effectiveConfig("process"); err == nil || !strings.Contains(err.Error(), "session_name is required") {

@@ -49,7 +49,7 @@ var (
 		splunktamonitor.TypeStr + "/monitor-var-log-foo-31463e8f",
 		splunktamonitor.TypeStr + "/monitor-var-log-other-log-44426e37",
 		splunktascript.TypeStr + "/script-bin-collect-sh-55e5ff8f",
-		splunktatcp.TypeStr + "/tcp-0-0-0-0-5514-4c1c5e09",
+		splunktatcp.TypeStr + "/tcp-192-0-2-27-5514-1b2a8758",
 		splunktaudp.TypeStr + "/udp-1-5516-3417bfdb",
 		splunktaudp.TypeStr + "/udp-5515-016ce446",
 		splunktawineventlog.TypeStr + "/wineventlog-application-9a1a225b",
@@ -254,11 +254,14 @@ func TestEmittedFields(t *testing.T) {
 		},
 		{
 			name: "tcp keeps an unmodeled param for the Extra passthrough",
-			id:   splunktatcp.TypeStr + "/tcp-0-0-0-0-5514-4c1c5e09",
+			id:   splunktatcp.TypeStr + "/tcp-192-0-2-27-5514-1b2a8758",
 			want: map[string]any{
-				"listen_address": "0.0.0.0",
-				"port":           5514,
-				"queueSize":      "500KB",
+				"listen_address":  "0.0.0.0",
+				"port":            5514,
+				"sender":          "192.0.2.27",
+				"accept_from":     "*",
+				"connection_host": "dns",
+				"queueSize":       "500KB",
 			},
 		},
 	} {
@@ -292,9 +295,9 @@ func TestStanzasNotEmitted(t *testing.T) {
 			why:  "disabled = 1 gates emission",
 		},
 		{
-			name: "unsupported kind",
+			name: "disabled TLS stanza",
 			slug: "tcp-ssl",
-			why:  "[tcp-ssl:<port>] has no mapping yet",
+			why:  "a disabled TLS stanza never opens a listener",
 		},
 		{
 			name: "unprefixed stanza name",
@@ -324,7 +327,7 @@ func TestPropsTransformsParity(t *testing.T) {
 	receivers, err := merged.Sub("receivers")
 	require.NoError(t, err)
 
-	sub, err := receivers.Sub(splunktatcp.TypeStr + "/tcp-0-0-0-0-5514-4c1c5e09")
+	sub, err := receivers.Sub(splunktatcp.TypeStr + "/tcp-192-0-2-27-5514-1b2a8758")
 	require.NoError(t, err)
 	cfg := splunktatcp.NewFactory().CreateDefaultConfig().(*splunktatcp.Config)
 	require.NoError(t, sub.Unmarshal(cfg))
@@ -385,7 +388,7 @@ func TestPropsScopedToDeclaringApp(t *testing.T) {
 		},
 		{
 			name:    "system receiver gets no app props at all",
-			id:      splunktatcp.TypeStr + "/tcp-0-0-0-0-5514-4c1c5e09",
+			id:      splunktatcp.TypeStr + "/tcp-192-0-2-27-5514-1b2a8758",
 			wants:   systemOne,
 			missing: demoOnly,
 		},

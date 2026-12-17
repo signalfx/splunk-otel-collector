@@ -48,7 +48,7 @@ func TestName(t *testing.T) {
 	}
 }
 
-func TestExecutable(t *testing.T) {
+func TestBinaryPath(t *testing.T) {
 	got := New("/opt/uf").BinaryPath()
 	want := filepath.Join("/opt/uf", "bin", "splunk")
 	if runtime.GOOS == "windows" {

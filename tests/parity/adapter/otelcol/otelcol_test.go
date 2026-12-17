@@ -42,7 +42,7 @@ func TestNew(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		want += ".exe"
 	}
-	if got := New("").BinaryPath(); got != want {
+	if got := New("").bin; got != want {
 		t.Errorf("default bin = %q, want %q", got, want)
 	}
 }
@@ -193,6 +193,25 @@ func TestNoConfNoSplunkHome(t *testing.T) {
 	}
 	if env := a.env(); env != nil {
 		t.Errorf("env = %v, want nil", env)
+	}
+}
+
+func TestResolveBinary(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "otelcol")
+	want := path
+	if runtime.GOOS == "windows" {
+		t.Setenv("PATHEXT", ".EXE")
+		want += ".exe"
+	}
+	if err := os.WriteFile(want, nil, 0o700); err != nil { //nolint:gosec // LookPath needs an executable test file.
+		t.Fatal(err)
+	}
+	got, err := New(path).ResolveBinary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Errorf("resolved path = %q, want %q", got, want)
 	}
 }
 

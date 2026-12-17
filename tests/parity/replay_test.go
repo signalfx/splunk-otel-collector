@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -53,26 +54,36 @@ func indexFor(casePath string) string {
 	return "parity_" + filepath.Base(filepath.Dir(casePath))
 }
 
+func validateParityBinary(updateGoldens bool) (skip bool, err error) {
+	if updateGoldens {
+		adapter := uf.New("")
+		if adapter.InstallDir() == "" {
+			return false, fmt.Errorf("-update needs a UF install (set %s or run make update-goldens)", uf.EnvInstallDir)
+		}
+		if _, err := exec.LookPath(adapter.BinaryPath()); err != nil {
+			return false, fmt.Errorf("UF binary unavailable at %s: %w", adapter.BinaryPath(), err)
+		}
+		return false, nil
+	}
+
+	if _, err := otelcol.New("").ResolveBinary(); err != nil {
+		if os.Getenv(otelcol.EnvBin) == "" && (errors.Is(err, fs.ErrNotExist) || errors.Is(err, exec.ErrNotFound)) {
+			return true, fmt.Errorf("default %w", err)
+		}
+		return false, err
+	}
+	return false, nil
+}
+
 // TestParity runs the otelcol candidate for each case into a real Splunk and
 // asserts the events it lands match the case's golden on the asserted fields.
 // With -update it instead regenerates the goldens from the UF oracle and stops.
 func TestParity(t *testing.T) {
-	if *update {
-		ufAdapter := uf.New("")
-		if ufAdapter.InstallDir() == "" {
-			t.Fatalf("-update needs a UF install (set %s or run make update-goldens)", uf.EnvInstallDir)
+	if skip, err := validateParityBinary(*update); err != nil {
+		if skip {
+			t.Skip(err)
 		}
-		if _, err := exec.LookPath(ufAdapter.BinaryPath()); err != nil {
-			t.Fatalf("UF binary unavailable at %s: %v", ufAdapter.BinaryPath(), err)
-		}
-	} else {
-		ocAdapter := otelcol.New("")
-		if _, err := exec.LookPath(ocAdapter.BinaryPath()); err != nil {
-			if os.Getenv(otelcol.EnvBin) == "" && (errors.Is(err, fs.ErrNotExist) || errors.Is(err, exec.ErrNotFound)) {
-				t.Skipf("default otelcol binary unavailable at %s (run make otelcol)", ocAdapter.BinaryPath())
-			}
-			t.Fatalf("otelcol binary unavailable at %s: %v", ocAdapter.BinaryPath(), err)
-		}
+		t.Fatal(err)
 	}
 
 	paths, err := filepath.Glob("tests/*/test.yaml")
@@ -140,6 +151,34 @@ func TestParity(t *testing.T) {
 			// The golden holds only the asserted fields, so SubsetValidator
 			// compares the candidate on exactly those fields and ignores the rest.
 			assertMatch(t, parity.SubsetValidator{}.Validate(golden, ucRecs), golden, ucRecs)
+		})
+	}
+}
+
+func TestValidateParityBinary(t *testing.T) {
+	testDir := filepath.Join(t.TempDir(), "tests", "parity")
+	if err := os.MkdirAll(testDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(testDir)
+	missing := filepath.Join(testDir, "missing")
+
+	for _, tc := range []struct {
+		name, ufDir, collector, wantError string
+		updateGoldens, skip               bool
+	}{
+		{name: "update requires UF directory", updateGoldens: true, wantError: "-update needs a UF install"},
+		{name: "update requires UF binary", updateGoldens: true, ufDir: missing, wantError: "UF binary unavailable"},
+		{name: "explicit collector is required", collector: missing, wantError: "otelcol binary unavailable"},
+		{name: "missing default collector is optional", skip: true, wantError: "default otelcol binary unavailable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(uf.EnvInstallDir, tc.ufDir)
+			t.Setenv(otelcol.EnvBin, tc.collector)
+			skip, err := validateParityBinary(tc.updateGoldens)
+			if skip != tc.skip || err == nil || !strings.Contains(err.Error(), tc.wantError) {
+				t.Fatalf("validateParityBinary = (%v, %v), want (%v, error containing %q)", skip, err, tc.skip, tc.wantError)
+			}
 		})
 	}
 }

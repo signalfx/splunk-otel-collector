@@ -147,6 +147,7 @@ The distribution offers support for the following components.
 | Extensions                                                                                                                                                            | Stability |
 |:----------------------------------------------------------------------------------------------------------------------------------------------------------------------|:----------|
 | [ack](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/extension/ackextension)                                                             | [alpha]   |
+| [azure_auth](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/extension/azureauthextension)                                                | [beta]    |
 | [basicauth](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/extension/basicauthextension)                                                 | [beta]    |
 | [bearertokenauth](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/extension/bearertokenauthextension)                                     | [beta]    |
 | [docker_observer](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/extension/observer/dockerobserver)                                      | [beta]    |

@@ -54,7 +54,7 @@ func TestInputSettingsAndGroupedClaims(t *testing.T) {
 	dirs := ConfRootDirs(root)
 	inputs, schemeDefaults, err := ReadInputs(dirs)
 	require.NoError(t, err)
-	tree, err := newConf(root, inputs, schemeDefaults)
+	tree, err := newConf(root, inputs, schemeDefaults, zap.NewNop())
 	require.NoError(t, err)
 	typeID := component.MustNewType("test_raw")
 	mapper := settingsMapper{
@@ -198,7 +198,7 @@ func TestMapInputsRejectsInvalidSettingsClaims(t *testing.T) {
 	root := t.TempDir()
 	tree, err := newConf(root, []conf.Input{
 		{Configuration: conf.Configuration{Stanza: conf.Stanza{Name: stanza}}},
-	}, nil)
+	}, nil, zap.NewNop())
 	require.NoError(t, err)
 	mapperErr := errors.New("invalid receiver settings")
 	for _, tt := range []struct {
@@ -243,7 +243,7 @@ func TestMapInputsRejectsDuplicateReceiverIDs(t *testing.T) {
 	tree, err := newConf(root, []conf.Input{
 		{Configuration: conf.Configuration{Stanza: conf.Stanza{Name: firstStanza}}},
 		{Configuration: conf.Configuration{Stanza: conf.Stanza{Name: secondStanza}}},
-	}, nil)
+	}, nil, zap.NewNop())
 	require.NoError(t, err)
 	withSettings := func(typeName, key, stanzaName string) settingsMapper {
 		return settingsMapper{
@@ -310,7 +310,7 @@ func TestMapInputsRejectsNilConfig(t *testing.T) {
 	root := t.TempDir()
 	tree, err := newConf(root, []conf.Input{
 		{Configuration: conf.Configuration{Stanza: conf.Stanza{Name: name}}},
-	}, nil)
+	}, nil, zap.NewNop())
 	require.NoError(t, err)
 
 	var typedNil *struct{}

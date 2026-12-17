@@ -57,7 +57,10 @@ OTEL_BINARY_DOWNLOAD_URL=https://github.com/signalfx/splunk-otel-collector/relea
 # Download Splunk's distribution of the OpenTelemetry Collector
 wget -nv -O "$SCRIPT_DIR/$OTEL_BINARY" $OTEL_BINARY_DOWNLOAD_URL
 
-bosh init-release
+# The release directory is already initialized in the repository, and newer BOSH CLI versions fail on init-release in that case.
+if [ ! -f "$SCRIPT_DIR/config/final.yml" ]; then
+  bosh init-release
+fi
 # blobs are the way Bosh releases handle external dependencies.
 bosh add-blob ${SCRIPT_DIR}/${OTEL_BINARY} ${OTEL_BINARY}/${OTEL_BINARY}
 

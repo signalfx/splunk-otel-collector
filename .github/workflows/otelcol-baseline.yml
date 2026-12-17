@@ -1,0 +1,105 @@
+name: otelcol-baseline
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: otelcol-baseline-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION: 1.26.12
+  MAX_SIZE_DELTA_BYTES: 1048576
+
+jobs:
+  baseline:
+    name: baseline-${{ matrix.platform }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # Representative platforms across Linux, macOS, and Windows.
+        platform:
+          - linux_amd64
+          - darwin_arm64
+          - windows_386
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      ARTIFACT_NAME: otelcol_baseline_${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-environment
+        with:
+          install_tools: 'false'
+
+      - name: Build baseline collector
+        run: GOOS="${PLATFORM%_*}" GOARCH="${PLATFORM#*_}" make otelcol BASELINE=true
+
+      - name: Record binary size and build information
+        shell: bash
+        run: |
+          binary="bin/$ARTIFACT_NAME"
+          if [[ "$PLATFORM" == windows_* ]]; then
+            binary+=.exe
+          fi
+          wc -c < "$binary" | tr -d '[:space:]' > baseline-size.txt
+          echo "$PLATFORM baseline size: $(cat baseline-size.txt) bytes"
+          file "$binary"
+          if ! size -A "$binary"; then
+            echo "::warning::Could not list executable sections for $PLATFORM"
+          fi
+          echo "::group::Go build information"
+          go version -m "$binary"
+          echo "::endgroup::"
+
+      - name: Upload baseline size
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.ARTIFACT_NAME }}-size
+          path: baseline-size.txt
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Find latest successful main run
+        id: main
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list \
+            --workflow .github/workflows/otelcol-baseline.yml \
+            --branch main \
+            --event push \
+            --status success \
+            --limit 1 \
+            --json databaseId \
+            --jq '.[0].databaseId // empty')
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - name: Download main size
+        if: steps.main.outputs.run_id != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.ARTIFACT_NAME }}-size
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.main.outputs.run_id }}
+          path: main-size
+
+      - name: Compare baseline size with main
+        if: steps.main.outputs.run_id != ''
+        shell: bash
+        run: |
+          bash .github/workflows/scripts/compare-baseline-size.sh \
+            "$(cat main-size/baseline-size.txt)" "$(cat baseline-size.txt)" "$MAX_SIZE_DELTA_BYTES"

@@ -9,9 +9,8 @@ ARG TARGETARCH
 ENV container=docker
 
 # RUN sed -i 's|download.opensuse.org|provo-mirror.opensuse.org|' /etc/zypp/repos.d/*.repo
-RUN zypper -n install -l curl dbus-1 gzip python3 systemd-sysvinit tar wget
-RUN zypper -n install procps
-
+RUN for i in 1 2 3 4 5; do zypper -n install -l curl dbus-1 gzip python3 systemd-sysvinit tar wget && exit 0; zypper -n clean -a; sleep 10; done; exit 1
+RUN for i in 1 2 3 4 5; do zypper -n install procps && exit 0; zypper -n clean -a; sleep 10; done; exit 1
 RUN (cd /usr/lib/systemd/system/sysinit.target.wants/; for i in *; do [ $i = \
     "systemd-tmpfiles-setup.service" ] || rm -f $i; done); \
     rm -f /usr/lib/systemd/system/multi-user.target.wants/*;\
@@ -30,7 +29,7 @@ COPY instrumentation/setup-express.sh /opt
 RUN bash /opt/setup-express.sh
 
 COPY instrumentation/setup-dotnet.sh /opt
-RUN zypper -n install libicu && \
+RUN (for i in 1 2 3 4 5; do zypper -n install libicu && exit 0; zypper -n clean -a; sleep 10; done; exit 1) && \
     bash /opt/setup-dotnet.sh "$TARGETARCH"
 
 VOLUME [ "/sys/fs/cgroup" ]

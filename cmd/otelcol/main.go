@@ -110,6 +110,7 @@ func runFromCmdLine(args []string) {
 		configconverter.ConverterFactoryFromConverter(expvarConverter)) // `expvarConverter` must be last to expose the effective config correctly
 
 	configSourceProvider := configsource.New(zap.NewNop(), []configsource.Hook{expvarConverter, dryRun, telemetryHook})
+	confMapConverterFactories = append([]confmap.ConverterFactory{configSourceProvider.LiteralStringConverter()}, confMapConverterFactories...)
 
 	var providerFactories []confmap.ProviderFactory
 	for _, pf := range collectorSettings.ConfMapProviderFactories() {

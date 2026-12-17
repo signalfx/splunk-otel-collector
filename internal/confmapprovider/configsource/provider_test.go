@@ -30,10 +30,115 @@ import (
 	"go.opentelemetry.io/collector/component"
 	"go.opentelemetry.io/collector/confmap"
 	"go.opentelemetry.io/collector/confmap/provider/fileprovider"
+	"go.opentelemetry.io/collector/confmap/provider/yamlprovider"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/signalfx/splunk-otel-collector/internal/configsource"
 )
+
+func TestCyberArkSourceRequiresLiteralConverter(t *testing.T) {
+	wrapper := New(zap.NewNop(), nil)
+	provider := wrapper.Wrap(yamlprovider.NewFactory()).Create(confmap.ProviderSettings{})
+	t.Cleanup(func() { assert.NoError(t, provider.Shutdown(context.Background())) })
+
+	_, err := provider.Retrieve(t.Context(), `yaml:
+  config_sources:
+    cyberark:
+      retrieval_mode: ccp
+      app_id: test-app
+      safe: test-safe
+      object: test-account
+      ccp:
+        endpoint: https://ccp.example/api/Accounts
+  password: ${cyberark:Password}
+`, nil)
+	require.ErrorContains(t, err, "literal config sources require the literal string converter")
+}
+
+func TestLiteralConverterPreservesConfigWithoutLiteralSources(t *testing.T) {
+	wrapper := New(zap.NewNop(), nil)
+	converter := wrapper.LiteralStringConverter().Create(confmap.ConverterSettings{})
+	want := map[string]any{"password": "${env:NAME} $$"}
+	cfg := confmap.NewFromStringMap(want)
+
+	require.NoError(t, converter.Convert(t.Context(), cfg))
+	assert.Equal(t, want, cfg.ToStringMap())
+}
+
+func TestConfigSourceLoggerFollowsCollectorLogger(t *testing.T) {
+	startupCore, startupLogs := observer.New(zap.DebugLevel)
+	runningCore, runningLogs := observer.New(zap.DebugLevel)
+	// The Collector switches cores after resolving its configuration. Calling
+	// With on its provider logger captures whichever core is active then.
+	core := &struct{ zapcore.Core }{startupCore}
+	wrapper := New(zap.NewNop(), nil)
+	provider := wrapper.Wrap(yamlprovider.NewFactory()).Create(confmap.ProviderSettings{Logger: zap.New(core)})
+	wrapped := provider.(*wrappedProvider)
+	logger := wrapped.logger.With(zap.String("config_source", "cyberark/ccp")).
+		With(zap.String("retrieval_mode", "ccp"))
+	logger.Error("startup probe")
+	core.Core = runningCore
+	logger.Error("polling probe", zap.String("category", "provider_unavailable"))
+
+	require.Equal(t, 1, startupLogs.FilterMessage("startup probe").Len())
+	require.Zero(t, startupLogs.FilterMessage("polling probe").Len())
+	require.Equal(t, 1, runningLogs.FilterMessage("polling probe").FilterField(zap.String("config_source", "cyberark/ccp")).
+		FilterField(zap.String("retrieval_mode", "ccp")).FilterField(zap.String("category", "provider_unavailable")).Len())
+}
+
+func TestConfigSourceWatchEventsAreForwarded(t *testing.T) {
+	wrapper := New(zap.NewNop(), nil)
+	factory := &watchTestFactory{watchers: make(map[string]confmap.WatcherFunc)}
+	wrapper.factories = configsource.Factories{factory.Type(): factory}
+	provider := wrapper.Wrap(yamlprovider.NewFactory()).Create(confmap.ProviderSettings{})
+	t.Cleanup(func() { assert.NoError(t, provider.Shutdown(t.Context())) })
+
+	var events []*confmap.ChangeEvent
+	retrieved, err := provider.Retrieve(t.Context(), `yaml:
+  config_sources:
+    tstcfgsrc/first: {}
+    tstcfgsrc/second: {}
+  first: ${tstcfgsrc/first:value}
+  second: ${tstcfgsrc/second:value}
+`, func(event *confmap.ChangeEvent) {
+		events = append(events, event)
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, retrieved.Close(t.Context())) })
+
+	first := factory.watchers["tstcfgsrc/first"]
+	second := factory.watchers["tstcfgsrc/second"]
+	require.NotNil(t, first)
+	require.NotNil(t, second)
+
+	change := &confmap.ChangeEvent{}
+	watchError := &confmap.ChangeEvent{Error: errors.New("watch failed")}
+	first(change)
+	second(watchError)
+	require.Equal(t, []*confmap.ChangeEvent{change, watchError}, events)
+}
+
+type watchTestFactory struct {
+	MockCfgSrcFactory
+	watchers map[string]confmap.WatcherFunc
+}
+
+func (f *watchTestFactory) CreateConfigSource(_ context.Context, cfg configsource.Settings, _ *zap.Logger) (configsource.ConfigSource, error) {
+	return watchTestSource{register: func(watcher confmap.WatcherFunc) {
+		f.watchers[cfg.ID().String()] = watcher
+	}}, nil
+}
+
+type watchTestSource struct {
+	register func(confmap.WatcherFunc)
+}
+
+func (s watchTestSource) Retrieve(_ context.Context, _ string, _ *confmap.Conf, watcher confmap.WatcherFunc) (*confmap.Retrieved, error) {
+	s.register(watcher)
+	return confmap.NewRetrieved("value")
+}
 
 func TestConfigSourceConfigMapProvider(t *testing.T) {
 	tests := []struct {

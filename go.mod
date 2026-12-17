@@ -55,6 +55,7 @@ require (
 	go.opentelemetry.io/collector/confmap/provider/envprovider v1.72.0
 	go.opentelemetry.io/collector/confmap/provider/fileprovider v1.72.0
 	go.opentelemetry.io/collector/confmap/provider/yamlprovider v1.72.0
+	go.opentelemetry.io/collector/confmap/xconfmap v0.166.0
 	go.opentelemetry.io/collector/consumer/consumererror v0.166.0
 	go.opentelemetry.io/collector/consumer/consumertest v0.166.0
 	go.opentelemetry.io/collector/exporter v1.72.0
@@ -513,7 +514,6 @@ require (
 	go.opentelemetry.io/collector/config/confignet v1.72.0 // indirect
 	go.opentelemetry.io/collector/config/configretry v1.72.0 // indirect
 	go.opentelemetry.io/collector/config/configtelemetry v0.166.0 // indirect
-	go.opentelemetry.io/collector/confmap/xconfmap v0.166.0 // indirect
 	go.opentelemetry.io/collector/connector v0.166.0 // indirect
 	go.opentelemetry.io/collector/connector/connectortest v0.166.0 // indirect
 	go.opentelemetry.io/collector/connector/forwardconnector v0.166.0 // indirect

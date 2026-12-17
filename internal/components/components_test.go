@@ -16,6 +16,7 @@
 package components
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -138,6 +139,9 @@ func TestDefaultComponents(t *testing.T) {
 		"yang_grpc",
 		"zipkin",
 		"zookeeper",
+	}
+	if runtime.GOOS == "windows" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64") {
+		expectedReceivers = append(expectedReceivers, "etw")
 	}
 	expectedReceiverAliases := map[string]string{
 		"apachespark":           "apache_spark",

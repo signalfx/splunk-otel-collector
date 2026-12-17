@@ -9,6 +9,7 @@ dist/
 # VS Code
 .vscode/
 .devcontainer/
+.claude/settings.local.json
 
 # Emacs
 *~

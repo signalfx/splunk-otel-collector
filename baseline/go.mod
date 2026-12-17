@@ -1,6 +1,6 @@
 module github.com/signalfx/splunk-otel-collector/baseline
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/open-telemetry/opentelemetry-collector-contrib/connector/countconnector v0.167.0
@@ -17,6 +17,7 @@ require (
 	github.com/open-telemetry/opentelemetry-collector-contrib/exporter/signalfxexporter v0.167.0
 	github.com/open-telemetry/opentelemetry-collector-contrib/exporter/splunkhecexporter v0.167.0
 	github.com/open-telemetry/opentelemetry-collector-contrib/extension/ackextension v0.167.0
+	github.com/open-telemetry/opentelemetry-collector-contrib/extension/azureauthextension v0.167.0
 	github.com/open-telemetry/opentelemetry-collector-contrib/extension/basicauthextension v0.167.0
 	github.com/open-telemetry/opentelemetry-collector-contrib/extension/bearertokenauthextension v0.167.0
 	github.com/open-telemetry/opentelemetry-collector-contrib/extension/dbauth/awsiamdbauthextension v0.167.0
@@ -252,6 +253,7 @@ require (
 	github.com/containerd/errdefs/pkg v0.3.0 // indirect
 	github.com/containerd/log v0.1.0 // indirect
 	github.com/containerd/ttrpc v1.2.9 // indirect
+	github.com/coreos/go-oidc/v3 v3.22.0 // indirect
 	github.com/coreos/go-systemd/v22 v22.7.0 // indirect
 	github.com/cyphar/filepath-securejoin v0.6.1 // indirect
 	github.com/danieljoos/wincred v1.2.2 // indirect
@@ -286,7 +288,7 @@ require (
 	github.com/go-crypt/x v0.4.12 // indirect
 	github.com/go-faster/city v1.0.1 // indirect
 	github.com/go-faster/errors v0.7.1 // indirect
-	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
+	github.com/go-jose/go-jose/v4 v4.1.8 // indirect
 	github.com/go-kit/log v0.2.1 // indirect
 	github.com/go-krb5/krb5 v0.1.0 // indirect
 	github.com/go-krb5/x v0.3.2 // indirect
@@ -727,12 +729,12 @@ require (
 	gopkg.in/ini.v1 v1.67.2 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
-	k8s.io/api v0.37.3 // indirect
-	k8s.io/apimachinery v0.37.3 // indirect
-	k8s.io/client-go v0.37.3 // indirect
+	k8s.io/api v0.37.4 // indirect
+	k8s.io/apimachinery v0.37.4 // indirect
+	k8s.io/client-go v0.37.4 // indirect
 	k8s.io/klog/v2 v2.140.0 // indirect
 	k8s.io/kube-openapi v0.0.0-20260821135717-be32def86098 // indirect
-	k8s.io/kubelet v0.37.3 // indirect
+	k8s.io/kubelet v0.37.4 // indirect
 	k8s.io/utils v0.0.0-20261203222508-229abab9d2c4 // indirect
 	sigs.k8s.io/controller-runtime v0.25.3 // indirect
 	sigs.k8s.io/json v0.0.0-20260909141634-11ed52e25bc5 // indirect

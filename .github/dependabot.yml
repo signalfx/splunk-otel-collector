@@ -35,9 +35,18 @@ updates:
       boto3:
         patterns:
           - "boto3"
+      pygithub:
+        group-by: dependency-name
+        patterns:
+          - "pygithub"
   - package-ecosystem: "docker"
     directories:
       - "**/*"
+    groups:
+      amazonlinux:
+        group-by: dependency-name
+        patterns:
+          - "amazonlinux"
     schedule:
       interval: "weekly"
   - package-ecosystem: "nuget"

@@ -1,6 +1,6 @@
 receivers:
   windows_perf_counters/cpu:
-    collection_interval: 10s
+    collection_interval: 1m
     perfcounters:
       - object: Processor
         instances: ["*", "_Total"]
@@ -21,7 +21,7 @@ receivers:
           - name: "C2 Transitions/sec"
           - name: "C3 Transitions/sec"
   windows_perf_counters/processor_information:
-    collection_interval: 10s
+    collection_interval: 1m
     perfcounters:
       - object: Processor Information
         instances: ["*", "_Total"]
@@ -29,7 +29,7 @@ receivers:
           - name: "% Processor Time"
           - name: "Processor Frequency"
   windows_perf_counters/logical_disk:
-    collection_interval: 10s
+    collection_interval: 1m
     perfcounters:
       - object: LogicalDisk
         instances: ["*", "_Total"]
@@ -54,7 +54,7 @@ receivers:
           - name: "Disk Write Bytes/sec"
           - name: "% Idle Time"
   windows_perf_counters/physical_disk:
-    collection_interval: 10s
+    collection_interval: 1m
     perfcounters:
       - object: PhysicalDisk
         instances: ["*", "_Total"]
@@ -69,7 +69,7 @@ receivers:
           - name: "Disk Write Bytes/sec"
           - name: "% Idle Time"
   windows_perf_counters/memory:
-    collection_interval: 10s
+    collection_interval: 1m
     perfcounters:
       - object: Memory
         counters:
@@ -87,7 +87,7 @@ receivers:
           - name: "Available KBytes"
           - name: "Available MBytes"
   windows_perf_counters/network:
-    collection_interval: 10s
+    collection_interval: 1m
     perfcounters:
       - object: Network Interface
         instances: ["*", "_Total"]
@@ -105,7 +105,7 @@ receivers:
           - name: "Packets Outbound Errors"
           - name: "Output Queue Length"
   windows_perf_counters/process:
-    collection_interval: 10s
+    collection_interval: 1m
     perfcounters:
       - object: Process
         instances: ["*", "_Total"]
@@ -124,7 +124,7 @@ receivers:
           - name: "IO Read Bytes/sec"
           - name: "IO Write Bytes/sec"
   windows_perf_counters/system:
-    collection_interval: 10s
+    collection_interval: 1m
     perfcounters:
       - object: System
         counters:
@@ -137,7 +137,7 @@ receivers:
           - name: "Processes"
           - name: "Threads"
   windows_perf_counters/dfs_replicated_folders:
-    collection_interval: 30s
+    collection_interval: 1m
     perfcounters:
       - object: DFS Replicated Folders
         instances: ["*", "_Total"]
@@ -149,7 +149,7 @@ receivers:
           - name: "Staging Files Generated"
           - name: "Updates Dropped"
   windows_perf_counters/ntds:
-    collection_interval: 10s
+    collection_interval: 1m
     perfcounters:
       - object: NTDS
         counters:
@@ -165,7 +165,7 @@ receivers:
           - name: "DS Directory Searches/sec"
           - name: "DRA Pending Replication Synchronizations"
   windows_perf_counters/dns:
-    collection_interval: 10s
+    collection_interval: 1m
     perfcounters:
       - object: DNS
         counters:

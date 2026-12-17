@@ -23,7 +23,7 @@ extensions:
 receivers:
 
   host_metrics:
-    collection_interval: 10s
+    collection_interval: 1m
     scrapers:
       cpu:
       disk:

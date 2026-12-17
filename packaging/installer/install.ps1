@@ -515,20 +515,6 @@ else {
 echo 'Checking execution policy'
 check_policy
 
-$hasPlatformOpAMPToken = $msi_public_properties -match "(^|\s)SPLUNK_PLATFORM_OPAMP_TOKEN=\S+"
-$hasPlatformURL = $msi_public_properties -match "(^|\s)SPLUNK_PLATFORM_URL=\S+"
-if ($with_supervisor -And [string]::IsNullOrWhiteSpace($access_token) -And (!$hasPlatformOpAMPToken -Or !$hasPlatformURL)) {
-    throw "When -with_supervisor is true, provide -access_token or both SPLUNK_PLATFORM_URL and SPLUNK_PLATFORM_OPAMP_TOKEN in -msi_public_properties."
-}
-$platformURLMatch = [regex]::Match($msi_public_properties, "(?:^|\s)SPLUNK_PLATFORM_URL=(?<url>\S+)")
-if ($platformURLMatch.Success) {
-    $parsedPlatformURL = $null
-    $platformURL = $platformURLMatch.Groups["url"].Value
-    if (![Uri]::TryCreate($platformURL, [UriKind]::Absolute, [ref]$parsedPlatformURL) -or $parsedPlatformURL.Scheme -notin @("http", "https")) {
-        throw "SPLUNK_PLATFORM_URL in -msi_public_properties must be an absolute HTTP or HTTPS URL."
-    }
-}
-
 if (-not (Get-Service -Name $service_name -ErrorAction SilentlyContinue)) {
     if ($uninstall_collector) {
         remove_splunk_zc_method_from_env

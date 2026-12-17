@@ -43,6 +43,7 @@ public class PackageHiddenPropertiesTests
     [InlineData("SPLUNK_ACCESS_TOKEN")]
     [InlineData("SPLUNK_HEC_TOKEN")]
     [InlineData("SPLUNK_PLATFORM_TOKEN")]
+    [InlineData("SPLUNK_PLATFORM_OPAMP_TOKEN")]
     [InlineData("SPLUNK_ENVIRONMENT_VARIABLES")]
     [InlineData("AddOptionalConfigurations")]
     public void SensitivePropertiesAreHidden(string name)

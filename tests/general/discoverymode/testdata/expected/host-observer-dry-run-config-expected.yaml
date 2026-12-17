@@ -12,10 +12,8 @@ exporters:
       insecure: true
 processors:
   filter:
-    metrics:
-      include:
-        match_type: strict
-        metric_names: [otelcol_process_uptime]
+    metric_conditions:
+      - metric.name != "otelcol_process_uptime"
 receivers:
   discovery/host_observer:
     watch_observers: [host_observer]

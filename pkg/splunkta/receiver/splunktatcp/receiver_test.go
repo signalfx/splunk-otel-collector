@@ -5,64 +5,47 @@ package splunktatcp
 
 import (
 	"context"
+	"net"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/collector/component/componenttest"
 	"go.opentelemetry.io/collector/confmap"
 	"go.opentelemetry.io/collector/consumer/consumertest"
 	"go.opentelemetry.io/collector/receiver/receivertest"
-
-	"github.com/signalfx/splunk-otel-collector/pkg/splunkconf/conf"
 )
 
-// Unmarshalling a provider-shaped fragment into the factory's default config and
-// translating it back to a stanza is one chain, and the one the collector drives:
-// the mapstructure keys are the contract with the .conf config source, and the
-// stanza is what tabuilder dispatches on.
-func TestConfigToStanza(t *testing.T) {
+func TestConfigListenAddress(t *testing.T) {
 	for _, tt := range []struct {
-		name   string
-		yaml   map[string]any
-		extra  map[string]string
-		stanza string
-		params conf.Params
+		name    string
+		yaml    map[string]any
+		extra   map[string]string
+		address string
 	}{
 		{
-			name: "every modeled field plus an unmodeled one",
+			name: "explicit listener differs from sender",
 			yaml: map[string]any{
 				"listen_address": "10.0.0.5",
+				"sender":         "192.0.2.1",
 				"port":           45514,
-				"index":          "net",
-				"source":         "tcp:45514",
-				"sourcetype":     "tcp_raw",
-				"host":           "h1",
 				"queueSize":      "500KB",
 			},
-			extra:  map[string]string{"queueSize": "500KB"},
-			stanza: "tcp://10.0.0.5:45514",
-			params: conf.Params{
-				{Name: "index", Value: "net"},
-				{Name: "source", Value: "tcp:45514"},
-				{Name: "sourcetype", Value: "tcp_raw"},
-				{Name: "host", Value: "h1"},
-				{Name: "queueSize", Value: "500KB"},
-			},
+			extra:   map[string]string{"queueSize": "500KB"},
+			address: "10.0.0.5:45514",
 		},
 		{
-			name:   "port-only form, so every interface and nothing overrides a props.conf default",
-			yaml:   map[string]any{"port": 45514},
-			stanza: "tcp://0.0.0.0:45514",
-			params: conf.Params{},
+			name:    "unspecified listen address defaults to all IPv4 interfaces",
+			yaml:    map[string]any{"port": 45514},
+			address: "0.0.0.0:45514",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := NewFactory().CreateDefaultConfig().(*Config)
 			require.NoError(t, confmap.NewFromStringMap(tt.yaml).Unmarshal(cfg))
 			require.Equal(t, tt.extra, cfg.Extra)
-
-			in := cfg.input()
-			require.Equal(t, tt.stanza, in.Configuration.Stanza.Name)
-			require.Equal(t, tt.params, in.Configuration.Stanza.Params)
+			require.Equal(t, tt.address, cfg.listenAddress())
 		})
 	}
 }
@@ -110,4 +93,61 @@ func TestFactory(t *testing.T) {
 	r, err := f.CreateLogs(context.Background(), receivertest.NewNopSettings(f.Type()), cfg, consumertest.NewNop())
 	require.NoError(t, err)
 	require.NotNil(t, r)
+}
+
+func TestFactoryBuildsAdditionalPeersFromConfmap(t *testing.T) {
+	var listen net.ListenConfig
+	reserved, err := listen.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	endpoint := reserved.Addr().String()
+	_, port, err := net.SplitHostPort(endpoint)
+	require.NoError(t, err)
+	require.NoError(t, reserved.Close())
+	portNumber, err := strconv.Atoi(port)
+	require.NoError(t, err)
+
+	fragment := confmap.NewFromStringMap(map[string]any{
+		"listen_address":  "127.0.0.1",
+		"port":            portNumber,
+		"sender":          "192.0.2.1",
+		"source":          "primary",
+		"accept_from":     "127.0.0.1",
+		"connection_host": "none",
+		"additional_peers": []any{map[string]any{
+			"sender":          "127.0.0.1",
+			"source":          "additional",
+			"connection_host": "ip",
+		}},
+	})
+	factory := NewFactory()
+	cfg := factory.CreateDefaultConfig().(*Config)
+	require.NoError(t, fragment.Unmarshal(cfg))
+	require.Equal(t, "192.0.2.1", cfg.Sender)
+	require.Equal(t, "127.0.0.1", cfg.AcceptFrom)
+	require.Equal(t, "none", cfg.ConnectionHost)
+	require.Equal(t, []PeerConfig{{Sender: "127.0.0.1", Source: "additional", ConnectionHost: "ip"}}, cfg.AdditionalPeers)
+
+	sink := new(consumertest.LogsSink)
+	rcvr, err := factory.CreateLogs(t.Context(), receivertest.NewNopSettings(factory.Type()), cfg, sink)
+	require.NoError(t, err)
+	require.NoError(t, rcvr.Start(t.Context(), componenttest.NewNopHost()))
+	t.Cleanup(func() { require.NoError(t, rcvr.Shutdown(context.Background())) })
+	dialer := net.Dialer{Timeout: 2 * time.Second}
+	conn, err := dialer.DialContext(t.Context(), "tcp", endpoint)
+	require.NoError(t, err)
+	_, err = conn.Write([]byte("sentinel\n"))
+	require.NoError(t, err)
+	require.NoError(t, conn.Close())
+	require.Eventually(t, func() bool {
+		return len(sink.AllLogs()) > 0
+	}, 5*time.Second, 20*time.Millisecond)
+
+	record := sink.AllLogs()[0].ResourceLogs().At(0).ScopeLogs().At(0).LogRecords().At(0)
+	require.Equal(t, "sentinel", record.Body().Str())
+	source, ok := record.Attributes().Get("com.splunk.source")
+	require.True(t, ok)
+	require.Equal(t, "additional", source.Str())
+	host, ok := record.Attributes().Get("host.name")
+	require.True(t, ok)
+	require.Equal(t, "127.0.0.1", host.Str())
 }

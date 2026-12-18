@@ -70,6 +70,16 @@ func TestRunFromCmdLine(t *testing.T) {
 			validateOnly: true,
 		},
 		{
+			name: "ecs_ec2_metric_exclusions",
+			args: []string{"otelcol", "--config=config/collector/ecs_ec2_config.yaml"},
+			extraEnvVars: map[string]string{
+				"ECS_CONTAINER_METADATA_URI_V4": "https://foo.com",
+				"METRICS_TO_EXCLUDE":            `["^container\\.cpu", "^container\\.memory$"]`,
+			},
+			timeout:      15 * time.Second,
+			validateOnly: true,
+		},
+		{
 			name: "fargate",
 			args: []string{"otelcol", "--config=config/collector/fargate_config.yaml"},
 			extraEnvVars: map[string]string{

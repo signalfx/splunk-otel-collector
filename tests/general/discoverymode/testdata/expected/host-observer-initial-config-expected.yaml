@@ -11,10 +11,8 @@ file:
         enabled: true
   processors:
     filter:
-      metrics:
-        include:
-          match_type: strict
-          metric_names: [otelcol_process_uptime]
+      metric_conditions:
+        - metric.name != "otelcol_process_uptime"
   service:
     extensions: [zpages]
     telemetry:

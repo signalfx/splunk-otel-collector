@@ -244,7 +244,9 @@ test-all:
 .PHONY: install-tools
 install-tools:
 	cd ./internal/tools && go install github.com/client9/misspell/cmd/misspell
-	cd ./internal/tools && go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint
+	cd ./internal/tools && \
+		lint_version=$$(go list -m -f '{{.Version}}' github.com/golangci/golangci-lint/v2) && \
+		go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@"$$lint_version"
 	cd ./internal/tools && go install github.com/google/addlicense
 	cd ./internal/tools && go install github.com/jstemmer/go-junit-report
 	cd ./internal/tools && go install go.opentelemetry.io/collector/cmd/mdatagen

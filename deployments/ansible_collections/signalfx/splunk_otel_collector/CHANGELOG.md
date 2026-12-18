@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## ansible-v1.4.0
+
 ### 💡 Enhancements 💡
 
 - Add host log collection to Splunk Platform with `splunk_platform_token`,

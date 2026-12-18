@@ -211,7 +211,13 @@ func TestInstallConfLayout(t *testing.T) {
 	require.NoError(t, a.installHome(dir, rels, nil))
 	for _, want := range []string{
 		filepath.Join("etc", "system", "local", "inputs.conf"),
-		filepath.Join("etc", "apps", "my_app", "local", "inputs.conf"),
+		filepath.Join(
+			"etc",
+			"apps",
+			"my_app",
+			"local",
+			"inputs.conf",
+		),
 	} {
 		_, err := os.Stat(filepath.Join(a.splunkHome, want))
 		require.NoError(t, err)

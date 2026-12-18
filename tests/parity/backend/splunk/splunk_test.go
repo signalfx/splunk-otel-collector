@@ -45,11 +45,26 @@ func TestStr(t *testing.T) {
 		in   any
 		want string
 	}{
-		{"hello", "hello"},
-		{[]any{"a", "b"}, "a"}, // multivalued: first value
-		{[]any{}, "[]"},        // empty multivalue falls through to fmt.Sprint
-		{nil, ""},
-		{42, "42"},
+		{
+			in:   "hello",
+			want: "hello",
+		},
+		{
+			in:   []any{"a", "b"},
+			want: "a",
+		}, // multivalued: first value
+		{
+			in:   []any{},
+			want: "[]",
+		}, // empty multivalue falls through to fmt.Sprint
+		{
+			in:   nil,
+			want: "",
+		},
+		{
+			in:   42,
+			want: "42",
+		},
 	}
 	for _, c := range cases {
 		assert.Equal(t, c.want, str(c.in))
@@ -177,9 +192,21 @@ func TestCreateIndex(t *testing.T) {
 		status  int
 		wantErr bool
 	}{
-		{"created", http.StatusCreated, false},
-		{"already exists", http.StatusConflict, false},
-		{"server error", http.StatusInternalServerError, true},
+		{
+			name:    "created",
+			status:  http.StatusCreated,
+			wantErr: false,
+		},
+		{
+			name:    "already exists",
+			status:  http.StatusConflict,
+			wantErr: false,
+		},
+		{
+			name:    "server error",
+			status:  http.StatusInternalServerError,
+			wantErr: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -240,15 +267,83 @@ func TestConfigValidate(t *testing.T) {
 		wantErr string
 		cfg     Config
 	}{
-		{"container defaults", "", Config{}},
-		{"external complete", "", Config{HECURL: hec, MgmtURL: mgmt, Password: "pw", Token: defaultToken}},
-		{"hec without mgmt", EnvMgmtURL, Config{HECURL: hec}},
-		{"mgmt without hec", EnvHECURL, Config{MgmtURL: mgmt}},
-		{"no password", EnvPassword, Config{HECURL: hec, MgmtURL: mgmt, Token: defaultToken}},
-		{"no token", EnvToken, Config{HECURL: hec, MgmtURL: mgmt, Password: "pw"}},
-		{"short token", ">= 36", Config{HECURL: hec, MgmtURL: mgmt, Password: "pw", Token: "short"}},
-		{"zero guid", "all-zeros", Config{HECURL: hec, MgmtURL: mgmt, Password: "pw", Token: zeroGUID}},
-		{"schemeless", "scheme", Config{HECURL: "splunk:8088", MgmtURL: mgmt, Password: "pw", Token: defaultToken}},
+		{
+			name:    "container defaults",
+			wantErr: "",
+			cfg:     Config{},
+		},
+		{
+			name:    "external complete",
+			wantErr: "",
+			cfg: Config{
+				HECURL:   hec,
+				MgmtURL:  mgmt,
+				Password: "pw",
+				Token:    defaultToken,
+			},
+		},
+		{
+			name:    "hec without mgmt",
+			wantErr: EnvMgmtURL,
+			cfg: Config{
+				HECURL: hec,
+			},
+		},
+		{
+			name:    "mgmt without hec",
+			wantErr: EnvHECURL,
+			cfg: Config{
+				MgmtURL: mgmt,
+			},
+		},
+		{
+			name:    "no password",
+			wantErr: EnvPassword,
+			cfg: Config{
+				HECURL:  hec,
+				MgmtURL: mgmt,
+				Token:   defaultToken,
+			},
+		},
+		{
+			name:    "no token",
+			wantErr: EnvToken,
+			cfg: Config{
+				HECURL:   hec,
+				MgmtURL:  mgmt,
+				Password: "pw",
+			},
+		},
+		{
+			name:    "short token",
+			wantErr: ">= 36",
+			cfg: Config{
+				HECURL:   hec,
+				MgmtURL:  mgmt,
+				Password: "pw",
+				Token:    "short",
+			},
+		},
+		{
+			name:    "zero guid",
+			wantErr: "all-zeros",
+			cfg: Config{
+				HECURL:   hec,
+				MgmtURL:  mgmt,
+				Password: "pw",
+				Token:    zeroGUID,
+			},
+		},
+		{
+			name:    "schemeless",
+			wantErr: "scheme",
+			cfg: Config{
+				HECURL:   "splunk:8088",
+				MgmtURL:  mgmt,
+				Password: "pw",
+				Token:    defaultToken,
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -285,7 +380,10 @@ func TestStartExternalSkipsContainer(t *testing.T) {
 		User:     "svc",
 		Password: "pw",
 		Token:    defaultToken,
-		Indexes:  []string{"parity_a", "parity_b"},
+		Indexes: []string{
+			"parity_a",
+			"parity_b",
+		},
 	})
 	require.NoError(t, s.Start(context.Background()))
 	require.Nil(t, s.container)
@@ -320,8 +418,11 @@ func TestSearchUsesConfiguredUser(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	s := New(Config{
-		HECURL: "http://hec.example.com:8088", MgmtURL: ts.URL,
-		User: "svc", Password: "pw", Token: defaultToken,
+		HECURL:   "http://hec.example.com:8088",
+		MgmtURL:  ts.URL,
+		User:     "svc",
+		Password: "pw",
+		Token:    defaultToken,
 	})
 	require.NoError(t, s.Start(context.Background()))
 	_, err := s.Search(context.Background(), "search index=i")

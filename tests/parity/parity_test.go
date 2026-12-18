@@ -36,35 +36,80 @@ func TestSubsetValidator(t *testing.T) {
 		wantMatch      bool
 	}{
 		{
-			name:      "empty reference matches anything",
-			reference: []Record{{}},
-			candidate: []Record{{Raw: "whatever", Host: "h", Source: "s"}},
+			name: "empty reference matches anything",
+			reference: []Record{
+				{},
+			},
+			candidate: []Record{
+				{
+					Raw:    "whatever",
+					Host:   "h",
+					Source: "s",
+				},
+			},
 			wantMatch: true,
 		},
 		{
-			name:      "set fields must match",
-			reference: []Record{{Raw: "hi", Host: "myhost"}},
-			candidate: []Record{{Raw: "hi", Host: "myhost", Source: "ignored"}},
+			name: "set fields must match",
+			reference: []Record{
+				{
+					Raw:  "hi",
+					Host: "myhost",
+				},
+			},
+			candidate: []Record{
+				{
+					Raw:    "hi",
+					Host:   "myhost",
+					Source: "ignored",
+				},
+			},
 			wantMatch: true,
 		},
 		{
-			name:           "field mismatch reported",
-			reference:      []Record{{Host: "myhost"}},
-			candidate:      []Record{{Host: "other"}},
+			name: "field mismatch reported",
+			reference: []Record{
+				{
+					Host: "myhost",
+				},
+			},
+			candidate: []Record{
+				{
+					Host: "other",
+				},
+			},
 			wantMatch:      false,
 			wantMismatches: []string{"host"},
 		},
 		{
-			name:           "custom fields compared",
-			reference:      []Record{{Fields: map[string]string{"index": "a", "punct": "..."}}},
-			candidate:      []Record{{Fields: map[string]string{"index": "b"}}},
+			name: "custom fields compared",
+			reference: []Record{
+				{
+					Fields: map[string]string{
+						"index": "a",
+						"punct": "...",
+					},
+				},
+			},
+			candidate: []Record{
+				{
+					Fields: map[string]string{
+						"index": "b",
+					},
+				},
+			},
 			wantMatch:      false,
 			wantMismatches: []string{"field:index", "field:punct"},
 		},
 		{
-			name:           "count mismatch reported",
-			reference:      []Record{{Raw: "one"}, {Raw: "two"}},
-			candidate:      []Record{{Raw: "one"}},
+			name: "count mismatch reported",
+			reference: []Record{
+				{Raw: "one"},
+				{Raw: "two"},
+			},
+			candidate: []Record{
+				{Raw: "one"},
+			},
 			wantMatch:      false,
 			wantMismatches: []string{"count"},
 		},
@@ -259,19 +304,34 @@ func fastOpts() RunOptions {
 }
 
 func TestRunAgent(t *testing.T) {
-	rec := Record{Raw: "hi", Host: "myhost", Index: "parity_uc"}
-	backend := &fakeBackend{hec: HEC{Endpoint: "https://splunk:8088", Token: "tok"}, records: []Record{rec}}
-	a := &fakeAdapter{name: "fake", dir: t.TempDir()}
+	rec := Record{
+		Raw:   "hi",
+		Host:  "myhost",
+		Index: "parity_uc",
+	}
+	backend := &fakeBackend{
+		hec: HEC{
+			Endpoint: "https://splunk:8088",
+			Token:    "tok",
+		},
+		records: []Record{rec},
+	}
+	a := &fakeAdapter{
+		name: "fake",
+		dir:  t.TempDir(),
+	}
 	c := &Case{
 		Name:   "Set host",
 		Setup:  "echo ${BASE_DIR} > setup-marker",
 		Script: "echo done >> setup-marker",
 	}
 	run := AgentRun{
-		Adapter:     a,
-		ConfigFiles: map[string]string{"inputs.conf": "index=${INDEX}\nhost=myhost"},
-		Index:       "parity_uc",
-		Search:      "search index=${INDEX}",
+		Adapter: a,
+		ConfigFiles: map[string]string{
+			"inputs.conf": "index=${INDEX}\nhost=myhost",
+		},
+		Index:  "parity_uc",
+		Search: "search index=${INDEX}",
 	}
 
 	got, err := RunAgent(context.Background(), c, run, backend, fastOpts())
@@ -286,9 +346,19 @@ func TestRunAgent(t *testing.T) {
 }
 
 func TestRunAgentDefaultSearch(t *testing.T) {
-	backend := &fakeBackend{records: []Record{{Raw: "x"}}}
-	a := &fakeAdapter{name: "fake", dir: t.TempDir()}
-	run := AgentRun{Adapter: a, Index: "parity_uf"} // no Search set
+	backend := &fakeBackend{
+		records: []Record{
+			{Raw: "x"},
+		},
+	}
+	a := &fakeAdapter{
+		name: "fake",
+		dir:  t.TempDir(),
+	}
+	run := AgentRun{
+		Adapter: a,
+		Index:   "parity_uf",
+	} // no Search set
 	_, err := RunAgent(context.Background(), &Case{Name: "c"}, run, backend, fastOpts())
 	require.NoError(t, err)
 	assert.Equal(t, "search index=parity_uf", backend.lastSPL)
@@ -298,13 +368,30 @@ func TestRunAgentDefaultSearch(t *testing.T) {
 // not reach a comparison: a candidate stamps one time on a batch, so the index
 // is free to return those events either way round.
 func TestRunAgentSortsCapture(t *testing.T) {
-	backend := &fakeBackend{records: []Record{
-		{Raw: "second", Source: "/b.log"},
-		{Raw: "first", Source: "/a.log"},
-	}}
-	a := &fakeAdapter{name: "fake", dir: t.TempDir()}
-	run := AgentRun{Adapter: a, Index: "i"}
-	c := &Case{Name: "c", Expected: Expected{Raw: true}}
+	backend := &fakeBackend{
+		records: []Record{
+			{
+				Raw:    "second",
+				Source: "/b.log",
+			},
+			{
+				Raw:    "first",
+				Source: "/a.log",
+			},
+		},
+	}
+	a := &fakeAdapter{
+		name: "fake",
+		dir:  t.TempDir(),
+	}
+	run := AgentRun{
+		Adapter: a,
+		Index:   "i",
+	}
+	c := &Case{
+		Name:     "c",
+		Expected: Expected{Raw: true},
+	}
 	recs, err := RunAgent(context.Background(), c, run, backend, fastOpts())
 	require.NoError(t, err)
 	require.Len(t, recs, 2)
@@ -318,8 +405,16 @@ func TestRunAgentSortsCapture(t *testing.T) {
 // pairing.
 func TestSortCaptureUsesSelectedFields(t *testing.T) {
 	tied := []Record{
-		{Raw: "same", Host: "h2", Source: "/b.log"},
-		{Raw: "same", Host: "h1", Source: "/a.log"},
+		{
+			Raw:    "same",
+			Host:   "h2",
+			Source: "/b.log",
+		},
+		{
+			Raw:    "same",
+			Host:   "h1",
+			Source: "/a.log",
+		},
 	}
 
 	tests := []struct {
@@ -355,28 +450,62 @@ func TestSortCaptureUsesSelectedFields(t *testing.T) {
 }
 
 func TestRunAgentSetupError(t *testing.T) {
-	backend := &fakeBackend{records: []Record{{Raw: "x"}}}
-	a := &fakeAdapter{name: "fake", dir: t.TempDir()}
-	run := AgentRun{Adapter: a, Index: "i"}
-	c := &Case{Name: "c", Setup: "exit 3"}
+	backend := &fakeBackend{
+		records: []Record{
+			{Raw: "x"},
+		},
+	}
+	a := &fakeAdapter{
+		name: "fake",
+		dir:  t.TempDir(),
+	}
+	run := AgentRun{
+		Adapter: a,
+		Index:   "i",
+	}
+	c := &Case{
+		Name:  "c",
+		Setup: "exit 3",
+	}
 	_, err := RunAgent(context.Background(), c, run, backend, fastOpts())
 	require.Error(t, err, "expected setup error")
 	assert.False(t, a.started)
 }
 
 func TestRunAgentPrepareError(t *testing.T) {
-	backend := &fakeBackend{records: []Record{{Raw: "x"}}}
-	a := &fakeAdapter{name: "fake", dir: t.TempDir(), prepareErr: errors.New("boom")}
-	run := AgentRun{Adapter: a, Index: "i"}
+	backend := &fakeBackend{
+		records: []Record{
+			{Raw: "x"},
+		},
+	}
+	a := &fakeAdapter{
+		name:       "fake",
+		dir:        t.TempDir(),
+		prepareErr: errors.New("boom"),
+	}
+	run := AgentRun{
+		Adapter: a,
+		Index:   "i",
+	}
 	_, err := RunAgent(context.Background(), &Case{Name: "c"}, run, backend, fastOpts())
 	require.Error(t, err, "expected prepare error")
 }
 
 func TestRunAgentTimeoutReturnsLast(t *testing.T) {
 	backend := &fakeBackend{} // Search always returns no records
-	a := &fakeAdapter{name: "fake", dir: t.TempDir()}
-	run := AgentRun{Adapter: a, Index: "i"}
-	opts := RunOptions{Quiescence: time.Millisecond, Timeout: 1500 * time.Millisecond, MinEvents: 1}
+	a := &fakeAdapter{
+		name: "fake",
+		dir:  t.TempDir(),
+	}
+	run := AgentRun{
+		Adapter: a,
+		Index:   "i",
+	}
+	opts := RunOptions{
+		Quiescence: time.Millisecond,
+		Timeout:    1500 * time.Millisecond,
+		MinEvents:  1,
+	}
 	got, err := RunAgent(context.Background(), &Case{Name: "c"}, run, backend, opts)
 	require.NoError(t, err)
 	assert.Empty(t, got)
@@ -385,10 +514,24 @@ func TestRunAgentTimeoutReturnsLast(t *testing.T) {
 // TestRunAgentValidate covers a validate hook that holds, and that it runs in
 // the sandbox the setup hook wrote to.
 func TestRunAgentValidate(t *testing.T) {
-	backend := &fakeBackend{records: []Record{{Raw: "x"}}}
-	a := &fakeAdapter{name: "fake", dir: t.TempDir()}
-	run := AgentRun{Adapter: a, Index: "i"}
-	c := &Case{Name: "c", Setup: "echo hi > foo.txt", Validate: "test -e foo.txt"}
+	backend := &fakeBackend{
+		records: []Record{
+			{Raw: "x"},
+		},
+	}
+	a := &fakeAdapter{
+		name: "fake",
+		dir:  t.TempDir(),
+	}
+	run := AgentRun{
+		Adapter: a,
+		Index:   "i",
+	}
+	c := &Case{
+		Name:     "c",
+		Setup:    "echo hi > foo.txt",
+		Validate: "test -e foo.txt",
+	}
 	_, err := RunAgent(context.Background(), c, run, backend, fastOpts())
 	require.NoError(t, err)
 }
@@ -397,10 +540,23 @@ func TestRunAgentValidate(t *testing.T) {
 // that the failure says it was the validate hook rather than looking like a
 // sandbox or adapter error.
 func TestRunAgentValidateFails(t *testing.T) {
-	backend := &fakeBackend{records: []Record{{Raw: "x"}}}
-	a := &fakeAdapter{name: "fake", dir: t.TempDir()}
-	run := AgentRun{Adapter: a, Index: "i"}
-	c := &Case{Name: "c", Validate: "test -e never-created"}
+	backend := &fakeBackend{
+		records: []Record{
+			{Raw: "x"},
+		},
+	}
+	a := &fakeAdapter{
+		name: "fake",
+		dir:  t.TempDir(),
+	}
+	run := AgentRun{
+		Adapter: a,
+		Index:   "i",
+	}
+	c := &Case{
+		Name:     "c",
+		Validate: "test -e never-created",
+	}
 	_, err := RunAgent(context.Background(), c, run, backend, fastOpts())
 	require.Error(t, err, "expected a validate failure")
 	assert.Contains(t, err.Error(), "validate:")
@@ -426,9 +582,20 @@ func TestWaitForValidationTimeout(t *testing.T) {
 }
 
 func TestRunAgentStartError(t *testing.T) {
-	backend := &fakeBackend{records: []Record{{Raw: "x"}}}
-	a := &fakeAdapter{name: "fake", dir: t.TempDir(), startErr: errors.New("nope")}
-	run := AgentRun{Adapter: a, Index: "i"}
+	backend := &fakeBackend{
+		records: []Record{
+			{Raw: "x"},
+		},
+	}
+	a := &fakeAdapter{
+		name:     "fake",
+		dir:      t.TempDir(),
+		startErr: errors.New("nope"),
+	}
+	run := AgentRun{
+		Adapter: a,
+		Index:   "i",
+	}
 	_, err := RunAgent(context.Background(), &Case{Name: "c"}, run, backend, fastOpts())
 	require.Error(t, err, "expected start error")
 }
@@ -439,11 +606,33 @@ func TestRunAgentStartError(t *testing.T) {
 func TestRunCaseIgnoresUnselectedFields(t *testing.T) {
 	// One fakeBackend serves both runs, so both sides see the same record; the
 	// point here is which fields survive projection, not that they differ.
-	rec := Record{Raw: "hi", Host: "myhost", Source: "/sandbox/a", Index: "parity_host"}
-	backend := &fakeBackend{records: []Record{rec}}
-	oracle := AgentRun{Adapter: &fakeAdapter{name: "UF", dir: t.TempDir()}, Index: "parity_host"}
-	candidate := AgentRun{Adapter: &fakeAdapter{name: "otelcol", dir: t.TempDir()}, Index: "parity_host"}
-	c := &Case{Name: "c", Expected: Expected{Raw: true, Host: true}}
+	rec := Record{
+		Raw:    "hi",
+		Host:   "myhost",
+		Source: "/sandbox/a",
+		Index:  "parity_host",
+	}
+	backend := &fakeBackend{
+		records: []Record{rec},
+	}
+	oracle := AgentRun{
+		Adapter: &fakeAdapter{
+			name: "UF",
+			dir:  t.TempDir(),
+		},
+		Index: "parity_host",
+	}
+	candidate := AgentRun{
+		Adapter: &fakeAdapter{
+			name: "otelcol",
+			dir:  t.TempDir(),
+		},
+		Index: "parity_host",
+	}
+	c := &Case{
+		Name:     "c",
+		Expected: Expected{Raw: true, Host: true},
+	}
 
 	res, err := RunCase(context.Background(), c, backend, oracle, candidate, SubsetValidator{}, fastOpts())
 	require.NoError(t, err)
@@ -451,11 +640,31 @@ func TestRunCaseIgnoresUnselectedFields(t *testing.T) {
 }
 
 func TestRunCaseOracleVsCandidate(t *testing.T) {
-	rec := Record{Raw: "hi", Host: "myhost"}
-	backend := &fakeBackend{records: []Record{rec}}
-	oracle := AgentRun{Adapter: &fakeAdapter{name: "UF", dir: t.TempDir()}, Index: "parity_host"}
-	candidate := AgentRun{Adapter: &fakeAdapter{name: "otelcol", dir: t.TempDir()}, Index: "parity_host"}
-	c := &Case{Name: "c", Expected: Expected{Raw: true, Host: true}}
+	rec := Record{
+		Raw:  "hi",
+		Host: "myhost",
+	}
+	backend := &fakeBackend{
+		records: []Record{rec},
+	}
+	oracle := AgentRun{
+		Adapter: &fakeAdapter{
+			name: "UF",
+			dir:  t.TempDir(),
+		},
+		Index: "parity_host",
+	}
+	candidate := AgentRun{
+		Adapter: &fakeAdapter{
+			name: "otelcol",
+			dir:  t.TempDir(),
+		},
+		Index: "parity_host",
+	}
+	c := &Case{
+		Name:     "c",
+		Expected: Expected{Raw: true, Host: true},
+	}
 
 	res, err := RunCase(context.Background(), c, backend, oracle, candidate, SubsetValidator{}, fastOpts())
 	require.NoError(t, err)
@@ -463,9 +672,26 @@ func TestRunCaseOracleVsCandidate(t *testing.T) {
 }
 
 func TestRunCaseCandidateError(t *testing.T) {
-	backend := &fakeBackend{records: []Record{{Raw: "x"}}}
-	oracle := AgentRun{Adapter: &fakeAdapter{name: "UF", dir: t.TempDir()}, Index: "i"}
-	candidate := AgentRun{Adapter: &fakeAdapter{name: "otelcol", dir: t.TempDir(), startErr: errors.New("nope")}, Index: "i"}
+	backend := &fakeBackend{
+		records: []Record{
+			{Raw: "x"},
+		},
+	}
+	oracle := AgentRun{
+		Adapter: &fakeAdapter{
+			name: "UF",
+			dir:  t.TempDir(),
+		},
+		Index: "i",
+	}
+	candidate := AgentRun{
+		Adapter: &fakeAdapter{
+			name:     "otelcol",
+			dir:      t.TempDir(),
+			startErr: errors.New("nope"),
+		},
+		Index: "i",
+	}
 	_, err := RunCase(context.Background(), &Case{Name: "c"}, backend, oracle, candidate, SubsetValidator{}, fastOpts())
 	require.Error(t, err, "expected candidate error")
 }
@@ -476,7 +702,12 @@ func TestRunOptionsDefaults(t *testing.T) {
 	assert.Equal(t, 90*time.Second, o.Timeout)
 	assert.Equal(t, 1, o.MinEvents)
 	assert.Equal(t, "bash", o.Shell)
-	custom := RunOptions{Quiescence: time.Second, Timeout: time.Minute, MinEvents: 2, Shell: "sh"}.withDefaults()
+	custom := RunOptions{
+		Quiescence: time.Second,
+		Timeout:    time.Minute,
+		MinEvents:  2,
+		Shell:      "sh",
+	}.withDefaults()
 	assert.Equal(t, "sh", custom.Shell)
 	assert.Equal(t, 2, custom.MinEvents)
 }

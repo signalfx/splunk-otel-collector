@@ -196,9 +196,18 @@ func TestConfPath(t *testing.T) {
 		rel  string
 		want string
 	}{
-		{rel: "inputs.conf", want: filepath.Join("install", "uf", "etc", "system", "local", "inputs.conf")},
-		{rel: "outputs.conf", want: filepath.Join("install", "uf", "etc", "system", "local", "outputs.conf")},
-		{rel: "apps/my_app/local/inputs.conf", want: filepath.Join("install", "uf", "etc", "apps", "my_app", "local", "inputs.conf")},
+		{
+			rel:  "inputs.conf",
+			want: filepath.Join("install", "uf", "etc", "system", "local", "inputs.conf"),
+		},
+		{
+			rel:  "outputs.conf",
+			want: filepath.Join("install", "uf", "etc", "system", "local", "outputs.conf"),
+		},
+		{
+			rel:  "apps/my_app/local/inputs.conf",
+			want: filepath.Join("install", "uf", "etc", "apps", "my_app", "local", "inputs.conf"),
+		},
 	} {
 		t.Run(tt.rel, func(t *testing.T) {
 			assert.Equal(t, tt.want, a.confPath(tt.rel))

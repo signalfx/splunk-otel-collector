@@ -34,8 +34,10 @@ func TestProject(t *testing.T) {
 		Sourcetype: "too_small",
 		Index:      "parity",
 		Fields: map[string]string{
-			"punct": "...", "linecount": "1",
-			"date_hour": "12", "date_wday": "wednesday",
+			"punct":     "...",
+			"linecount": "1",
+			"date_hour": "12",
+			"date_wday": "wednesday",
 		},
 	}
 
@@ -50,42 +52,84 @@ func TestProject(t *testing.T) {
 			want:   Record{Time: ts},
 		},
 		{
-			name:   "only the selected fields",
-			filter: Expected{Raw: true, Host: true},
-			want:   Record{Time: ts, Raw: "hi", Host: "myhost"},
-		},
-		{
-			name:   "all typed fields",
-			filter: Expected{Raw: true, Host: true, Source: true, Sourcetype: true, Index: true},
+			name: "only the selected fields",
+			filter: Expected{
+				Raw:  true,
+				Host: true,
+			},
 			want: Record{
-				Time: ts, Raw: "hi", Host: "myhost",
-				Source: "/tmp/foo.txt", Sourcetype: "too_small", Index: "parity",
+				Time: ts,
+				Raw:  "hi",
+				Host: "myhost",
 			},
 		},
 		{
-			name:   "fields selected by exact name",
-			filter: Expected{Fields: []string{"punct"}},
-			want:   Record{Time: ts, Fields: map[string]string{"punct": "..."}},
+			name: "all typed fields",
+			filter: Expected{
+				Raw:        true,
+				Host:       true,
+				Source:     true,
+				Sourcetype: true,
+				Index:      true,
+			},
+			want: Record{
+				Time:       ts,
+				Raw:        "hi",
+				Host:       "myhost",
+				Source:     "/tmp/foo.txt",
+				Sourcetype: "too_small",
+				Index:      "parity",
+			},
 		},
 		{
-			name:   "fields selected by glob",
-			filter: Expected{Fields: []string{"date_*"}},
-			want:   Record{Time: ts, Fields: map[string]string{"date_hour": "12", "date_wday": "wednesday"}},
+			name: "fields selected by exact name",
+			filter: Expected{
+				Fields: []string{"punct"},
+			},
+			want: Record{
+				Time:   ts,
+				Fields: map[string]string{"punct": "..."},
+			},
 		},
 		{
-			name:   "glob matching no key yields nothing",
-			filter: Expected{Fields: []string{"missing_*"}},
-			want:   Record{Time: ts},
+			name: "fields selected by glob",
+			filter: Expected{
+				Fields: []string{"date_*"},
+			},
+			want: Record{
+				Time: ts,
+				Fields: map[string]string{
+					"date_hour": "12",
+					"date_wday": "wednesday",
+				},
+			},
 		},
 		{
-			name:   "malformed glob matches nothing rather than erroring",
-			filter: Expected{Fields: []string{"[unclosed"}},
-			want:   Record{Time: ts},
+			name: "glob matching no key yields nothing",
+			filter: Expected{
+				Fields: []string{"missing_*"},
+			},
+			want: Record{Time: ts},
 		},
 		{
-			name:   "patterns union",
-			filter: Expected{Fields: []string{"punct", "linecount"}},
-			want:   Record{Time: ts, Fields: map[string]string{"punct": "...", "linecount": "1"}},
+			name: "malformed glob matches nothing rather than erroring",
+			filter: Expected{
+				Fields: []string{"[unclosed"},
+			},
+			want: Record{Time: ts},
+		},
+		{
+			name: "patterns union",
+			filter: Expected{
+				Fields: []string{"punct", "linecount"},
+			},
+			want: Record{
+				Time: ts,
+				Fields: map[string]string{
+					"punct":     "...",
+					"linecount": "1",
+				},
+			},
 		},
 	}
 
@@ -103,26 +147,50 @@ func TestProject(t *testing.T) {
 // omitempty tags alone would not achieve this, because a capture arrives with
 // source, sourcetype and index populated whether or not the case selects them.
 func TestWriteGoldenMatchesValidator(t *testing.T) {
-	filter := Expected{Raw: true, Host: true, Fields: []string{"punct"}}
+	filter := Expected{
+		Raw:    true,
+		Host:   true,
+		Fields: []string{"punct"},
+	}
 	captured := Record{
-		Raw: "initial text", Host: "myhost",
-		Source: "/tmp/foo.txt", Sourcetype: "too_small", Index: "parity",
-		Fields: map[string]string{"punct": "...", "linecount": "1"},
+		Raw:        "initial text",
+		Host:       "myhost",
+		Source:     "/tmp/foo.txt",
+		Sourcetype: "too_small",
+		Index:      "parity",
+		Fields: map[string]string{
+			"punct":     "...",
+			"linecount": "1",
+		},
 	}
 
 	file := filepath.Join(t.TempDir(), GoldenFile)
 	require.NoError(t, WriteGolden(file, []Record{captured}, filter))
 	golden, err := LoadGolden(file)
 	require.NoError(t, err)
-	want := []Record{{Raw: "initial text", Host: "myhost", Fields: map[string]string{"punct": "..."}}}
+	want := []Record{
+		{
+			Raw:  "initial text",
+			Host: "myhost",
+			Fields: map[string]string{
+				"punct": "...",
+			},
+		},
+	}
 	assert.Equal(t, want, golden)
 
 	// A candidate differing on every unselected field still matches: the collector
 	// sets its own sourcetype, which really does diverge from UF in practice.
 	candidate := Record{
-		Raw: "initial text", Host: "myhost",
-		Source: "/other/path", Sourcetype: "otel", Index: "parity",
-		Fields: map[string]string{"punct": "...", "linecount": "99"},
+		Raw:        "initial text",
+		Host:       "myhost",
+		Source:     "/other/path",
+		Sourcetype: "otel",
+		Index:      "parity",
+		Fields: map[string]string{
+			"punct":     "...",
+			"linecount": "99",
+		},
 	}
 	res := (SubsetValidator{}).Validate(golden, []Record{candidate})
 	assert.True(t, res.Match, "unselected fields should be ignored")
@@ -136,8 +204,21 @@ func TestWriteGoldenMatchesValidator(t *testing.T) {
 func TestGoldenRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), GoldenFile)
 	// Time must not survive the round trip: Record.Time is json:"-".
-	recs := []Record{{Time: time.Now(), Raw: "hi", Host: "myhost", Fields: map[string]string{"punct": "..."}}}
-	filter := Expected{Raw: true, Host: true, Fields: []string{"punct"}}
+	recs := []Record{
+		{
+			Time: time.Now(),
+			Raw:  "hi",
+			Host: "myhost",
+			Fields: map[string]string{
+				"punct": "...",
+			},
+		},
+	}
+	filter := Expected{
+		Raw:    true,
+		Host:   true,
+		Fields: []string{"punct"},
+	}
 	require.NoError(t, WriteGolden(path, recs, filter))
 
 	b, err := os.ReadFile(path)
@@ -156,7 +237,15 @@ func TestGoldenRoundTrip(t *testing.T) {
 
 	got, err := LoadGolden(path)
 	require.NoError(t, err)
-	wantRecs := []Record{{Raw: "hi", Host: "myhost", Fields: map[string]string{"punct": "..."}}}
+	wantRecs := []Record{
+		{
+			Raw:  "hi",
+			Host: "myhost",
+			Fields: map[string]string{
+				"punct": "...",
+			},
+		},
+	}
 	assert.Equal(t, wantRecs, got)
 }
 

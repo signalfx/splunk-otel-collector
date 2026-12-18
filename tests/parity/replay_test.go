@@ -71,8 +71,8 @@ func validateParityBinary(updateGoldens bool) (skip bool, err error) {
 
 	if _, err := otelcol.New("").ResolveBinary(); err != nil {
 		if os.Getenv(otelcol.EnvBin) == "" && (errors.Is(err, fs.ErrNotExist) || errors.Is(err, exec.ErrNotFound)) {
-		// Skip if the collector binary is missing from the default location and was not
-		// explicitly configured (EnvBin not set). If explicitly configured, fail instead.
+			// Skip if the collector binary is missing from the default location and was not
+			// explicitly configured (EnvBin not set). If explicitly configured, fail instead.
 			return true, fmt.Errorf("default %w", err)
 		}
 		return false, err
@@ -159,10 +159,27 @@ func TestValidateParityBinary(t *testing.T) {
 		name, ufDir, collector, wantError string
 		updateGoldens, skip               bool
 	}{
-		{name: "update requires UF directory", updateGoldens: true, wantError: "-update needs a UF install"},
-		{name: "update requires UF binary", updateGoldens: true, ufDir: missing, wantError: "UF binary unavailable"},
-		{name: "explicit collector is required", collector: missing, wantError: "otelcol binary unavailable"},
-		{name: "missing default collector is optional", skip: true, wantError: "default otelcol binary unavailable"},
+		{
+			name:          "update requires UF directory",
+			updateGoldens: true,
+			wantError:     "-update needs a UF install",
+		},
+		{
+			name:          "update requires UF binary",
+			updateGoldens: true,
+			ufDir:         missing,
+			wantError:     "UF binary unavailable",
+		},
+		{
+			name:      "explicit collector is required",
+			collector: missing,
+			wantError: "otelcol binary unavailable",
+		},
+		{
+			name:      "missing default collector is optional",
+			skip:      true,
+			wantError: "default otelcol binary unavailable",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(uf.EnvInstallDir, tc.ufDir)

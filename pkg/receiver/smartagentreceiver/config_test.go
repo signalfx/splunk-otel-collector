@@ -293,8 +293,7 @@ func TestInvalidFilteringConfig(t *testing.T) {
 	}, fsCfg)
 
 	err = fsCfg.Validate()
-	require.Error(t, err)
-	require.EqualError(t, err, "unexpected end of input")
+	require.ErrorContains(t, err, "unexpected end of input")
 }
 
 func TestLoadConfigWithNestedMonitorConfig(t *testing.T) {

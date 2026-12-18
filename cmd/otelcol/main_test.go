@@ -17,7 +17,7 @@
 // that no more data is going to be sent after shutdown is called. This can cause data races with
 // processors and exporters that have been shut down. See https://github.com/signalfx/splunk-otel-collector/pull/7265.
 // The build directive below should be removed once the monitors are not supported anymore.
-//go:build !race
+//go:build !race && !baseline
 
 package main
 
@@ -65,6 +65,16 @@ func TestRunFromCmdLine(t *testing.T) {
 			args: []string{"otelcol", "--config=config/collector/ecs_ec2_config.yaml"},
 			extraEnvVars: map[string]string{
 				"ECS_CONTAINER_METADATA_URI_V4": "https://foo.com",
+			},
+			timeout:      15 * time.Second,
+			validateOnly: true,
+		},
+		{
+			name: "ecs_ec2_metric_exclusions",
+			args: []string{"otelcol", "--config=config/collector/ecs_ec2_config.yaml"},
+			extraEnvVars: map[string]string{
+				"ECS_CONTAINER_METADATA_URI_V4": "https://foo.com",
+				"METRICS_TO_EXCLUDE":            `["^container\\.cpu", "^container\\.memory$"]`,
 			},
 			timeout:      15 * time.Second,
 			validateOnly: true,

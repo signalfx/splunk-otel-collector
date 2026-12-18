@@ -248,6 +248,7 @@ func splunkConfProviderFactory() confmap.ProviderFactory {
 func (s *Settings) ConfMapConverterFactories() []confmap.ConverterFactory {
 	confMapConverterFactories := []confmap.ConverterFactory{
 		configconverter.ConverterFactoryFromConverter(configconverter.NewOverwritePropertiesConverter(s.setProperties)),
+		configconverter.ConverterFactoryFromFunc(configconverter.MigrateLegacyMetricFilters),
 		configconverter.ConverterFactoryFromFunc(configconverter.MigrateTelemetryResourceAttributes),
 		configconverter.ConverterFactoryFromFunc(configconverter.SetupDiscovery),
 	}

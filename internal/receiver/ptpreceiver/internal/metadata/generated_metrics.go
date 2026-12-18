@@ -7,11 +7,11 @@ import (
 	"time"
 
 	"go.opentelemetry.io/collector/component"
-	"go.opentelemetry.io/collector/filter"
 	"go.opentelemetry.io/collector/pdata/pcommon"
 	"go.opentelemetry.io/collector/pdata/pmetric"
 	"go.opentelemetry.io/collector/pdata/xpdata/xhash"
 	"go.opentelemetry.io/collector/receiver"
+	"go.opentelemetry.io/collector/strmatch"
 )
 
 const (
@@ -602,8 +602,8 @@ type MetricsBuilder struct {
 	metricsCapacity                int                  // maximum observed number of metrics per resource.
 	metricsBuffer                  pmetric.Metrics      // accumulates metrics data before emitting.
 	buildInfo                      component.BuildInfo  // contains version information.
-	resourceAttributeIncludeFilter map[string]filter.Filter
-	resourceAttributeExcludeFilter map[string]filter.Filter
+	resourceAttributeIncludeFilter map[string]strmatch.Matcher
+	resourceAttributeExcludeFilter map[string]strmatch.Matcher
 	metricPtpClockState            metricPtpClockState
 	metricPtpGrandmasterInfo       metricPtpGrandmasterInfo
 	metricPtpGrandmasterPresent    metricPtpGrandmasterPresent
@@ -641,20 +641,20 @@ func NewMetricsBuilder(mbc MetricsBuilderConfig, settings receiver.Settings, opt
 		metricPtpOffset:                newMetricPtpOffset(mbc.Metrics.PtpOffset),
 		metricPtpPathDelay:             newMetricPtpPathDelay(mbc.Metrics.PtpPathDelay),
 		metricPtpPortState:             newMetricPtpPortState(mbc.Metrics.PtpPortState),
-		resourceAttributeIncludeFilter: make(map[string]filter.Filter),
-		resourceAttributeExcludeFilter: make(map[string]filter.Filter),
+		resourceAttributeIncludeFilter: make(map[string]strmatch.Matcher),
+		resourceAttributeExcludeFilter: make(map[string]strmatch.Matcher),
 	}
 	if mbc.ResourceAttributes.PtpClockType.MetricsInclude != nil {
-		mb.resourceAttributeIncludeFilter["ptp.clock.type"] = filter.CreateFilter(mbc.ResourceAttributes.PtpClockType.MetricsInclude)
+		mb.resourceAttributeIncludeFilter["ptp.clock.type"] = strmatch.New(mbc.ResourceAttributes.PtpClockType.MetricsInclude)
 	}
 	if mbc.ResourceAttributes.PtpClockType.MetricsExclude != nil {
-		mb.resourceAttributeExcludeFilter["ptp.clock.type"] = filter.CreateFilter(mbc.ResourceAttributes.PtpClockType.MetricsExclude)
+		mb.resourceAttributeExcludeFilter["ptp.clock.type"] = strmatch.New(mbc.ResourceAttributes.PtpClockType.MetricsExclude)
 	}
 	if mbc.ResourceAttributes.PtpSocketPath.MetricsInclude != nil {
-		mb.resourceAttributeIncludeFilter["ptp.socket_path"] = filter.CreateFilter(mbc.ResourceAttributes.PtpSocketPath.MetricsInclude)
+		mb.resourceAttributeIncludeFilter["ptp.socket_path"] = strmatch.New(mbc.ResourceAttributes.PtpSocketPath.MetricsInclude)
 	}
 	if mbc.ResourceAttributes.PtpSocketPath.MetricsExclude != nil {
-		mb.resourceAttributeExcludeFilter["ptp.socket_path"] = filter.CreateFilter(mbc.ResourceAttributes.PtpSocketPath.MetricsExclude)
+		mb.resourceAttributeExcludeFilter["ptp.socket_path"] = strmatch.New(mbc.ResourceAttributes.PtpSocketPath.MetricsExclude)
 	}
 
 	for _, op := range options {

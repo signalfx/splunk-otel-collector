@@ -1913,10 +1913,10 @@ and the [opentelemetry-collector-contrib v0.159.0](https://github.com/open-telem
 - (Splunk) `extension/aws_iam_db_auth`: Add the `aws_iam_db_auth` extension component to the distribution. ([#7898](https://github.com/signalfx/splunk-otel-collector/pull/7898), [#50118](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/50118))
   See [README](https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/main/extension/dbauth/awsiamdbauthextension/README.md) for details.
 - (Splunk) `packaging`: Add opt-in OpAMP Supervisor support to Linux DEB, RPM, and TAR packages. ([#7897](https://github.com/signalfx/splunk-otel-collector/pull/7897))
-  See the [0.158.0 to 0.159.0 upgrade guideline](README.md#from-01580-to-01590) for details about
+  See the [0.158.0 to 0.159.0 upgrade guideline](docs/upgrade-guidelines.md#from-01580-to-01590) for details about
   the new service entrypoint, enabling or disabling the OpAMP Supervisor, and state directory ownership changes.
 - (Splunk) `packaging`: Add opt-in OpAMP Supervisor support to Windows packages. ([#7948](https://github.com/signalfx/splunk-otel-collector/pull/7948))
-  See the [0.158.0 to 0.159.0 upgrade guideline](README.md#from-01580-to-01590) for more details about
+  See the [0.158.0 to 0.159.0 upgrade guideline](docs/upgrade-guidelines.md#from-01580-to-01590) for more details about
   the new service entrypoint and how to enable or disable the OpAMP Supervisor.
 - (Splunk) `rolling_span_latency`: Add `rolling_span_latency` processor that appends a `latency.category` span attribute (`slow` or `very_slow`) when a span's duration is statistically anomalous relative to its own rolling EWMA baseline. ([#7783](https://github.com/signalfx/splunk-otel-collector/pull/7783))
   The processor maintains a time-aware exponentially weighted mean and variance per
@@ -1928,9 +1928,9 @@ and the [opentelemetry-collector-contrib v0.159.0](https://github.com/open-telem
 
 - (Splunk) `packaging`: Update Splunk OpenTelemetry Java agent to v2.30.2 ([#7946](https://github.com/signalfx/splunk-otel-collector/pull/7946))
 - (Splunk) `packaging`: Linux DEB and RPM services now start through otelcollauncher; direct Collector mode remains the default. ([#7897](https://github.com/signalfx/splunk-otel-collector/pull/7897))
-  See the [0.158.0 to 0.159.0 upgrade guideline](README.md#from-01580-to-01590) for more details.
+  See the [0.158.0 to 0.159.0 upgrade guideline](docs/upgrade-guidelines.md#from-01580-to-01590) for more details.
 - (Splunk) `packaging`: Windows Collector services now start through otelcollauncher; direct Collector mode remains the default. ([#7948](https://github.com/signalfx/splunk-otel-collector/pull/7948))
-  See the [0.158.0 to 0.159.0 upgrade guideline](README.md#from-01580-to-01590) for more details.
+  See the [0.158.0 to 0.159.0 upgrade guideline](docs/upgrade-guidelines.md#from-01580-to-01590) for more details.
 - (Core) `pkg/exporterhelper`: Add the `pkg.exporterhelper.queueBatchEnabled` feature gate ([#14038](https://github.com/open-telemetry/opentelemetry-collector/issues/14038), [#13582](https://github.com/open-telemetry/opentelemetry-collector/issues/13582), [#12022](https://github.com/open-telemetry/opentelemetry-collector/issues/12022))
   When enabled, the batch settings returned by `NewDefaultQueueConfig()` have
   `batch::enabled` true. See [migration RFC](https://github.com/open-telemetry/opentelemetry-collector/blob/main/docs/rfcs/batching-migration.md#phase-1).
@@ -2092,7 +2092,7 @@ and the [opentelemetry-collector-contrib v0.158.0](https://github.com/open-telem
 - (Splunk) `config, installer`: Use `deployment.environment.name` instead of deprecated `deployment.environment` in default configuration files and installer generated resource attributes. ([#7802](https://github.com/signalfx/splunk-otel-collector/pull/7802))
   Existing `--deployment-environment` and `-deployment_env` installer options now emit
   `deployment.environment.name`. For legacy override instructions, see the
-  [0.157.0 → 0.158.0 upgrade guideline](README.md#from-01570-to-01580).
+  [0.157.0 → 0.158.0 upgrade guideline](docs/upgrade-guidelines.md#from-01570-to-01580).
 - (Splunk) `smartagent/kubernetes-cluster`: Remove the deprecated `kubernetes-cluster` and `openshift-cluster` smartagent monitors. Use the `k8s_cluster` receiver instead. ([#7470](https://github.com/signalfx/splunk-otel-collector/pull/7470))
 - (Splunk) `smartagent/cloudfoundry`: Remove the deprecated smartagent/cloudfoundry monitor ([#7813](https://github.com/signalfx/splunk-otel-collector/pull/7813))
   Use the cloudfoundryreceiver instead.
@@ -3493,7 +3493,7 @@ and the [opentelemetry-collector-contrib v0.151.0](https://github.com/open-telem
 
 - (Splunk) `installer`: Replace default Windows MSI artifact download URL from `dl.signalfx.com` to `dl.observability.splunkcloud.com` in installer scripts. ([#7440](https://github.com/signalfx/splunk-otel-collector/pull/7440))
   For legacy `dl.signalfx.com` URL override instructions, see the
-  [0.150.0 → 0.151.0 upgrade guideline](README.md#from-01500-to-01510).
+  [0.150.0 → 0.151.0 upgrade guideline](docs/upgrade-guidelines.md#from-01500-to-01510).
 - (Splunk) `config`: Update default configs to use canonical receiver names (`fluent_forward`, `host_metrics`) instead of legacy aliases (`fluentforward`, `hostmetrics`). ([#7522](https://github.com/signalfx/splunk-otel-collector/pull/7522))
   The legacy aliases will be removed in a future release. Users relying on custom configs
   with the old names should migrate to the canonical names before the aliases are removed.
@@ -3703,11 +3703,11 @@ and the [opentelemetry-collector-contrib v0.150.0](https://github.com/open-telem
 - (Splunk) `core`: Update default endpoint URLs in collector configs and Go runtime defaults from `*.signalfx.com` to `*.observability.splunkcloud.com`. ([#7412](https://github.com/signalfx/splunk-otel-collector/pull/7412))
   For full migration details, proxy/firewall configuration notes, and per-tool instructions for
   keeping legacy `*.signalfx.com` endpoints, see the
-  [0.149.0 → 0.150.0 upgrade guideline](README.md#from-01490-to-01500) in README.md.
+  [0.149.0 → 0.150.0 upgrade guideline](docs/upgrade-guidelines.md#from-01490-to-01500).
 - (Splunk) `installer`: Update installer scripts and packaging to use `*.observability.splunkcloud.com` URLs instead of `*.signalfx.com`. ([#7413](https://github.com/signalfx/splunk-otel-collector/pull/7413))
   For full migration details, proxy/firewall configuration notes, and per-tool instructions for
   keeping legacy `*.signalfx.com` endpoints, see the
-  [0.149.0 → 0.150.0 upgrade guideline](README.md#from-01490-to-01500) in README.md.
+  [0.149.0 → 0.150.0 upgrade guideline](docs/upgrade-guidelines.md#from-01490-to-01500).
 
 - (Contrib) `pkg/ottl`: Return errors when OTTL context accessors receive values of the wrong type (part 2) ([#40198](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/40198))
   Setters in OTTL contexts now validate that values are of the expected type and return

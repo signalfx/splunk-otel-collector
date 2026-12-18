@@ -3,8 +3,6 @@ package filter
 import (
 	"regexp"
 	"strings"
-
-	"github.com/gobwas/glob"
 )
 
 // Contains all of the logic for glob and regex based filtering
@@ -62,7 +60,7 @@ func (m *regexMatcher) Matches(s string) (bool, bool) {
 }
 
 type globMatcher struct {
-	glob    glob.Glob
+	glob    interface{ Match(string) bool }
 	negated bool
 }
 

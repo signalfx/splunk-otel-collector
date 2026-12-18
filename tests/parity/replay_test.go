@@ -71,6 +71,8 @@ func validateParityBinary(updateGoldens bool) (skip bool, err error) {
 
 	if _, err := otelcol.New("").ResolveBinary(); err != nil {
 		if os.Getenv(otelcol.EnvBin) == "" && (errors.Is(err, fs.ErrNotExist) || errors.Is(err, exec.ErrNotFound)) {
+		// Skip if the collector binary is missing from the default location and was not
+		// explicitly configured (EnvBin not set). If explicitly configured, fail instead.
 			return true, fmt.Errorf("default %w", err)
 		}
 		return false, err

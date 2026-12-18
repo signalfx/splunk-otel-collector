@@ -18,7 +18,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 
 	"github.com/signalfx/splunk-otel-collector/tests/parity"
@@ -50,10 +49,7 @@ func TestName(t *testing.T) {
 
 func TestBinaryPath(t *testing.T) {
 	got := New("/opt/uf").BinaryPath()
-	want := filepath.Join("/opt/uf", "bin", "splunk")
-	if runtime.GOOS == "windows" {
-		want += ".exe"
-	}
+	want := filepath.Join("/opt/uf", "bin", parity.ExecutableName("splunk"))
 	if got != want {
 		t.Errorf("executable = %q, want %q", got, want)
 	}
@@ -161,7 +157,7 @@ func TestPreparePayloadIsExecutableAndRestored(t *testing.T) {
 		t.Fatalf("%s not installed: %v", rel, err)
 	}
 	// Windows reports no execute bit for a regular file.
-	if runtime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0 {
+	if !parity.IsWindows() && info.Mode().Perm()&0o111 == 0 {
 		t.Errorf("mode = %v, want the execute bit set", info.Mode().Perm())
 	}
 
@@ -202,7 +198,7 @@ func TestPrepareMissingStagedFile(t *testing.T) {
 // Start and Stop, so the exec path (run) is exercised without a real UF. POSIX
 // only, since the stub is a shell script.
 func TestStartStop(t *testing.T) {
-	if runtime.GOOS == "windows" {
+	if parity.IsWindows() {
 		t.Skip("shell-script stub is POSIX only")
 	}
 	install := t.TempDir()
@@ -225,7 +221,7 @@ func TestStartStop(t *testing.T) {
 }
 
 func TestRunError(t *testing.T) {
-	if runtime.GOOS == "windows" {
+	if parity.IsWindows() {
 		t.Skip("shell-script stub is POSIX only")
 	}
 	install := t.TempDir()

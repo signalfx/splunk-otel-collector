@@ -25,16 +25,17 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"syscall"
 	"time"
+
+	parity "github.com/signalfx/splunk-otel-collector/tests/parity"
 )
 
 // DefaultBin is the built binary used when PARITY_OTELCOL_BIN is unset. It is
 // relative to the test working directory (tests/parity), pointing at the repo
-// root's bin/otelcol produced by `make otelcol`, with .exe appended on Windows.
+// root's bin/otelcol produced by `make otelcol`.
 const DefaultBin = "../../bin/otelcol"
 
 // EnvBin overrides the otelcol binary location.
@@ -69,10 +70,7 @@ func New(bin string) *Adapter {
 		bin = os.Getenv(EnvBin)
 	}
 	if bin == "" {
-		bin = DefaultBin
-		if runtime.GOOS == "windows" {
-			bin += ".exe"
-		}
+		bin = parity.ExecutableName(DefaultBin)
 	}
 	return &Adapter{bin: bin}
 }

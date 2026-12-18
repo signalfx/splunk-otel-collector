@@ -18,7 +18,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -38,10 +37,7 @@ func TestNew(t *testing.T) {
 	}
 
 	os.Unsetenv(EnvBin)
-	want := DefaultBin
-	if runtime.GOOS == "windows" {
-		want += ".exe"
-	}
+	want := parity.ExecutableName(DefaultBin)
 	if got := New("").bin; got != want {
 		t.Errorf("default bin = %q, want %q", got, want)
 	}
@@ -199,7 +195,7 @@ func TestNoConfNoSplunkHome(t *testing.T) {
 func TestResolveBinary(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "otelcol")
 	want := path
-	if runtime.GOOS == "windows" {
+	if parity.IsWindows() {
 		t.Setenv("PATHEXT", ".EXE")
 		want += ".exe"
 	}
@@ -231,7 +227,7 @@ func TestStopNoProcess(t *testing.T) {
 // TestStartStop launches a real long-running stub as the "binary" and confirms
 // Stop terminates it. The stub is a shell script, so this runs on POSIX only.
 func TestStartStop(t *testing.T) {
-	if runtime.GOOS == "windows" {
+	if parity.IsWindows() {
 		t.Skip("shell-script stub is POSIX only")
 	}
 	dir := t.TempDir()
@@ -316,7 +312,7 @@ func TestInstallHomePayload(t *testing.T) {
 			continue
 		}
 		// Windows reports no execute bit for a regular file.
-		if runtime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0 {
+		if !parity.IsWindows() && info.Mode().Perm()&0o111 == 0 {
 			t.Errorf("%s mode = %v, want the execute bit set", rel, info.Mode().Perm())
 		}
 	}

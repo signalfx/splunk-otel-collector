@@ -24,8 +24,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
+
+	parity "github.com/signalfx/splunk-otel-collector/tests/parity"
 )
 
 // EnvInstallDir sets the UF install location. There is no built-in default: a
@@ -125,11 +126,7 @@ func (a *Adapter) run(ctx context.Context, args ...string) error {
 
 // BinaryPath is the path to the Splunk command in the UF installation.
 func (a *Adapter) BinaryPath() string {
-	name := "splunk"
-	if runtime.GOOS == "windows" {
-		name += ".exe"
-	}
-	return filepath.Join(a.installDir, "bin", name)
+	return filepath.Join(a.installDir, "bin", parity.ExecutableName("splunk"))
 }
 
 // writeWithRestore writes contents to path with mode and records a cleanup that

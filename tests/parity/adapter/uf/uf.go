@@ -26,7 +26,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	parity "github.com/signalfx/splunk-otel-collector/tests/parity"
+	"github.com/signalfx/splunk-otel-collector/tests/parity"
 )
 
 // EnvInstallDir sets the UF install location. There is no built-in default: a

@@ -30,7 +30,7 @@ import (
 	"syscall"
 	"time"
 
-	parity "github.com/signalfx/splunk-otel-collector/tests/parity"
+	"github.com/signalfx/splunk-otel-collector/tests/parity"
 )
 
 // DefaultBin is the built binary used when PARITY_OTELCOL_BIN is unset. It is

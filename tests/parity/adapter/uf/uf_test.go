@@ -20,39 +20,32 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/signalfx/splunk-otel-collector/tests/parity"
 )
 
 var _ parity.Adapter = (*Adapter)(nil)
 
 func TestNew(t *testing.T) {
-	if got := New("/opt/uf").InstallDir(); got != "/opt/uf" {
-		t.Errorf("explicit dir = %q", got)
-	}
+	assert.Equal(t, "/opt/uf", New("/opt/uf").InstallDir())
 
 	t.Setenv(EnvInstallDir, "/from/env")
-	if got := New("").InstallDir(); got != "/from/env" {
-		t.Errorf("env dir = %q", got)
-	}
+	assert.Equal(t, "/from/env", New("").InstallDir())
 
 	// Explicit dir wins over the environment.
-	if got := New("/explicit").InstallDir(); got != "/explicit" {
-		t.Errorf("explicit over env = %q", got)
-	}
+	assert.Equal(t, "/explicit", New("/explicit").InstallDir())
 }
 
 func TestName(t *testing.T) {
-	if got := New("/opt/uf").Name(); got != "UF" {
-		t.Errorf("Name = %q", got)
-	}
+	assert.Equal(t, "UF", New("/opt/uf").Name())
 }
 
 func TestBinaryPath(t *testing.T) {
 	got := New("/opt/uf").BinaryPath()
 	want := filepath.Join("/opt/uf", "bin", parity.ExecutableName("splunk"))
-	if got != want {
-		t.Errorf("executable = %q, want %q", got, want)
-	}
+	assert.Equal(t, want, got)
 }
 
 // TestPrepareCopiesConfsAndCleanup covers the whole install/restore cycle:
@@ -62,20 +55,12 @@ func TestBinaryPath(t *testing.T) {
 func TestPrepareCopiesConfsAndCleanup(t *testing.T) {
 	install := t.TempDir()
 	localDir := filepath.Join(install, "etc", "system", "local")
-	if err := os.MkdirAll(localDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.MkdirAll(localDir, 0o700))
 	// A pre-existing inputs.conf that Prepare will overwrite and Cleanup restore.
-	if err := os.WriteFile(filepath.Join(localDir, "inputs.conf"), []byte("original"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(filepath.Join(localDir, "inputs.conf"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(filepath.Join(localDir, "inputs.conf"), []byte("original"), 0o600))
+	require.NoError(t, os.Chmod(filepath.Join(localDir, "inputs.conf"), 0o644))
 	origInfo, statErr := os.Stat(filepath.Join(localDir, "inputs.conf"))
-	if statErr != nil {
-		t.Fatal(statErr)
-	}
+	require.NoError(t, statErr)
 
 	configDir := t.TempDir()
 	writeFile(t, filepath.Join(configDir, "inputs.conf"), "new-inputs")
@@ -84,58 +69,35 @@ func TestPrepareCopiesConfsAndCleanup(t *testing.T) {
 	writeFile(t, filepath.Join(configDir, "apps", "my_app", "local", "inputs.conf"), "app-inputs")
 
 	a := New(install)
-	if err := a.Prepare(configDir, []string{
+	require.NoError(t, a.Prepare(configDir, []string{
 		"inputs.conf", "outputs.conf", "notes.txt", "apps/my_app/local/inputs.conf",
-	}); err != nil {
-		t.Fatalf("Prepare: %v", err)
-	}
+	}))
 
 	// A nested path installs as an app rather than as system config.
 	appInputs := filepath.Join(install, "etc", "apps", "my_app", "local", "inputs.conf")
-	if got := readFile(t, appInputs); got != "app-inputs" {
-		t.Errorf("app inputs.conf = %q", got)
-	}
+	assert.Equal(t, "app-inputs", readFile(t, appInputs))
 
-	if got := readFile(t, filepath.Join(localDir, "inputs.conf")); got != "new-inputs" {
-		t.Errorf("inputs.conf = %q", got)
-	}
-	if got := readFile(t, filepath.Join(localDir, "outputs.conf")); got != "new-outputs" {
-		t.Errorf("outputs.conf = %q", got)
-	}
-	if _, err := os.Stat(filepath.Join(localDir, "notes.txt")); !os.IsNotExist(err) {
-		t.Error("non-conf file should not be installed as system config")
-	}
-	if got := readFile(t, filepath.Join(install, "notes.txt")); got != "payload" {
-		t.Errorf("notes.txt = %q, want %q", got, "payload")
-	}
+	assert.Equal(t, "new-inputs", readFile(t, filepath.Join(localDir, "inputs.conf")))
+	assert.Equal(t, "new-outputs", readFile(t, filepath.Join(localDir, "outputs.conf")))
+	_, err := os.Stat(filepath.Join(localDir, "notes.txt"))
+	assert.True(t, os.IsNotExist(err), "non-conf file should not be installed as system config")
+	assert.Equal(t, "payload", readFile(t, filepath.Join(install, "notes.txt")))
 
-	if err := a.Cleanup(); err != nil {
-		t.Fatalf("Cleanup: %v", err)
-	}
+	require.NoError(t, a.Cleanup())
 	// Pre-existing file restored to its original contents and mode.
-	if got := readFile(t, filepath.Join(localDir, "inputs.conf")); got != "original" {
-		t.Errorf("inputs.conf after cleanup = %q, want %q", got, "original")
-	}
+	assert.Equal(t, "original", readFile(t, filepath.Join(localDir, "inputs.conf")))
 	info, statErr := os.Stat(filepath.Join(localDir, "inputs.conf"))
-	if statErr != nil {
-		t.Fatal(statErr)
-	}
-	if info.Mode() != origInfo.Mode() {
-		t.Errorf("inputs.conf mode after cleanup = %v, want %v", info.Mode(), origInfo.Mode())
-	}
+	require.NoError(t, statErr)
+	assert.Equal(t, origInfo.Mode(), info.Mode())
 	// Newly created file removed.
-	if _, err := os.Stat(filepath.Join(localDir, "outputs.conf")); !os.IsNotExist(err) {
-		t.Error("outputs.conf should be removed on cleanup")
-	}
+	_, err = os.Stat(filepath.Join(localDir, "outputs.conf"))
+	assert.True(t, os.IsNotExist(err), "outputs.conf should be removed on cleanup")
 	// An installed app takes its directories with it, so the next case does not
 	// run against an install carrying an extra app.
-	if _, err := os.Stat(filepath.Join(install, "etc", "apps")); !os.IsNotExist(err) {
-		t.Error("etc/apps should be removed on cleanup")
-	}
+	_, err = os.Stat(filepath.Join(install, "etc", "apps"))
+	assert.True(t, os.IsNotExist(err), "etc/apps should be removed on cleanup")
 	// Cleanup is idempotent: a second call is a no-op.
-	if err := a.Cleanup(); err != nil {
-		t.Errorf("second Cleanup: %v", err)
-	}
+	require.NoError(t, a.Cleanup())
 }
 
 // A payload file installs executable, and Cleanup removes it along with the
@@ -147,26 +109,19 @@ func TestPreparePayloadIsExecutableAndRestored(t *testing.T) {
 	writeFile(t, filepath.Join(configDir, filepath.FromSlash(rel)), "#!/bin/sh\necho hi\n")
 
 	a := New(install)
-	if err := a.Prepare(configDir, []string{rel}); err != nil {
-		t.Fatalf("Prepare: %v", err)
-	}
+	require.NoError(t, a.Prepare(configDir, []string{rel}))
 
 	installed := filepath.Join(install, filepath.FromSlash(rel))
 	info, err := os.Stat(installed)
-	if err != nil {
-		t.Fatalf("%s not installed: %v", rel, err)
-	}
+	require.NoError(t, err)
 	// Windows reports no execute bit for a regular file.
-	if !parity.IsWindows() && info.Mode().Perm()&0o111 == 0 {
-		t.Errorf("mode = %v, want the execute bit set", info.Mode().Perm())
+	if !parity.IsWindows() {
+		assert.NotZero(t, info.Mode().Perm()&0o111, "execute bit should be set")
 	}
 
-	if err := a.Cleanup(); err != nil {
-		t.Fatalf("Cleanup: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(install, "bin")); !os.IsNotExist(err) {
-		t.Error("bin/ should be removed on cleanup")
-	}
+	require.NoError(t, a.Cleanup())
+	_, err = os.Stat(filepath.Join(install, "bin"))
+	assert.True(t, os.IsNotExist(err), "bin/ should be removed on cleanup")
 }
 
 // A collector config belongs to the candidate, not the UF, so it is skipped
@@ -177,21 +132,17 @@ func TestPrepareSkipsCollectorConfig(t *testing.T) {
 	writeFile(t, filepath.Join(configDir, "config.yaml"), "receivers: {}")
 
 	a := New(install)
-	if err := a.Prepare(configDir, []string{"config.yaml"}); err != nil {
-		t.Fatalf("Prepare: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(install, "config.yaml")); !os.IsNotExist(err) {
-		t.Error("a collector config should not be installed into the UF")
-	}
+	require.NoError(t, a.Prepare(configDir, []string{"config.yaml"}))
+	_, err := os.Stat(filepath.Join(install, "config.yaml"))
+	assert.True(t, os.IsNotExist(err), "a collector config should not be installed into the UF")
 }
 
 // A file the runner says it staged but that is not on disk means the two
 // disagree, which must surface rather than install nothing.
 func TestPrepareMissingStagedFile(t *testing.T) {
 	a := New(t.TempDir())
-	if err := a.Prepare(t.TempDir(), []string{"inputs.conf"}); err == nil {
-		t.Error("expected an error for a staged file that is absent")
-	}
+	err := a.Prepare(t.TempDir(), []string{"inputs.conf"})
+	require.Error(t, err, "expected an error for a staged file that is absent")
 }
 
 // TestStartStop puts a shell-script stub at bin/splunk and drives it through
@@ -203,21 +154,13 @@ func TestStartStop(t *testing.T) {
 	}
 	install := t.TempDir()
 	binDir := filepath.Join(install, "bin")
-	if err := os.MkdirAll(binDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.MkdirAll(binDir, 0o700))
 	// Echoes its args (so `start ...` and `stop` both exit 0), used for both.
-	if err := os.WriteFile(filepath.Join(binDir, "splunk"), []byte("#!/bin/sh\necho \"$@\"\n"), 0o700); err != nil { //nolint:gosec // test stub
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(filepath.Join(binDir, "splunk"), []byte("#!/bin/sh\necho \"$@\"\n"), 0o700)) //nolint:gosec // test stub
 
 	a := New(install)
-	if err := a.Start(context.Background()); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-	if err := a.Stop(context.Background()); err != nil {
-		t.Fatalf("Stop: %v", err)
-	}
+	require.NoError(t, a.Start(context.Background()))
+	require.NoError(t, a.Stop(context.Background()))
 }
 
 func TestRunError(t *testing.T) {
@@ -226,33 +169,22 @@ func TestRunError(t *testing.T) {
 	}
 	install := t.TempDir()
 	binDir := filepath.Join(install, "bin")
-	if err := os.MkdirAll(binDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(binDir, "splunk"), []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil { //nolint:gosec // test stub
-		t.Fatal(err)
-	}
-	if err := New(install).Start(context.Background()); err == nil {
-		t.Error("expected error when splunk exits non-zero")
-	}
+	require.NoError(t, os.MkdirAll(binDir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(binDir, "splunk"), []byte("#!/bin/sh\nexit 1\n"), 0o700)) //nolint:gosec // test stub
+	err := New(install).Start(context.Background())
+	require.Error(t, err, "expected error when splunk exits non-zero")
 }
 
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 }
 
 func readFile(t *testing.T, path string) string {
 	t.Helper()
 	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	return string(b)
 }
 
@@ -269,9 +201,7 @@ func TestConfPath(t *testing.T) {
 		{rel: "apps/my_app/local/inputs.conf", want: filepath.Join("install", "uf", "etc", "apps", "my_app", "local", "inputs.conf")},
 	} {
 		t.Run(tt.rel, func(t *testing.T) {
-			if got := a.confPath(tt.rel); got != tt.want {
-				t.Errorf("got %q, want %q", got, tt.want)
-			}
+			assert.Equal(t, tt.want, a.confPath(tt.rel))
 		})
 	}
 }

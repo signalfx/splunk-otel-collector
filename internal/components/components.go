@@ -16,6 +16,8 @@
 package components
 
 import (
+	"runtime"
+
 	"go.opentelemetry.io/collector/featuregate"
 	"go.opentelemetry.io/collector/otelcol"
 
@@ -25,6 +27,7 @@ import (
 	"github.com/signalfx/splunk-otel-collector/internal/extension/diskqueuestorageextension"
 	"github.com/signalfx/splunk-otel-collector/internal/extension/splunkauthextension"
 	"github.com/signalfx/splunk-otel-collector/internal/receiver/discoveryreceiver"
+	"github.com/signalfx/splunk-otel-collector/internal/receiver/etwreceiver"
 	"github.com/signalfx/splunk-otel-collector/internal/receiver/gnmireceiver"
 	"github.com/signalfx/splunk-otel-collector/internal/receiver/promqlreceiver"
 	"github.com/signalfx/splunk-otel-collector/internal/receiver/ptpreceiver"
@@ -53,8 +56,7 @@ var enableTARunner = featuregate.GlobalRegistry().MustRegister(
 )
 
 // Get returns the public splunk-otel-collector component set: the shared,
-// upstream-only baseline plus the Splunk-specific components. The resulting set
-// is identical to what the collector shipped before the baseline split.
+// upstream-only baseline plus the Splunk-specific components.
 //
 // The public collector is itself a flavor — it layers the Splunk delta below
 // onto baseline.NewBaseline(), exactly as a private flavor (appd, UC) would
@@ -77,6 +79,9 @@ func Get() (otelcol.Factories, error) {
 		ptpreceiver.NewFactory(),
 		smartagentreceiver.NewFactory(),
 	)
+	if runtime.GOOS == "windows" && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64") {
+		b.AddReceivers(etwreceiver.NewFactory())
+	}
 	if enableTARunner.IsEnabled() {
 		// UF-native receiver types, one per input stanza scheme. Undocumented:
 		// they exist to be emitted from a .conf config source, not written by

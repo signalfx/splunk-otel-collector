@@ -1,0 +1,20 @@
+receivers:
+  etw:
+    session:
+      on_conflict: fail
+    batching:
+      max_size: 100
+      max_duration: 50ms
+    providers:
+      - name: Microsoft-Windows-Kernel-Process
+        level: verbose
+
+exporters:
+  debug:
+    verbosity: detailed
+
+service:
+  pipelines:
+    logs:
+      receivers: [etw]
+      exporters: [debug]

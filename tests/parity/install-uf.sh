@@ -9,6 +9,7 @@ uf_version=$1
 uf_build_hash=$2
 uf_root=$3
 uf_dir=$4
+uf_password=$6
 
 if [ -x "$uf_dir/bin/splunk" ]; then
     exit 0
@@ -74,6 +75,6 @@ fi
 tar -xzf "$stage/uf.tgz" -C "$stage"
 test -x "$stage/splunkforwarder/bin/splunk"
 mkdir -p "$stage/splunkforwarder/etc/system/local"
-(umask 077; printf '[user_info]\nUSERNAME = admin\nPASSWORD = %s\n' "$SPLUNK_UF_PASSWORD" \
+(umask 077; printf '[user_info]\nUSERNAME = admin\nPASSWORD = %s\n' "$uf_password" \
     > "$stage/splunkforwarder/etc/system/local/user-seed.conf")
 mv "$stage/splunkforwarder" "$uf_dir"

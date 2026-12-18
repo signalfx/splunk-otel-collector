@@ -17,6 +17,5 @@ update-goldens: install-uf
 
 .PHONY: install-uf
 install-uf:
-	@export SPLUNK_UF_PASSWORD="$(SPLUNK_UF_PASSWORD)"; \
 	sh ./install-uf.sh "$(SPLUNK_UF_VERSION)" "$(SPLUNK_UF_BUILD_HASH)" \
-		"$(UF_ROOT)" "$(UF_DIR)" "$(SPLUNK_UF_SHA512)"
+		"$(UF_ROOT)" "$(UF_DIR)" "$(SPLUNK_UF_SHA512)" "$(SPLUNK_UF_PASSWORD)"

@@ -16,7 +16,7 @@ update-goldens: install-uf
 	MAKEFLAGS= PARITY_UF_DIR="$(UF_DIR)" $(GOTEST) -update -v -timeout 30m .
 
 .PHONY: install-uf
-install-uf: export SPLUNK_UF_PASSWORD := $(SPLUNK_UF_PASSWORD)
 install-uf:
-	@sh ./install-uf.sh "$(SPLUNK_UF_VERSION)" "$(SPLUNK_UF_BUILD_HASH)" \
+	@export SPLUNK_UF_PASSWORD="$(SPLUNK_UF_PASSWORD)"; \
+	sh ./install-uf.sh "$(SPLUNK_UF_VERSION)" "$(SPLUNK_UF_BUILD_HASH)" \
 		"$(UF_ROOT)" "$(UF_DIR)" "$(SPLUNK_UF_SHA512)"

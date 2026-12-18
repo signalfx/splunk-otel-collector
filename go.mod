@@ -32,13 +32,13 @@ require (
 	github.com/prometheus/common v0.74.0
 	github.com/prometheus/prometheus v0.316.0
 	github.com/shirou/gopsutil/v4 v4.26.11
-	github.com/signalfx/splunk-otel-collector/baseline v0.166.0
-	github.com/signalfx/splunk-otel-collector/pkg/extension/oracleencodingextension v0.166.0
-	github.com/signalfx/splunk-otel-collector/pkg/extension/smartagentextension v0.166.0
-	github.com/signalfx/splunk-otel-collector/pkg/receiver/smartagentreceiver v0.166.0
-	github.com/signalfx/splunk-otel-collector/pkg/redact v0.166.0
-	github.com/signalfx/splunk-otel-collector/pkg/splunkconf v0.166.0
-	github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0
+	github.com/signalfx/splunk-otel-collector/baseline v0.167.0
+	github.com/signalfx/splunk-otel-collector/pkg/extension/oracleencodingextension v0.167.0
+	github.com/signalfx/splunk-otel-collector/pkg/extension/smartagentextension v0.167.0
+	github.com/signalfx/splunk-otel-collector/pkg/receiver/smartagentreceiver v0.167.0
+	github.com/signalfx/splunk-otel-collector/pkg/redact v0.167.0
+	github.com/signalfx/splunk-otel-collector/pkg/splunkconf v0.167.0
+	github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.167.0
 	github.com/spf13/cast v1.10.0
 	github.com/spf13/pflag v1.1.0
 	github.com/stretchr/testify v1.12.1

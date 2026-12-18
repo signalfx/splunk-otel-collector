@@ -1,4 +1,0 @@
-change_type: enhancement
-component: configuration
-note: Set periodic scraping receiver collection intervals to one minute.
-issues: [8575]

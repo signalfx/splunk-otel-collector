@@ -5,6 +5,236 @@
 <!-- For unreleased changes, see entries in .chloggen -->
 <!-- next version -->
 
+## v0.167.0
+
+This Splunk OpenTelemetry Collector release includes changes from the [opentelemetry-collector v0.167.0](https://github.com/open-telemetry/opentelemetry-collector/releases/tag/v0.167.0)
+and the [opentelemetry-collector-contrib v0.167.0](https://github.com/open-telemetry/opentelemetry-collector-contrib/releases/tag/v0.167.0) releases where appropriate.
+
+### 🛑 Breaking changes 🛑
+
+- (Splunk) `receiver/solace`: The `solace` receiver has been removed from this distribution. ([#8530](https://github.com/signalfx/splunk-otel-collector/pull/8530))
+  No users have been detected for this receiver, so we've removed it as it's now
+  `unmaintained` [upstream](https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/e5a5fcca37025347961bfeac56bb45da542a6ec0/receiver/solacereceiver).
+- (Core) `pkg/configtls`: Reject server TLS configurations that set `ca_file`/`ca_pem` without `client_ca_file`, and document that servers do not use `ca_file`. ([#16445](https://github.com/open-telemetry/opentelemetry-collector/pull/16445))
+  The validation is controlled by the beta feature gate `pkg.configtls.ValidateServerCAFile`, which can be disabled to restore the previous behavior.
+- (Core) `pkg/exporterhelper`: Remove support for migrating the legacy persistent queue metadata format (`ri`/`wi`/`di` keys). ([#15640](https://github.com/open-telemetry/opentelemetry-collector/issues/15640))
+  The consolidated metadata format has been used since v0.130.0. A persistent queue last written by an older
+  version, and never opened by a newer one, will now start empty instead of being migrated.
+- (Contrib) `connector/routing`: Remove the stable connector.routing.defaultErrorModeIgnore feature gate. ([#52859](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52859))
+  The gate reached its scheduled removal version (v0.166.0). The default `error_mode` remains `ignore`;
+  referencing the gate now results in an error.
+- (Contrib) `exporter/awskinesis`: Removing non standard field values for compression types. ([#53390](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/53390))
+  - "flate" is replaced by "deflate"
+  - "noop" is replaced either "", "none"
+- (Contrib) `exporter/awskinesis`: Enable exporter-level batching by default ([#53588](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53588))
+- (Contrib) `exporter/prometheus_remote_write`: Promote the `pkg.prometheus.KeepIdentifyingResourceAttributes` feature gate to beta. ([#48890](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/48890))
+  `service.name`, `service.namespace`, and `service.instance.id` are now preserved as labels on `target_info` by default in addition to `job` and `instance` (and `target_info` is emitted even when a resource only contains identifying attributes).
+  To temporarily restore the legacy behavior of stripping these attributes from `target_info`, pass `--feature-gates=-pkg.prometheus.KeepIdentifyingResourceAttributes`.
+- (Contrib) `exporter/signalfx`: Remove traces support after a period of deprecation ([#53988](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/53988))
+  Traces support is removed after a period of deprecation. Use the OTLP exporter to send traces data instead.
+- (Contrib) `processor/filter`: Remove the deprecated legacy `include`/`exclude` match configuration. Use OTTL conditions instead. ([#47233](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/47233))
+  Removed options are `spans`, `metrics.include`, `metrics.exclude`, `metrics.regexp`, `logs.include` and `logs.exclude`.
+  Splunk automatically converts legacy `metrics.include` and `metrics.exclude` rules that match metric names using `strict` or `regexp` into OTTL. Migrate other legacy rules to OTTL before upgrading.
+- (Contrib) `processor/resource_detection`: `gcp` detector: report Cloud Functions 2nd gen (Cloud Run functions) as `gcp_cloud_run` instead of `gcp_cloud_functions` ([#48159](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/48159))
+  The upstream `go.opentelemetry.io/contrib/detectors/gcp` detector checks `K_CONFIGURATION` before
+  `FUNCTION_TARGET`, so Cloud Functions 2nd gen (Cloud Run functions) now reports
+  `cloud.platform: gcp_cloud_run` (with `cloud.resource_id` under `//run.googleapis.com/.../services/...`).
+  Cloud Functions 1st gen continues to report `cloud.platform: gcp_cloud_functions`.
+- (Contrib) `processor/resource_detection`: `gcp` detector: report only the machine type in `host.type` on GCE instances ([#50604](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/50604))
+  Previously, `host.type` on GCE reported the full metadata path
+  (`projects/<project-number>/machineTypes/<machine-type>`).
+  It now reports only the machine type (for example, `e2-standard-2`), matching the host semantic conventions.
+- (Contrib) `receiver/k8s_cluster`: Change the default metric reporting interval to 60s ([#52726](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52726))
+  To change the collection interval back to the previous default, set the configuration:
+  ```
+  receivers:
+    k8s_cluster:
+      collection_interval: 10s
+  ```
+- (Contrib) `receiver/kubelet_stats`: Promote the `receiver.kubeletstats.cpuUsageScrapeBased` feature gate to stable. ([#49477](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/49477))
+  CPU usage is always calculated from consecutive `*.cpu.time` samples and can no longer be read from the kubelet's `UsageNanoCores`. The gate can no longer be disabled.
+- (Contrib) `receiver/prometheus`: Promote `receiver.prometheus.UseTargetUrlForServerAddress` feature gate to beta. ([#52565](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52565))
+  `server.address`, `server.port`, and `url.scheme` now reflect the actual host, port, and scheme of the scraped target (`__address__` and `__scheme__` after relabeling) rather than values relabeled into `instance`. If the scraped target host is `localhost`, a loopback IP (`127.0.0.1` or `::1`), or an unspecified IP (`0.0.0.0` or `::`), `server.address` is omitted even when `instance` is relabeled to a hostname.
+  To temporarily restore the previous behavior, disable the feature gate with `--feature-gates=-receiver.prometheus.UseTargetUrlForServerAddress`.
+- (Contrib) `receiver/prometheus_remote_write`: Promote `receiver.prometheus_remote_write.disableJobSplit` feature gate to beta. ([#53277](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53277))
+  The `job` label is now mapped directly to `service.name` without splitting on `/` into `service.namespace` and `service.name`.
+  To temporarily restore the previous behavior, disable the feature gate with `--feature-gates=-receiver.prometheus_remote_write.disableJobSplit`.
+- (Contrib) `receiver/sql_server`: Emit `sqlserver.page.split.rate` on direct SQL connections. ([#52425](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52425))
+  This metric is enabled by default, so direct-connection users will start receiving it.
+  NOTE: Marked as breaking only because new metrics are enabled by default, potentially impacting resource usage and billing.
+- (Contrib) `receiver/kafka`: Use descriptive units for Kafka Receiver metrics. ([#34143](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/34143))
+  With Prometheus unit suffixes enabled, the Kafka offset-lag gauge is exported as `otelcol_kafka_receiver_offset_lag` instead of `otelcol_kafka_receiver_offset_lag_ratio`.
+- (Contrib) `receiver/kafka`: Add metrics for dropped records due to message marking and paused partitions following unmarked processing errors. ([#53709](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/53709))
+  NOTE: Marked as breaking only because new metrics are enabled by default, potentially impacting resource usage and billing.
+
+### 🚩 Deprecations 🚩
+
+- (Core) `processor/batch`: Deprecate the batch processor for traces, metrics, and logs. Existing pipelines continue to work and log a migration warning at startup. ([#12022](https://github.com/open-telemetry/opentelemetry-collector/issues/12022))
+  See the [migration guide](https://opentelemetry.io/blog/2026/collector-batching-migration/) for exporter-level batching and the `queue_batch` processor.
+  For Splunk configurations, use exporter-level batching where supported.
+
+### 🚀 New components 🚀
+
+- (Splunk) `extension/azure_auth`: Add the `azure_auth` extension component to the distribution. ([#8505](https://github.com/signalfx/splunk-otel-collector/pull/8505))
+
+### 💡 Enhancements 💡
+
+- (Splunk) `configuration`: Set periodic scraping receiver collection intervals to one minute. ([#8575](https://github.com/signalfx/splunk-otel-collector/pull/8575))
+- (Splunk) `otelcollauncher`: Add a `btool list` command to `otelcollauncher` ([#8376](https://github.com/signalfx/splunk-otel-collector/pull/8376))
+  `otelcollauncher btool <conf-file> list [stanza-prefix]` prints the effective, merged settings of a
+  Splunk `.conf` file, matching the output of `splunk btool` for the supported options. It reads
+  `--dir`, else `$SPLUNK_ETC`, else `$SPLUNK_HOME/etc`.
+- (Splunk) `installer`: Enable OpAMP Supervisor for Splunk Platform log installations with the Linux installer. ([#8519](https://github.com/signalfx/splunk-otel-collector/pull/8519))
+  For Platform-only installs, the installer derives the Platform OpAMP endpoint from `--splunk-platform-url` and uses the separate agent-management bearer token passed with `--splunk-platform-opamp-token`. When Observability Cloud is also configured, Supervisor continues to use its configured endpoint and access token unless `--splunk-platform-opamp-token` is provided. See the [0.167.0 upgrade guideline](README.md#upgrading-to-01670) for more details.
+- (Splunk) `installer`: Enable the OpAMP Supervisor for Splunk Platform log installations with the Windows MSI installer. ([#8574](https://github.com/signalfx/splunk-otel-collector/pull/8574))
+  For Platform-only installs, pass `-with_supervisor $true` and provide the separate agent-management bearer token as `SPLUNK_PLATFORM_OPAMP_TOKEN` in `-msi_public_properties`. The installer derives the OpAMP endpoint from `SPLUNK_PLATFORM_URL`. See the [0.167.0 upgrade guideline](README.md#upgrading-to-01670) for more details.
+- (Core) `extension/zpages`: Add an alpha support bundle endpoint at `/debug/v1/supportbundle` that returns a zip archive of collector diagnostics. ([#16017](https://github.com/open-telemetry/opentelemetry-collector/issues/16017))
+  The endpoint is off by default. Add a `support_bundle` section to the zpages config to turn it on.
+  The first gatherer, `pprof`, collects heap and goroutine profiles.
+- (Core) `extension/zpages`: Add a `feature_gates` gatherer to the support bundle. It collects the state of each feature gate. ([#16017](https://github.com/open-telemetry/opentelemetry-collector/issues/16017))
+- (Core) `pkg/confighttp`: Add `max_response_body_size` and `error_on_max_response_body_size` to `ClientConfig` to limit the number of bytes read from HTTP response bodies. ([#16453](https://github.com/open-telemetry/opentelemetry-collector/pull/16453))
+  By default a larger body is truncated without an error. Set `error_on_max_response_body_size` to return an error instead.
+- (Core) `pkg/confignet`: Add experimental `vsock` (VM sockets) transport type for Linux, enabling communication between virtual machines and their host via `cid:port` endpoints. ([#242](https://github.com/open-telemetry/opentelemetry-collector/issues/242), [#15567](https://github.com/open-telemetry/opentelemetry-collector/pull/15567))
+  The `vsock` transport is behind the `pkg.confignet.vsockTransportEnabled` alpha feature gate.
+- (Core) `pkg/service`: Add partial reload for processors (phase 2), behind the `service.partialReloadProcessors` (Beta) feature gate. It takes effect once `service.partialReload` is enabled. ([#14529](https://github.com/open-telemetry/opentelemetry-collector/issues/14529))
+  When both `service.partialReload` and `service.partialReloadProcessors` are enabled and only receivers and
+  processors changed, only what is affected is restarted, in a single pass: the changed receivers, the changed
+  processors, the processors upstream of them, and the receivers feeding any pipeline whose processors changed.
+  Exporters, connectors, extensions, and unaffected pipelines keep running. Any other change falls back to a full reload.
+- (Contrib) `cmd/opampsupervisor`: Add `agent.report_raw_config` to enable raw configuration reporting in the Collector's OpAMP extension. ([#52348](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52348))
+- (Contrib) `exporter/awskinesis`: Add support for additional compression types in the AWS Kinesis exporter. ([#53390](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/53390))
+  The exporter supports `snappy`, `x-snappy-framed`, `zstd`, and `lz4` in addition to `gzip`, `zlib`, and `deflate`.
+- (Contrib) `exporter/awskinesis`: Improve batch compression performance by using pooled compression writers ([#53390](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/53390))
+  In a local AddRecord benchmark with repeated ~4.6 KB payloads, gzip BestSpeed was about 9.7x faster
+  (30.0 µs to 3.1 µs), with allocations dropping from 18 to 4 per record (814 KB to 307 B).
+- (Contrib) `exporter/awss3`: Support zlib, raw DEFLATE, framed Snappy, and LZ4 compression for uploaded objects. ([#53568](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53568))
+- (Contrib) `exporter/awss3`: Add `s3uploader.compression_settings.level` to configure gzip, zstd, zlib, and deflate compression levels. ([#53568](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53568))
+- (Contrib) `exporter/awss3`: Reuse gzip and zstd writers to reduce compression time and allocations when preparing uploads. ([#53568](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53568))
+- (Contrib) `exporter/google_cloud_storage`: Use `klauspost/compress` for gzip compression, which reduces compression time. ([#53568](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53568))
+- (Contrib) `exporter/google_cloud_storage`: Use the shared `pkg/xcompression` writers for gzip and zstd compression. ([#53568](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53568))
+- (Contrib) `exporter/kafka`: Add opt-in partition-aware batching for keyed telemetry. ([#51656](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/51656))
+  Groups telemetry by destination topic and partition while preserving key affinity, with a bounded LRU cache for topic partition counts.
+- (Contrib) `exporter/splunk_hec`: Move profiles support to alpha ([#53987](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/53987))
+- (Contrib) `pkg/ottl`: Add optional `parse_ints` argument to `ParseJSON` to preserve integer values as `int64` instead of `float64` ([#52758](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52758))
+- (Contrib) `pkg/ottl`: Add read-only `otelcol.telemetry.resource.attributes` and `otelcol.telemetry.resource.schema_url` paths to the `otelcol` context, enabled by the alpha `pkg.ottl.otelcol.enableResourcePaths` feature gate. ([#53904](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53904))
+- (Contrib) `processor/metrics_transform`: Adds an opt-in parameter keep_labels that allows aggregation on similar data points while keeping all the attributes. ([#52220](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52220))
+- (Contrib) `processor/resource_detection`: The `heroku` detector now uses `go.opentelemetry.io/contrib/detectors/heroku`. ([#48159](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/48159))
+  Attributes are only reported when `HEROKU_APP_ID` or `HEROKU_DYNO_ID` is set, and `cloud.provider`
+  is also set when only `HEROKU_DYNO_ID` is set.
+- (Contrib) `processor/resource_detection`: `docker` detector: add the `processor.resourcedetection.docker.EmitSemconvContainerAttributes` feature gate ([#48159](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/48159))
+  The detector reports two attribute values that do not follow the semantic conventions:
+  `container.name` includes the leading slash returned by the Docker API (`/my-container`), and
+  `container.image.name` reports the image ID (`sha256:<hex>`) rather than the image name.
+
+  When the gate is enabled, `container.name` is reported without the slash and
+  `container.image.name` reports the image name, with the image ID available from the new
+  `container.image.id` attribute.
+
+  The gate is alpha and disabled by default.
+- (Contrib) `processor/resource_detection`: Use the upstream `go.opentelemetry.io/contrib/detectors/docker` SDK detector for the `docker` detector. ([#48159](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/48159))
+  `host.name` and `os.type` are no longer reported when no matching container is found, for example outside a container or with `--network=none` and a private cgroup namespace.
+  An invalid `DOCKER_HOST` or TLS environment no longer fails processor startup, and is only an error with `fail_on_missing_metadata`.
+- (Contrib) `processor/resource_detection`: `docker` detector: add `container.image.id` and `container.image.tags` resource attributes ([#48159](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/48159))
+  Both are disabled by default. An image run as `otelcontribcol:latest` reports
+  `container.image.tags: [latest]` and `container.image.id: sha256:<id>`.
+- (Contrib) `processor/resource_detection`: Add the `processor.resource_detection.DetectHostIDByDefault` feature gate to detect `host.id` following the semantic conventions when the processor is not configured. ([#52344](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52344))
+- (Contrib) `processor/resource_detection`: Use the upstream go-contrib detector for the `lambda` detector, and add the `processor.resourcedetection.lambda.faasMaxMemoryBytes` feature gate to emit `faas.max_memory` as an int in bytes. ([#48159](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/48159))
+  A non-numeric `AWS_LAMBDA_FUNCTION_MEMORY_SIZE` no longer produces `faas.max_memory`.
+- (Contrib) `processor/resource_detection`: Use the upstream `go.opentelemetry.io/contrib/detectors/gcp` SDK detector for the `gcp` detector, add `cloud.resource_id` and Cloud Run Instances support, and add the `processor.resourcedetection.gcp.bmsHostID` feature gate. ([#48159](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/48159))
+  The `gcp` detector now delegates detection (including GCE instance label filtering) to
+  `go.opentelemetry.io/contrib/detectors/gcp`.
+  `cloud.resource_id` is now populated on Cloud Run (services, jobs, worker pools, instances) and Cloud Functions.
+  Enable the `processor.resourcedetection.gcp.bmsHostID` alpha feature gate to report the Bare Metal Solution instance ID as `host.id` instead of `host.name`.
+  Bare Metal Solution detection now also reads `BMS_LOCATION` in addition to `BMS_REGION`.
+  When `fail_on_missing_metadata` is `true`, running outside GCP now returns an error instead of an empty resource.
+- (Contrib) `processor/transform`: Promote traces, metrics, and logs signals from beta to stable. ([#53322](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53322), [#47306](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/47306))
+- (Contrib) `processor/transform`: Add support for semconv `1.44.0` and `1.45.0` in the `set_semconv_span_name()` function, including the `messaging.system.name` attribute, which is only read when `semconvVersion` is `1.45.0` or later. ([#54000](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/54000))
+- (Contrib) `receiver/azure_blob`: Reuse gzip decompression readers when decoding Azure Blob payloads. ([#53568](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53568))
+- (Contrib) `receiver/fluent_forward`: Add `refuse_over_limit` to close connections over `max_connections` instead of queueing them. ([#51519](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/51519))
+  `refuse_over_limit` defaults to `false`, so over-limit connections still queue by default.
+- (Contrib) `receiver/k8s_objects`: Add `drop_managed_fields` option to remove `metadata.managedFields` from cached and emitted objects. ([#52537](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52537))
+  Requires the `receiver.k8sobjects.useInformerObserver` feature gate.
+- (Contrib) `receiver/k8s_objects`: Add `watch_sync_period` to periodically re-emit informer-cached objects as `MODIFIED` watch events. ([#49183](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/49183))
+- (Contrib) `receiver/mongodb`: Discover replica set members for query samples when using the `mongodb+srv` scheme and through private endpoints. ([#52983](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52983))
+  With `scheme: mongodb+srv`, `db.server.query_sample` events are now collected from every replica set member.
+  When members are discovered, query samples from the primary come from its direct member connection, not the configured connection.
+  Members are now discovered with `hello`, so hidden members are no longer discovered.
+- (Contrib) `receiver/mongodb`: Extract W3C trace context from document-valued MongoDB query comments and add it to `db.server.query_sample` log records. ([#53572](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/53572))
+- (Contrib) `receiver/mysql`: Sample idle sessions that block others, and report the lock a blocked session is waiting on. ([#53666](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53666))
+  `db.server.query_sample` now also samples idle sessions that hold a row lock another session waits on, reported as `mysql.session.status: idle_blocker`.
+  Adds `mysql.blocking.start_time`, `mysql.blocking.lock.mode`, `mysql.blocking.lock.type`, `mysql.blocking.object.schema` and `mysql.blocking.object.name`.
+- (Contrib) `receiver/oracledb`: Add `db.server.procedure_definition` event to capture the DDL definition of stored procedures observed in `db.server.top_procedure`. ([#52295](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52295))
+- (Contrib) `receiver/prometheus`: Add alpha feature gate `receiver.prometheus.EmitServerPortAsInt` to emit the `server.port` resource attribute as an integer instead of a string when a valid numeric port is present. ([#53546](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53546))
+- (Contrib) `receiver/prometheus_simple`: Log a warning at start naming the `tls` settings that are set while `insecure` stays true, because the target is then scraped over http and they are not used. ([#52081](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52081))
+- (Contrib) `receiver/sql_server`: Add `sqlserver.transaction.longest_running_time`, `sqlserver.database.tempdb.version_store.cleanup.rate`, and `sqlserver.database.tempdb.version_store.generation.rate` metrics. ([#52637](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52637))
+  The three new metrics are disabled by default.
+- (Contrib) `receiver/sql_server`: Add `sqlserver.database.file.size` and `sqlserver.database.transactions.active` metrics. ([#52492](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52492))
+  The two new metrics are disabled by default.
+- (Contrib) `receiver/statsd`: Support DogStatsD multi-value lines such as `name:1:2:3|ms`. ([#53348](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/53348))
+  datadog-go writes these lines when client-side aggregation is enabled but the statsd parser rejects them as parse failures.
+- (Contrib) `exporter/kafka`: Use message and batch units for Kafka exporter telemetry counters. ([#34143](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/34143))
+- (Contrib) `exporter/splunk_hec`: Use descriptive units for Splunk HTTP Event Collector (HEC) Exporter metrics. ([#34143](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/34143))
+- (Contrib) `pkg/stanza`: Use descriptive units for fileconsumer metrics. ([#34143](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/34143))
+- (Contrib) `pkg/stanza`: Use descriptive units for tcp_input metrics. ([#34143](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/34143))
+- (Contrib) `processor/filter`: Use descriptive units for Filter Processor metrics. ([#34143](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/34143))
+- (Contrib) `receiver/apache`: Use descriptive units for Apache Web Server Receiver metrics. ([#34143](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/34143))
+- (Contrib) `receiver/fluent_forward`: Use descriptive units for Fluent Forward Receiver metrics. ([#34143](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/34143))
+- (Contrib) `receiver/googlecloudpubsub`: Use descriptive units for Google Pub/Sub Receiver metrics. ([#34143](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/34143))
+- (Contrib) `receiver/oracledb`: Use descriptive units for Oracle DB Receiver metrics. ([#34143](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/34143))
+- (Contrib) `receiver/postgresql`: Use descriptive units for PostgreSQL Receiver metrics. ([#34143](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/34143))
+
+### 🧰 Bug fixes 🧰
+
+- (Splunk) `receiver/discovery`: Redact sensitive values in the configs of discovered receivers when the discovery receiver's configuration is printed or exposed. ([#8550](https://github.com/signalfx/splunk-otel-collector/pull/8550))
+- (Splunk) `receiver/smartagent`: Marshal the monitor settings of the Smart Agent receiver and redact sensitive values when the configuration is exposed. ([#8578](https://github.com/signalfx/splunk-otel-collector/pull/8578))
+  The monitor settings (`host`, `port`, `intervalSeconds`, metric filters, etc.) were missing from the marshaled
+  configuration, for example from `splunk.config.effective`. They are now included, with the values of keys such as
+  `password`, `token`, `secret`, `username` or `api_key` replaced with `[REDACTED]`.
+- (Core) `exporter/otlp_http`: Treat unreadable 2xx response body as successful export with warning instead of permanent error ([#16389](https://github.com/open-telemetry/opentelemetry-collector/issues/16389))
+- (Core) `pkg/configgrpc`: Prevent integer overflow when validating max_recv_msg_size_mib. Values larger than math.MaxInt/1MiB are now rejected at validation time. ([#16498](https://github.com/open-telemetry/opentelemetry-collector/issues/16498))
+- (Core) `pkg/configgrpc`: Do not instrument gRPC calls to methods that are not registered on the server. ([#16442](https://github.com/open-telemetry/opentelemetry-collector/pull/16442))
+- (Core) `pkg/confighttp`: Populate `client.Info.Addr` for HTTP requests from IPv6 zoned addresses and Unix sockets. ([#14545](https://github.com/open-telemetry/opentelemetry-collector/issues/14545))
+  `client.Info.Addr` was derived by parsing the request's `RemoteAddr` string, which failed for IPv6
+   addresses with a zone (e.g. `fe80::1%eth0`) and for Unix socket clients, leaving `Addr` unset.
+   HTTP servers now take the address from the connection instead. TCP addresses are still exposed as
+   `*net.IPAddr` (IP and zone, no port), and Unix socket clients are exposed as `*net.UnixAddr`.
+- (Core) `pkg/configoptional`: Implement `fmt.Formatter` on `Optional` so that `configopaque.String` values wrapped in it stay masked when formatted. ([#16458](https://github.com/open-telemetry/opentelemetry-collector/pull/16458))
+- (Core) `pkg/confmap`: Fix Windows drive letter check to prevent non-drive characters like '_' and '[' from matching as drive letters ([#16413](https://github.com/open-telemetry/opentelemetry-collector/issues/16413))
+- (Core) `pkg/service`: Stop the OpenTelemetry SDK error handler from logging through the internal LoggerProvider, which can recurse when the log backend rejected exports. ([#16515](https://github.com/open-telemetry/opentelemetry-collector/pull/16515))
+- (Contrib) `exporter/awss3`: Fix `resource_attrs_to_s3` uploading data under another resource's bucket or prefix when a request mixes resources or `sending_queue::batch` is enabled. ([#52881](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52881))
+- (Contrib) `exporter/file`: Fix data loss in `group_by` mode where reopening a file evicted due to `max_open_files` truncated previously written data, or was overwritten by the evicted writer's in-flight export. ([#51740](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/51740))
+- (Contrib) `exporter/google_cloud_storage`: Fix permanent upload and marshal errors being retried instead of dropped. ([#54188](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/54188))
+- (Contrib) `exporter/prometheus_remote_write`: Add `wal.segment_cache_size` (default `2`) to limit how many WAL segment files are kept in memory. It was previously set to `wal.buffer_size`. ([#49334](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/49334))
+- (Contrib) `extension/azure_auth`: Return a generic error to clients when token verification fails, instead of the verifier's internal error. ([#54182](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/54182))
+  Failure reasons are now only logged by the collector, not returned to the client.
+- (Contrib) `extension/google_cloud_logentry_encoding`: Do not fail to decode audit logs that have no `serviceName` or `methodName`. ([#53902](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53902))
+- (Contrib) `extension/headers_setter`: Fix a collector crash when `from_attribute` is used and the request has no authentication data. ([#53652](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53652))
+- (Contrib) `extension/health_check`: Apply configured HTTP server settings such as `auth`, `cors`, `response_headers` and `middlewares` to the health check endpoint. ([#54236](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/54236))
+  When `auth` is configured, health check requests must include valid credentials.
+- (Contrib) `pkg/fileconsumer`: Close discarded file handles when newly discovered files have duplicate fingerprints. ([#53135](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53135))
+- (Contrib) `pkg/ottl`: Improve `replace_all_patterns` key-mode performance for large maps ([#51716](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/51716))
+- (Contrib) `pkg/ottl`: Fix data race in StandardFunctionGetter.Get when instantiating functions concurrently ([#53461](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53461))
+- (Contrib) `pkg/ottl`: Fix `GetXML` returning wrong output when matched elements are nested in each other. ([#54217](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/54217))
+- (Contrib) `pkg/ottl`: Fix errors from list literals containing maps and map literals containing lists ([#52275](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/52275))
+- (Contrib) `pkg/stanza`: Open remote Windows Event Log subscriptions asynchronously in the background reader goroutine so unreachable remote hosts do not block collector startup. ([#51961](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/51961))
+  If `ignore_channel_errors` is false, non-transient channel errors for remote collection will now stop the collector instead of causing it to fail to start.
+- (Contrib) `pkg/translator/prometheusremotewrite`: Deduplicate `target_info` metrics across resources with the same `job` and `instance` labels in a batch by keeping the resource with the most recent metric timestamp. ([#53545](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/53545))
+- (Contrib) `processor/cumulative_to_delta`: Treat a decrease in exponential histogram `zero_count` as a reset instead of underflowing the delta. ([#52319](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52319))
+- (Contrib) `processor/logstransform`: Keep processing logs after the context passed to `Start` is cancelled. ([#31140](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/31140))
+- (Contrib) `receiver/jaeger`: Fix a nil pointer dereference in the Jaeger UDP receiver that crashed the collector when an empty UDP datagram was received ([#51973](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/51973))
+- (Contrib) `receiver/kafka`: Retry mixed permanent and retryable pipeline errors in the franz-go consumer instead of treating them as permanent. ([#54075](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/54075))
+  With `message_marking.after` enabled, records with mixed errors are only marked when both `on_error` and `on_permanent_error` are true.
+- (Contrib) `receiver/kubelet_stats`: Stop logging kubelet `/stats/summary` and `/pods` request failures twice per scrape. ([#52264](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52264))
+- (Contrib) `receiver/mysql`: Skip `events_statements_summary_by_digest` rows with empty `digest_text` when collecting top queries, instead of logging `Failed to obfuscate query` and emitting a `db.server.top_query` event with blank query text. ([#53469](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53469))
+- (Contrib) `receiver/mysql`: Fix `db.server.query_sample` collection failing entirely on MySQL 8.0.11 through 8.0.13. ([#53760](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53760))
+  `mysql.blocking.blocker.count` and `mysql.blocking.blocker.details` are now populated from MySQL 8.0.14; on 8.0.11 through 8.0.13 they report blocking as not measured.
+- (Contrib) `receiver/sql_query`: Preserve the previous tracking value and report an error when the tracking column is missing or NULL. ([#52520](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/52520))
+  For example, when the database returns the column name in a different letter case than the configured tracking column.
+- (Contrib) `receiver/sql_server`: Fix duplicate `db.server.query_sample` events for sessions using Multiple Active Result Sets (MARS). ([#53571](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53571))
+- (Contrib) `receiver/syslog`: Fix overflow frame length on syslog receiver. ([#54134](https://github.com/open-telemetry/opentelemetry-collector-contrib/pull/54134))
+- (Contrib) `receiver/windows_event_log`: Keep resubscribing with backoff when a subscription is lost or could not be opened, in both polling and event-driven mode. Previously the reader stopped for good when `event_driven_scraping` was enabled. ([#51962](https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/51962))
+  A channel not found or access denied error from a remote host is now retried for 5 minutes before the receiver gives up, except at collector start without `ignore_channel_errors`.
+
 ## v0.166.0
 
 This Splunk OpenTelemetry Collector release includes changes from the [opentelemetry-collector v0.166.0](https://github.com/open-telemetry/opentelemetry-collector/releases/tag/v0.166.0)

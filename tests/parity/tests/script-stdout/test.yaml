@@ -1,0 +1,11 @@
+name: "Script startup stdout"
+description: |
+  An app's relative script with interval -1 runs at startup and emits one
+  stdout record using the stanza's metadata.
+os: ["darwin", "linux"]
+expected:
+  raw: true
+  host: true
+  source: true
+  sourcetype: true
+  index: true

@@ -334,7 +334,7 @@ func TestRunAgent(t *testing.T) {
 		Search: "search index=${INDEX}",
 	}
 
-	got, err := RunAgent(context.Background(), c, run, backend, fastOpts())
+	got, err := RunAgent(t.Context(), c, run, backend, fastOpts())
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, rec.Raw, got[0].Raw)
@@ -359,7 +359,7 @@ func TestRunAgentDefaultSearch(t *testing.T) {
 		Adapter: a,
 		Index:   "parity_uf",
 	} // no Search set
-	_, err := RunAgent(context.Background(), &Case{Name: "c"}, run, backend, fastOpts())
+	_, err := RunAgent(t.Context(), &Case{Name: "c"}, run, backend, fastOpts())
 	require.NoError(t, err)
 	assert.Equal(t, "search index=parity_uf", backend.lastSPL)
 }
@@ -392,7 +392,7 @@ func TestRunAgentSortsCapture(t *testing.T) {
 		Name:     "c",
 		Expected: Expected{Raw: true},
 	}
-	recs, err := RunAgent(context.Background(), c, run, backend, fastOpts())
+	recs, err := RunAgent(t.Context(), c, run, backend, fastOpts())
 	require.NoError(t, err)
 	require.Len(t, recs, 2)
 	assert.Equal(t, "first", recs[0].Raw)
@@ -467,7 +467,7 @@ func TestRunAgentSetupError(t *testing.T) {
 		Name:  "c",
 		Setup: "exit 3",
 	}
-	_, err := RunAgent(context.Background(), c, run, backend, fastOpts())
+	_, err := RunAgent(t.Context(), c, run, backend, fastOpts())
 	require.Error(t, err, "expected setup error")
 	assert.False(t, a.started)
 }
@@ -487,7 +487,7 @@ func TestRunAgentPrepareError(t *testing.T) {
 		Adapter: a,
 		Index:   "i",
 	}
-	_, err := RunAgent(context.Background(), &Case{Name: "c"}, run, backend, fastOpts())
+	_, err := RunAgent(t.Context(), &Case{Name: "c"}, run, backend, fastOpts())
 	require.Error(t, err, "expected prepare error")
 }
 
@@ -506,7 +506,7 @@ func TestRunAgentTimeoutReturnsLast(t *testing.T) {
 		Timeout:    1500 * time.Millisecond,
 		MinEvents:  1,
 	}
-	got, err := RunAgent(context.Background(), &Case{Name: "c"}, run, backend, opts)
+	got, err := RunAgent(t.Context(), &Case{Name: "c"}, run, backend, opts)
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
@@ -532,7 +532,7 @@ func TestRunAgentValidate(t *testing.T) {
 		Setup:    "echo hi > foo.txt",
 		Validate: "test -e foo.txt",
 	}
-	_, err := RunAgent(context.Background(), c, run, backend, fastOpts())
+	_, err := RunAgent(t.Context(), c, run, backend, fastOpts())
 	require.NoError(t, err)
 }
 
@@ -557,7 +557,7 @@ func TestRunAgentValidateFails(t *testing.T) {
 		Name:     "c",
 		Validate: "test -e never-created",
 	}
-	_, err := RunAgent(context.Background(), c, run, backend, fastOpts())
+	_, err := RunAgent(t.Context(), c, run, backend, fastOpts())
 	require.Error(t, err, "expected a validate failure")
 	assert.Contains(t, err.Error(), "validate:")
 }
@@ -569,14 +569,14 @@ func TestWaitForValidationRetries(t *testing.T) {
 	dir := t.TempDir()
 	script := `if [ -e marker ]; then exit 0; else : > marker; exit 1; fi`
 	opts := RunOptions{Shell: "bash", Timeout: 5 * time.Second}
-	require.NoError(t, waitForValidation(context.Background(), script, dir, opts))
+	require.NoError(t, waitForValidation(t.Context(), script, dir, opts))
 }
 
 // TestWaitForValidationTimeout checks a hook that never holds returns its last
 // failure instead of hanging past the deadline.
 func TestWaitForValidationTimeout(t *testing.T) {
 	opts := RunOptions{Shell: "bash", Timeout: 600 * time.Millisecond}
-	err := waitForValidation(context.Background(), "echo nope >&2; exit 1", t.TempDir(), opts)
+	err := waitForValidation(t.Context(), "echo nope >&2; exit 1", t.TempDir(), opts)
 	require.Error(t, err, "expected a failure")
 	assert.Contains(t, err.Error(), "nope")
 }
@@ -596,7 +596,7 @@ func TestRunAgentStartError(t *testing.T) {
 		Adapter: a,
 		Index:   "i",
 	}
-	_, err := RunAgent(context.Background(), &Case{Name: "c"}, run, backend, fastOpts())
+	_, err := RunAgent(t.Context(), &Case{Name: "c"}, run, backend, fastOpts())
 	require.Error(t, err, "expected start error")
 }
 
@@ -634,7 +634,7 @@ func TestRunCaseIgnoresUnselectedFields(t *testing.T) {
 		Expected: Expected{Raw: true, Host: true},
 	}
 
-	res, err := RunCase(context.Background(), c, backend, oracle, candidate, SubsetValidator{}, fastOpts())
+	res, err := RunCase(t.Context(), c, backend, oracle, candidate, SubsetValidator{}, fastOpts())
 	require.NoError(t, err)
 	assert.True(t, res.Match, "got mismatches %+v", res.Mismatches)
 }
@@ -666,7 +666,7 @@ func TestRunCaseOracleVsCandidate(t *testing.T) {
 		Expected: Expected{Raw: true, Host: true},
 	}
 
-	res, err := RunCase(context.Background(), c, backend, oracle, candidate, SubsetValidator{}, fastOpts())
+	res, err := RunCase(t.Context(), c, backend, oracle, candidate, SubsetValidator{}, fastOpts())
 	require.NoError(t, err)
 	assert.True(t, res.Match)
 }
@@ -692,7 +692,7 @@ func TestRunCaseCandidateError(t *testing.T) {
 		},
 		Index: "i",
 	}
-	_, err := RunCase(context.Background(), &Case{Name: "c"}, backend, oracle, candidate, SubsetValidator{}, fastOpts())
+	_, err := RunCase(t.Context(), &Case{Name: "c"}, backend, oracle, candidate, SubsetValidator{}, fastOpts())
 	require.Error(t, err, "expected candidate error")
 }
 

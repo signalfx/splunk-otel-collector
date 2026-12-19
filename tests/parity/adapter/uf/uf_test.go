@@ -15,7 +15,6 @@
 package uf
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -159,8 +158,8 @@ func TestStartStop(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(binDir, "splunk"), []byte("#!/bin/sh\necho \"$@\"\n"), 0o700)) //nolint:gosec // test stub
 
 	a := New(install)
-	require.NoError(t, a.Start(context.Background()))
-	require.NoError(t, a.Stop(context.Background()))
+	require.NoError(t, a.Start(t.Context()))
+	require.NoError(t, a.Stop(t.Context()))
 }
 
 func TestRunError(t *testing.T) {
@@ -171,7 +170,7 @@ func TestRunError(t *testing.T) {
 	binDir := filepath.Join(install, "bin")
 	require.NoError(t, os.MkdirAll(binDir, 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(binDir, "splunk"), []byte("#!/bin/sh\nexit 1\n"), 0o700)) //nolint:gosec // test stub
-	err := New(install).Start(context.Background())
+	err := New(install).Start(t.Context())
 	require.Error(t, err, "expected error when splunk exits non-zero")
 }
 

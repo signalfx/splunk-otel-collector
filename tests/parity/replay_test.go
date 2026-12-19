@@ -103,7 +103,7 @@ func TestParity(t *testing.T) {
 		indexes[i] = indexFor(path)
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	backend := splunkbackend.New(splunkbackend.Config{Indexes: indexes})
 	if backend.External() {
 		t.Log("using an existing Splunk from the environment")
@@ -111,7 +111,7 @@ func TestParity(t *testing.T) {
 		t.Log("starting Splunk in Docker (first run pulls the image; can take a few minutes)")
 	}
 	require.NoError(t, backend.Start(ctx), "start backend")
-	t.Cleanup(func() { backend.Stop(context.Background()) })
+	t.Cleanup(func() { backend.Stop(t.Context()) })
 
 	opts := parity.RunOptions{
 		Quiescence: 3 * time.Second,

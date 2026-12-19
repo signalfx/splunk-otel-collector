@@ -15,7 +15,6 @@
 package otelcol
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -164,12 +163,12 @@ func TestResolveBinary(t *testing.T) {
 
 func TestStartBinNotFound(t *testing.T) {
 	a := New(filepath.Join(t.TempDir(), "does-not-exist"))
-	err := a.Start(context.Background())
+	err := a.Start(t.Context())
 	require.Error(t, err, "expected error when the binary does not exist")
 }
 
 func TestStopNoProcess(t *testing.T) {
-	require.NoError(t, New("bin").Stop(context.Background()))
+	require.NoError(t, New("bin").Stop(t.Context()))
 }
 
 // TestStartStop launches a real long-running stub as the "binary" and confirms
@@ -185,10 +184,10 @@ func TestStartStop(t *testing.T) {
 
 	a := New(bin)
 	require.NoError(t, a.Prepare(dir, []string{ConfigFile}))
-	require.NoError(t, a.Start(context.Background()))
+	require.NoError(t, a.Start(t.Context()))
 	require.NotNil(t, a.cmd)
 	require.NotNil(t, a.cmd.Process)
-	require.NoError(t, a.Stop(context.Background()))
+	require.NoError(t, a.Stop(t.Context()))
 	assert.Nil(t, a.cmd)
 }
 

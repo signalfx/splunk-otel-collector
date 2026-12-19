@@ -15,7 +15,6 @@
 package splunk
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -161,7 +160,7 @@ func TestSearch(t *testing.T) {
 	var spl string
 	s := newTestSplunk(t, searchMux(&spl, `{"results":[{"_raw":"hi","host":"h","index":"i"}]}`))
 
-	recs, err := s.Search(context.Background(), "search index=i")
+	recs, err := s.Search(t.Context(), "search index=i")
 	require.NoError(t, err)
 	require.Len(t, recs, 1)
 	assert.Equal(t, "hi", recs[0].Raw)
@@ -174,7 +173,7 @@ func TestClean(t *testing.T) {
 	var spl string
 	s := newTestSplunk(t, searchMux(&spl, `{"results":[]}`))
 
-	require.NoError(t, s.Clean(context.Background(), "index=i"))
+	require.NoError(t, s.Clean(t.Context(), "index=i"))
 	assert.Contains(t, spl, "| delete")
 }
 
@@ -182,7 +181,7 @@ func TestSearchNoSid(t *testing.T) {
 	s := newTestSplunk(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{}`)) // no sid
 	}))
-	_, err := s.Search(context.Background(), "x")
+	_, err := s.Search(t.Context(), "x")
 	require.Error(t, err, "expected error when no sid is returned")
 }
 
@@ -218,7 +217,7 @@ func TestCreateIndex(t *testing.T) {
 				w.WriteHeader(tt.status)
 			})
 			s := newTestSplunk(t, mux)
-			err := s.createIndex(context.Background(), "myidx")
+			err := s.createIndex(t.Context(), "myidx")
 			if tt.wantErr {
 				require.Error(t, err)
 			} else {
@@ -230,7 +229,7 @@ func TestCreateIndex(t *testing.T) {
 }
 
 func TestStopNilContainer(t *testing.T) {
-	require.NoError(t, New(Config{}).Stop(context.Background()))
+	require.NoError(t, New(Config{}).Stop(t.Context()))
 }
 
 func TestConfigEnv(t *testing.T) {
@@ -385,13 +384,13 @@ func TestStartExternalSkipsContainer(t *testing.T) {
 			"parity_b",
 		},
 	})
-	require.NoError(t, s.Start(context.Background()))
+	require.NoError(t, s.Start(t.Context()))
 	require.Nil(t, s.container)
 	hec := s.HEC()
 	assert.Equal(t, "http://hec.example.com:8088", hec.Endpoint)
 	assert.Equal(t, defaultToken, hec.Token)
 	assert.Equal(t, []string{"parity_a", "parity_b"}, created)
-	require.NoError(t, s.Stop(context.Background()))
+	require.NoError(t, s.Stop(t.Context()))
 }
 
 func TestStartExternalTrimsTrailingSlash(t *testing.T) {
@@ -402,7 +401,7 @@ func TestStartExternalTrimsTrailingSlash(t *testing.T) {
 		Password: "pw",
 		Token:    defaultToken,
 	})
-	require.NoError(t, s.Start(context.Background()))
+	require.NoError(t, s.Start(t.Context()))
 	assert.Equal(t, "https://hec.example.com:8088", s.HEC().Endpoint)
 	assert.Equal(t, "https://mgmt.example.com:8089", s.mgmtURL())
 }
@@ -424,8 +423,8 @@ func TestSearchUsesConfiguredUser(t *testing.T) {
 		Password: "pw",
 		Token:    defaultToken,
 	})
-	require.NoError(t, s.Start(context.Background()))
-	_, err := s.Search(context.Background(), "search index=i")
+	require.NoError(t, s.Start(t.Context()))
+	_, err := s.Search(t.Context(), "search index=i")
 	require.NoError(t, err)
 	assert.Equal(t, "svc", gotUser)
 }

@@ -18,15 +18,20 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/signalfx/splunk-otel-collector/tests/parity"
 	"github.com/signalfx/splunk-otel-collector/tests/parity/adapter/otelcol"
@@ -52,29 +57,44 @@ func indexFor(casePath string) string {
 	return "parity_" + filepath.Base(filepath.Dir(casePath))
 }
 
+func validateParityBinary(updateGoldens bool) (skip bool, err error) {
+	if updateGoldens {
+		adapter := uf.New("")
+		if adapter.InstallDir() == "" {
+			return false, fmt.Errorf("-update needs a UF install (set %s or run make update-goldens)", uf.EnvInstallDir)
+		}
+		if _, err := exec.LookPath(adapter.BinaryPath()); err != nil {
+			return false, fmt.Errorf("UF binary unavailable at %s: %w", adapter.BinaryPath(), err)
+		}
+		return false, nil
+	}
+
+	if _, err := otelcol.New("").ResolveBinary(); err != nil {
+		if os.Getenv(otelcol.EnvBin) == "" && (errors.Is(err, fs.ErrNotExist) || errors.Is(err, exec.ErrNotFound)) {
+			// Skip if the collector binary is missing from the default location and was not
+			// explicitly configured (EnvBin not set). If explicitly configured, fail instead.
+			return true, fmt.Errorf("default %w", err)
+		}
+		return false, err
+	}
+	return false, nil
+}
+
 // TestParity runs the otelcol candidate for each case into a real Splunk and
 // asserts the events it lands match the case's golden on the asserted fields.
 // With -update it instead regenerates the goldens from the UF oracle and stops.
 func TestParity(t *testing.T) {
-	if *update {
-		ufAdapter := uf.New("")
-		if _, err := os.Stat(ufAdapter.InstallDir()); err != nil {
-			t.Skipf("-update needs a UF install; not found at %s: %v", ufAdapter.InstallDir(), err)
+	skip, err := validateParityBinary(*update)
+	if err != nil {
+		if skip {
+			t.Skip(err)
 		}
-	} else {
-		ocAdapter := otelcol.New("")
-		if _, err := os.Stat(ocAdapter.InstallDir()); err != nil {
-			t.Skipf("otelcol binary dir not found at %s (run `make otelcol`): %v", ocAdapter.InstallDir(), err)
-		}
+		require.NoError(t, err)
 	}
 
 	paths, err := filepath.Glob("tests/*/test.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(paths) == 0 {
-		t.Fatal("no cases found under tests/")
-	}
+	require.NoError(t, err)
+	require.NotEmpty(t, paths, "no cases found under tests/")
 
 	// The indexes have to exist before any agent forwards, so they are created at
 	// backend startup.
@@ -83,17 +103,15 @@ func TestParity(t *testing.T) {
 		indexes[i] = indexFor(path)
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	backend := splunkbackend.New(splunkbackend.Config{Indexes: indexes})
 	if backend.External() {
 		t.Log("using an existing Splunk from the environment")
 	} else {
 		t.Log("starting Splunk in Docker (first run pulls the image; can take a few minutes)")
 	}
-	if err := backend.Start(ctx); err != nil {
-		t.Fatalf("start backend: %v", err)
-	}
-	t.Cleanup(func() { backend.Stop(context.Background()) })
+	require.NoError(t, backend.Start(ctx), "start backend")
+	t.Cleanup(func() { backend.Stop(t.Context()) })
 
 	opts := parity.RunOptions{
 		Quiescence: 3 * time.Second,
@@ -102,9 +120,7 @@ func TestParity(t *testing.T) {
 
 	for i, path := range paths {
 		c, err := parity.LoadCase(path)
-		if err != nil {
-			t.Fatalf("load %s: %v", path, err)
-		}
+		require.NoError(t, err, "load %s", path)
 		index := indexes[i]
 		t.Run(c.Name, func(t *testing.T) {
 			if !supportsOS(c) {
@@ -121,18 +137,57 @@ func TestParity(t *testing.T) {
 			}
 
 			golden, err := parity.LoadGolden(goldenPath)
-			if err != nil {
-				t.Fatalf("load golden (run with -update to generate): %v", err)
-			}
+			require.NoError(t, err, "load golden (run with -update to generate)")
 
 			ucRecs, err := parity.RunAgent(ctx, c, candidateRun(t, path, index), backend, opts)
-			if err != nil {
-				t.Fatalf("run otelcol candidate: %v", err)
-			}
+			require.NoError(t, err, "run otelcol candidate")
 
 			// The golden holds only the asserted fields, so SubsetValidator
 			// compares the candidate on exactly those fields and ignores the rest.
 			assertMatch(t, parity.SubsetValidator{}.Validate(golden, ucRecs), golden, ucRecs)
+		})
+	}
+}
+
+func TestValidateParityBinary(t *testing.T) {
+	testDir := filepath.Join(t.TempDir(), "tests", "parity")
+	require.NoError(t, os.MkdirAll(testDir, 0o750))
+	t.Chdir(testDir)
+	missing := filepath.Join(testDir, "missing")
+
+	for _, tc := range []struct {
+		name, ufDir, collector, wantError string
+		updateGoldens, skip               bool
+	}{
+		{
+			name:          "update requires UF directory",
+			updateGoldens: true,
+			wantError:     "-update needs a UF install",
+		},
+		{
+			name:          "update requires UF binary",
+			updateGoldens: true,
+			ufDir:         missing,
+			wantError:     "UF binary unavailable",
+		},
+		{
+			name:      "explicit collector is required",
+			collector: missing,
+			wantError: "otelcol binary unavailable",
+		},
+		{
+			name:      "missing default collector is optional",
+			skip:      true,
+			wantError: "default otelcol binary unavailable",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(uf.EnvInstallDir, tc.ufDir)
+			t.Setenv(otelcol.EnvBin, tc.collector)
+			skip, err := validateParityBinary(tc.updateGoldens)
+			require.Equal(t, tc.skip, skip)
+			require.Error(t, err)
+			require.Contains(t, err.Error(), tc.wantError)
 		})
 	}
 }
@@ -146,34 +201,22 @@ var splunkIndexName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 // container has booted.
 func TestCases(t *testing.T) {
 	cases, err := filepath.Glob("tests/*/test.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(cases) == 0 {
-		t.Fatal("no cases found under tests/")
-	}
+	require.NoError(t, err)
+	require.NotEmpty(t, cases, "no cases found under tests/")
 	for _, path := range cases {
 		dir := filepath.Base(filepath.Dir(path))
 		t.Run(dir, func(t *testing.T) {
 			// The directory names the case's index, so it has to be a legal one.
-			if !splunkIndexName.MatchString(dir) {
-				t.Errorf("directory %q is not usable as a Splunk index name", dir)
-			}
+			require.True(t, splunkIndexName.MatchString(dir), "directory %q is not usable as a Splunk index name", dir)
 			c, err := parity.LoadCase(path)
-			if err != nil {
-				t.Fatalf("load: %v", err)
-			}
-			if c.Name == "" {
-				t.Fatal("name is empty")
-			}
+			require.NoError(t, err, "load")
+			require.NotEmpty(t, c.Name, "name is empty")
 
 			caseConf(t, path)
-			if caseFile(t, path, parity.GoldenFile) == "" {
-				t.Errorf("%s is empty", parity.GoldenFile)
-			}
+			require.NotEmpty(t, caseFile(t, path, parity.GoldenFile), parity.GoldenFile+" is empty")
 			// collector.yaml is optional, but present and empty is a mistake.
-			if config, ok := optionalCaseFile(t, path, collectorConfigFile); ok && config == "" {
-				t.Errorf("%s is empty", collectorConfigFile)
+			if config, ok := optionalCaseFile(t, path, collectorConfigFile); ok {
+				require.NotEmpty(t, config, collectorConfigFile+" is empty")
 			}
 		})
 	}
@@ -184,16 +227,12 @@ func TestCases(t *testing.T) {
 // from its conf/, with the case's outputs.conf replaced by [hecout].
 func TestCandidateRun(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, confDir), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, confDir), 0o755))
 	for name, body := range map[string]string{
 		"inputs.conf":  "[monitor://foo.txt]\n",
 		"outputs.conf": "[httpout]\nuri = ${HEC_ENDPOINT}\n",
 	} {
-		if err := os.WriteFile(filepath.Join(dir, confDir, name), []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, os.WriteFile(filepath.Join(dir, confDir, name), []byte(body), 0o600))
 	}
 	casePath := filepath.Join(dir, "test.yaml")
 
@@ -201,30 +240,21 @@ func TestCandidateRun(t *testing.T) {
 		"inputs.conf": "[monitor://foo.txt]\n",
 		outputsConf:   hecOutConf,
 	}
-	if got := candidateRun(t, casePath, "parity_uc").ConfigFiles; !maps.Equal(got, want) {
-		t.Errorf("conf-driven case files = %v, want %v", got, want)
-	}
+	got := candidateRun(t, casePath, "parity_uc").ConfigFiles
+	require.True(t, maps.Equal(got, want), "conf-driven case files")
 
 	// A payload file is handed to the candidate alongside the .conf files.
 	script := "#!/bin/sh\necho hi\n"
-	if err := os.MkdirAll(filepath.Join(dir, confDir, "bin", "scripts"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, confDir, "bin", "scripts", "hello.sh"), []byte(script), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, confDir, "bin", "scripts"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, confDir, "bin", "scripts", "hello.sh"), []byte(script), 0o600))
 	want["bin/scripts/hello.sh"] = script
-	if got := candidateRun(t, casePath, "parity_uc").ConfigFiles; !maps.Equal(got, want) {
-		t.Errorf("case files with a payload = %v, want %v", got, want)
-	}
+	got = candidateRun(t, casePath, "parity_uc").ConfigFiles
+	require.True(t, maps.Equal(got, want), "case files with a payload")
 
-	if err := os.WriteFile(filepath.Join(dir, collectorConfigFile), []byte("receivers:\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, collectorConfigFile), []byte("receivers:\n"), 0o600))
 	want = map[string]string{otelcol.ConfigFile: "receivers:\n"}
-	if got := candidateRun(t, casePath, "parity_uc").ConfigFiles; !maps.Equal(got, want) {
-		t.Errorf("collector.yaml case files = %v, want %v", got, want)
-	}
+	got = candidateRun(t, casePath, "parity_uc").ConfigFiles
+	require.True(t, maps.Equal(got, want), "collector.yaml case files")
 }
 
 // collectorConfigFile is the case file that opts a case out of being configured
@@ -277,9 +307,7 @@ func splunkconfFiles(confFiles map[string]string) map[string]string {
 func caseFile(t *testing.T, casePath, name string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(filepath.Dir(casePath), name))
-	if err != nil {
-		t.Fatalf("read %s: %v", name, err)
-	}
+	require.NoError(t, err, "read %s", name)
 	return string(b)
 }
 
@@ -291,9 +319,7 @@ func optionalCaseFile(t *testing.T, casePath, name string) (string, bool) {
 	if errors.Is(err, os.ErrNotExist) {
 		return "", false
 	}
-	if err != nil {
-		t.Fatalf("read %s: %v", name, err)
-	}
+	require.NoError(t, err, "read %s", name)
 	return string(b), true
 }
 
@@ -317,9 +343,7 @@ func caseConf(t *testing.T, casePath string) map[string]string {
 		if readErr != nil {
 			return readErr
 		}
-		if len(b) == 0 {
-			t.Errorf("%s is empty", path)
-		}
+		assert.NotEmpty(t, b, "%s is empty", path)
 		rel, relErr := filepath.Rel(dir, path)
 		if relErr != nil {
 			return relErr
@@ -327,13 +351,9 @@ func caseConf(t *testing.T, casePath string) map[string]string {
 		files[filepath.ToSlash(rel)] = string(b)
 		return nil
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	// A payload file configures nothing, so a case still needs a .conf.
-	if confCount == 0 {
-		t.Fatalf("no *.conf files in %s", dir)
-	}
+	require.NotZero(t, confCount, "no *.conf files in %s", dir)
 	return files
 }
 
@@ -347,15 +367,9 @@ func regenerateGolden(ctx context.Context, t *testing.T, c *parity.Case, ufConf 
 		Index:       index,
 	}
 	ufRecs, err := parity.RunAgent(ctx, c, ufRun, backend, opts)
-	if err != nil {
-		t.Fatalf("run UF oracle: %v", err)
-	}
-	if len(ufRecs) == 0 {
-		t.Fatalf("UF landed no events; not writing an empty %s", goldenPath)
-	}
-	if err := parity.WriteGolden(goldenPath, ufRecs, c.Expected); err != nil {
-		t.Fatalf("write golden: %v", err)
-	}
+	require.NoError(t, err, "run UF oracle")
+	require.NotEmpty(t, ufRecs, "UF landed no events; not writing an empty %s", goldenPath)
+	require.NoError(t, parity.WriteGolden(goldenPath, ufRecs, c.Expected), "write golden")
 	t.Logf("regenerated %s from UF (%d record(s))", goldenPath, len(ufRecs))
 }
 
@@ -365,7 +379,7 @@ func assertMatch(t *testing.T, res parity.Result, golden, candidate []parity.Rec
 		return
 	}
 	for _, m := range res.Mismatches {
-		t.Errorf("record %d field %q: golden %q, got %q", m.Record, m.Field, m.Expected, m.Actual)
+		assert.Fail(t, "record mismatch", "record %d field %q: golden %q, got %q", m.Record, m.Field, m.Expected, m.Actual)
 	}
 	t.Logf("golden: %+v", golden)
 	t.Logf("candidate landed %d record(s): %+v", len(candidate), candidate)

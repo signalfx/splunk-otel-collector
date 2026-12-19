@@ -17,9 +17,11 @@ package parity
 import (
 	"os"
 	"path/filepath"
-	"reflect"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestProject(t *testing.T) {
@@ -32,8 +34,10 @@ func TestProject(t *testing.T) {
 		Sourcetype: "too_small",
 		Index:      "parity",
 		Fields: map[string]string{
-			"punct": "...", "linecount": "1",
-			"date_hour": "12", "date_wday": "wednesday",
+			"punct":     "...",
+			"linecount": "1",
+			"date_hour": "12",
+			"date_wday": "wednesday",
 		},
 	}
 
@@ -48,50 +52,91 @@ func TestProject(t *testing.T) {
 			want:   Record{Time: ts},
 		},
 		{
-			name:   "only the selected fields",
-			filter: Expected{Raw: true, Host: true},
-			want:   Record{Time: ts, Raw: "hi", Host: "myhost"},
-		},
-		{
-			name:   "all typed fields",
-			filter: Expected{Raw: true, Host: true, Source: true, Sourcetype: true, Index: true},
+			name: "only the selected fields",
+			filter: Expected{
+				Raw:  true,
+				Host: true,
+			},
 			want: Record{
-				Time: ts, Raw: "hi", Host: "myhost",
-				Source: "/tmp/foo.txt", Sourcetype: "too_small", Index: "parity",
+				Time: ts,
+				Raw:  "hi",
+				Host: "myhost",
 			},
 		},
 		{
-			name:   "fields selected by exact name",
-			filter: Expected{Fields: []string{"punct"}},
-			want:   Record{Time: ts, Fields: map[string]string{"punct": "..."}},
+			name: "all typed fields",
+			filter: Expected{
+				Raw:        true,
+				Host:       true,
+				Source:     true,
+				Sourcetype: true,
+				Index:      true,
+			},
+			want: Record{
+				Time:       ts,
+				Raw:        "hi",
+				Host:       "myhost",
+				Source:     "/tmp/foo.txt",
+				Sourcetype: "too_small",
+				Index:      "parity",
+			},
 		},
 		{
-			name:   "fields selected by glob",
-			filter: Expected{Fields: []string{"date_*"}},
-			want:   Record{Time: ts, Fields: map[string]string{"date_hour": "12", "date_wday": "wednesday"}},
+			name: "fields selected by exact name",
+			filter: Expected{
+				Fields: []string{"punct"},
+			},
+			want: Record{
+				Time:   ts,
+				Fields: map[string]string{"punct": "..."},
+			},
 		},
 		{
-			name:   "glob matching no key yields nothing",
-			filter: Expected{Fields: []string{"missing_*"}},
-			want:   Record{Time: ts},
+			name: "fields selected by glob",
+			filter: Expected{
+				Fields: []string{"date_*"},
+			},
+			want: Record{
+				Time: ts,
+				Fields: map[string]string{
+					"date_hour": "12",
+					"date_wday": "wednesday",
+				},
+			},
 		},
 		{
-			name:   "malformed glob matches nothing rather than erroring",
-			filter: Expected{Fields: []string{"[unclosed"}},
-			want:   Record{Time: ts},
+			name: "glob matching no key yields nothing",
+			filter: Expected{
+				Fields: []string{"missing_*"},
+			},
+			want: Record{Time: ts},
 		},
 		{
-			name:   "patterns union",
-			filter: Expected{Fields: []string{"punct", "linecount"}},
-			want:   Record{Time: ts, Fields: map[string]string{"punct": "...", "linecount": "1"}},
+			name: "malformed glob matches nothing rather than erroring",
+			filter: Expected{
+				Fields: []string{"[unclosed"},
+			},
+			want: Record{Time: ts},
+		},
+		{
+			name: "patterns union",
+			filter: Expected{
+				Fields: []string{"punct", "linecount"},
+			},
+			want: Record{
+				Time: ts,
+				Fields: map[string]string{
+					"punct":     "...",
+					"linecount": "1",
+				},
+			},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := project(full, tt.filter); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("project() = %+v, want %+v", got, tt.want)
-			}
+			got := project(full, tt.filter)
+			assert.Equal(t, tt.want, got)
 		})
 	}
 }
@@ -102,57 +147,82 @@ func TestProject(t *testing.T) {
 // omitempty tags alone would not achieve this, because a capture arrives with
 // source, sourcetype and index populated whether or not the case selects them.
 func TestWriteGoldenMatchesValidator(t *testing.T) {
-	filter := Expected{Raw: true, Host: true, Fields: []string{"punct"}}
+	filter := Expected{
+		Raw:    true,
+		Host:   true,
+		Fields: []string{"punct"},
+	}
 	captured := Record{
-		Raw: "initial text", Host: "myhost",
-		Source: "/tmp/foo.txt", Sourcetype: "too_small", Index: "parity",
-		Fields: map[string]string{"punct": "...", "linecount": "1"},
+		Raw:        "initial text",
+		Host:       "myhost",
+		Source:     "/tmp/foo.txt",
+		Sourcetype: "too_small",
+		Index:      "parity",
+		Fields: map[string]string{
+			"punct":     "...",
+			"linecount": "1",
+		},
 	}
 
 	file := filepath.Join(t.TempDir(), GoldenFile)
-	if err := WriteGolden(file, []Record{captured}, filter); err != nil {
-		t.Fatalf("WriteGolden: %v", err)
-	}
+	require.NoError(t, WriteGolden(file, []Record{captured}, filter))
 	golden, err := LoadGolden(file)
-	if err != nil {
-		t.Fatalf("LoadGolden: %v", err)
+	require.NoError(t, err)
+	want := []Record{
+		{
+			Raw:  "initial text",
+			Host: "myhost",
+			Fields: map[string]string{
+				"punct": "...",
+			},
+		},
 	}
-	want := []Record{{Raw: "initial text", Host: "myhost", Fields: map[string]string{"punct": "..."}}}
-	if !reflect.DeepEqual(golden, want) {
-		t.Fatalf("golden = %+v, want only the selected fields %+v", golden, want)
-	}
+	assert.Equal(t, want, golden)
 
 	// A candidate differing on every unselected field still matches: the collector
 	// sets its own sourcetype, which really does diverge from UF in practice.
 	candidate := Record{
-		Raw: "initial text", Host: "myhost",
-		Source: "/other/path", Sourcetype: "otel", Index: "parity",
-		Fields: map[string]string{"punct": "...", "linecount": "99"},
+		Raw:        "initial text",
+		Host:       "myhost",
+		Source:     "/other/path",
+		Sourcetype: "otel",
+		Index:      "parity",
+		Fields: map[string]string{
+			"punct":     "...",
+			"linecount": "99",
+		},
 	}
-	if res := (SubsetValidator{}).Validate(golden, []Record{candidate}); !res.Match {
-		t.Errorf("unselected fields should be ignored, got %+v", res.Mismatches)
-	}
+	res := (SubsetValidator{}).Validate(golden, []Record{candidate})
+	assert.True(t, res.Match, "unselected fields should be ignored")
 
 	// A candidate differing on a selected field does not.
 	candidate.Fields["punct"] = "!!!"
-	if res := (SubsetValidator{}).Validate(golden, []Record{candidate}); res.Match {
-		t.Error("selected punct differs but validation passed")
-	}
+	res = (SubsetValidator{}).Validate(golden, []Record{candidate})
+	assert.False(t, res.Match, "selected punct differs")
 }
 
 func TestGoldenRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), GoldenFile)
 	// Time must not survive the round trip: Record.Time is json:"-".
-	recs := []Record{{Time: time.Now(), Raw: "hi", Host: "myhost", Fields: map[string]string{"punct": "..."}}}
-	filter := Expected{Raw: true, Host: true, Fields: []string{"punct"}}
-	if err := WriteGolden(path, recs, filter); err != nil {
-		t.Fatalf("WriteGolden: %v", err)
+	recs := []Record{
+		{
+			Time: time.Now(),
+			Raw:  "hi",
+			Host: "myhost",
+			Fields: map[string]string{
+				"punct": "...",
+			},
+		},
 	}
+	filter := Expected{
+		Raw:    true,
+		Host:   true,
+		Fields: []string{"punct"},
+	}
+	require.NoError(t, WriteGolden(path, recs, filter))
 
 	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	want := `[
   {
     "fields": {
@@ -163,32 +233,30 @@ func TestGoldenRoundTrip(t *testing.T) {
   }
 ]
 `
-	if string(b) != want {
-		t.Errorf("golden file =\n%s\nwant\n%s", b, want)
-	}
+	assert.Equal(t, want, string(b))
 
 	got, err := LoadGolden(path)
-	if err != nil {
-		t.Fatalf("LoadGolden: %v", err)
+	require.NoError(t, err)
+	wantRecs := []Record{
+		{
+			Raw:  "hi",
+			Host: "myhost",
+			Fields: map[string]string{
+				"punct": "...",
+			},
+		},
 	}
-	wantRecs := []Record{{Raw: "hi", Host: "myhost", Fields: map[string]string{"punct": "..."}}}
-	if !reflect.DeepEqual(got, wantRecs) {
-		t.Errorf("LoadGolden() = %+v, want %+v", got, wantRecs)
-	}
+	assert.Equal(t, wantRecs, got)
 }
 
 func TestLoadGoldenMissing(t *testing.T) {
-	if _, err := LoadGolden(filepath.Join(t.TempDir(), GoldenFile)); err == nil {
-		t.Error("expected error for missing golden")
-	}
+	_, err := LoadGolden(filepath.Join(t.TempDir(), GoldenFile))
+	require.Error(t, err, "expected error for missing golden")
 }
 
 func TestLoadGoldenMalformed(t *testing.T) {
 	path := filepath.Join(t.TempDir(), GoldenFile)
-	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := LoadGolden(path); err == nil {
-		t.Error("expected parse error for malformed golden")
-	}
+	require.NoError(t, os.WriteFile(path, []byte("{not json"), 0o600))
+	_, err := LoadGolden(path)
+	require.Error(t, err, "expected parse error for malformed golden")
 }

@@ -15,29 +15,28 @@
 package splunk
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
-	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestConfigWithDefaults(t *testing.T) {
 	clearParityEnv(t)
 	c := Config{}.withDefaults()
-	if c.Image != defaultImage || c.User != defaultUser || c.Password != defaultPassword ||
-		c.StartupTimeout != 5*time.Minute {
-		t.Errorf("defaults = %+v", c)
-	}
-	if len(c.Token) < 36 {
-		t.Errorf("default token must be >= 36 chars (UF httpout requirement), got %q", c.Token)
-	}
+	assert.Equal(t, defaultImage, c.Image)
+	assert.Equal(t, defaultUser, c.User)
+	assert.Equal(t, defaultPassword, c.Password)
+	assert.Equal(t, 5*time.Minute, c.StartupTimeout)
+	assert.GreaterOrEqual(t, len(c.Token), 36)
 	custom := Config{Image: "img", Password: "pw", Token: "tok", StartupTimeout: time.Second}.withDefaults()
-	if custom.Image != "img" || custom.Password != "pw" || custom.Token != "tok" || custom.StartupTimeout != time.Second {
-		t.Errorf("custom values overridden: %+v", custom)
-	}
+	assert.Equal(t, "img", custom.Image)
+	assert.Equal(t, "pw", custom.Password)
+	assert.Equal(t, "tok", custom.Token)
+	assert.Equal(t, time.Second, custom.StartupTimeout)
 }
 
 func TestStr(t *testing.T) {
@@ -45,16 +44,29 @@ func TestStr(t *testing.T) {
 		in   any
 		want string
 	}{
-		{"hello", "hello"},
-		{[]any{"a", "b"}, "a"}, // multivalued: first value
-		{[]any{}, "[]"},        // empty multivalue falls through to fmt.Sprint
-		{nil, ""},
-		{42, "42"},
+		{
+			in:   "hello",
+			want: "hello",
+		},
+		{
+			in:   []any{"a", "b"},
+			want: "a",
+		}, // multivalued: first value
+		{
+			in:   []any{},
+			want: "[]",
+		}, // empty multivalue falls through to fmt.Sprint
+		{
+			in:   nil,
+			want: "",
+		},
+		{
+			in:   42,
+			want: "42",
+		},
 	}
 	for _, c := range cases {
-		if got := str(c.in); got != c.want {
-			t.Errorf("str(%v) = %q, want %q", c.in, got, c.want)
-		}
+		assert.Equal(t, c.want, str(c.in))
 	}
 }
 
@@ -67,21 +79,17 @@ func TestResultToRecord(t *testing.T) {
 		"index":      "i",
 		"_time":      "2026-09-23T10:00:00Z",
 	})
-	if r.Raw != "line" || r.Host != "h" || r.Source != "s" || r.Sourcetype != "st" || r.Index != "i" {
-		t.Errorf("record = %+v", r)
-	}
-	if r.Time.IsZero() {
-		t.Error("_time not parsed")
-	}
-
-	if len(r.Fields) != 0 {
-		t.Errorf("typed fields should not be repeated in Fields: %+v", r.Fields)
-	}
+	assert.Equal(t, "line", r.Raw)
+	assert.Equal(t, "h", r.Host)
+	assert.Equal(t, "s", r.Source)
+	assert.Equal(t, "st", r.Sourcetype)
+	assert.Equal(t, "i", r.Index)
+	assert.False(t, r.Time.IsZero(), "_time not parsed")
+	assert.Empty(t, r.Fields)
 
 	// A malformed _time is ignored, leaving the zero value.
-	if got := resultToRecord(map[string]any{"_time": "not-a-time"}); !got.Time.IsZero() {
-		t.Errorf("bad _time should stay zero, got %v", got.Time)
-	}
+	got := resultToRecord(map[string]any{"_time": "not-a-time"})
+	assert.True(t, got.Time.IsZero(), "bad _time should stay zero")
 }
 
 // TestResultToRecordFields checks the dynamic search fields a case can select
@@ -104,9 +112,7 @@ func TestResultToRecordFields(t *testing.T) {
 		"date_wday":   "wednesday",
 		"multivalued": "first",
 	}
-	if !reflect.DeepEqual(r.Fields, want) {
-		t.Errorf("Fields = %+v, want %+v", r.Fields, want)
-	}
+	assert.Equal(t, want, r.Fields)
 }
 
 func TestHECAndMgmtURL(t *testing.T) {
@@ -115,12 +121,9 @@ func TestHECAndMgmtURL(t *testing.T) {
 	s.mgmtBase = "https://example.com:8089"
 
 	hec := s.HEC()
-	if hec.Endpoint != "https://example.com:8088" || hec.Token != "11111111-1111-1111-1111-111111111111" {
-		t.Errorf("HEC = %+v", hec)
-	}
-	if s.mgmtURL() != "https://example.com:8089" {
-		t.Errorf("mgmtURL = %q", s.mgmtURL())
-	}
+	assert.Equal(t, "https://example.com:8088", hec.Endpoint)
+	assert.Equal(t, "11111111-1111-1111-1111-111111111111", hec.Token)
+	assert.Equal(t, "https://example.com:8089", s.mgmtURL())
 }
 
 // newTestSplunk returns a Splunk backend whose management API is served by h
@@ -157,37 +160,29 @@ func TestSearch(t *testing.T) {
 	var spl string
 	s := newTestSplunk(t, searchMux(&spl, `{"results":[{"_raw":"hi","host":"h","index":"i"}]}`))
 
-	recs, err := s.Search(context.Background(), "search index=i")
-	if err != nil {
-		t.Fatalf("Search: %v", err)
-	}
-	if len(recs) != 1 || recs[0].Raw != "hi" || recs[0].Host != "h" || recs[0].Index != "i" {
-		t.Errorf("records = %+v", recs)
-	}
-	if spl != "search index=i" {
-		t.Errorf("posted SPL = %q", spl)
-	}
+	recs, err := s.Search(t.Context(), "search index=i")
+	require.NoError(t, err)
+	require.Len(t, recs, 1)
+	assert.Equal(t, "hi", recs[0].Raw)
+	assert.Equal(t, "h", recs[0].Host)
+	assert.Equal(t, "i", recs[0].Index)
+	assert.Equal(t, "search index=i", spl)
 }
 
 func TestClean(t *testing.T) {
 	var spl string
 	s := newTestSplunk(t, searchMux(&spl, `{"results":[]}`))
 
-	if err := s.Clean(context.Background(), "index=i"); err != nil {
-		t.Fatalf("Clean: %v", err)
-	}
-	if !strings.Contains(spl, "| delete") {
-		t.Errorf("Clean SPL missing delete: %q", spl)
-	}
+	require.NoError(t, s.Clean(t.Context(), "index=i"))
+	assert.Contains(t, spl, "| delete")
 }
 
 func TestSearchNoSid(t *testing.T) {
 	s := newTestSplunk(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{}`)) // no sid
 	}))
-	if _, err := s.Search(context.Background(), "x"); err == nil {
-		t.Fatal("expected error when no sid is returned")
-	}
+	_, err := s.Search(t.Context(), "x")
+	require.Error(t, err, "expected error when no sid is returned")
 }
 
 func TestCreateIndex(t *testing.T) {
@@ -196,9 +191,21 @@ func TestCreateIndex(t *testing.T) {
 		status  int
 		wantErr bool
 	}{
-		{"created", http.StatusCreated, false},
-		{"already exists", http.StatusConflict, false},
-		{"server error", http.StatusInternalServerError, true},
+		{
+			name:    "created",
+			status:  http.StatusCreated,
+			wantErr: false,
+		},
+		{
+			name:    "already exists",
+			status:  http.StatusConflict,
+			wantErr: false,
+		},
+		{
+			name:    "server error",
+			status:  http.StatusInternalServerError,
+			wantErr: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -210,21 +217,19 @@ func TestCreateIndex(t *testing.T) {
 				w.WriteHeader(tt.status)
 			})
 			s := newTestSplunk(t, mux)
-			err := s.createIndex(context.Background(), "myidx")
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("createIndex err = %v, wantErr %v", err, tt.wantErr)
+			err := s.createIndex(t.Context(), "myidx")
+			if tt.wantErr {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
 			}
-			if gotName != "myidx" {
-				t.Errorf("index name = %q", gotName)
-			}
+			assert.Equal(t, "myidx", gotName)
 		})
 	}
 }
 
 func TestStopNilContainer(t *testing.T) {
-	if err := New(Config{}).Stop(context.Background()); err != nil {
-		t.Errorf("Stop with no container = %v, want nil", err)
-	}
+	require.NoError(t, New(Config{}).Stop(t.Context()))
 }
 
 func TestConfigEnv(t *testing.T) {
@@ -235,24 +240,21 @@ func TestConfigEnv(t *testing.T) {
 	t.Setenv(EnvPassword, "env-pw")
 
 	c := Config{}.withDefaults()
-	if c.HECURL != "http://splunk:8088" || c.MgmtURL != "https://splunk:8089" ||
-		c.Token != "env-token" || c.Password != "env-pw" {
-		t.Errorf("env not resolved: %+v", c)
-	}
+	assert.Equal(t, "http://splunk:8088", c.HECURL)
+	assert.Equal(t, "https://splunk:8089", c.MgmtURL)
+	assert.Equal(t, "env-token", c.Token)
+	assert.Equal(t, "env-pw", c.Password)
 }
 
 func TestConfigExternalSkipsContainerDefaults(t *testing.T) {
 	clearParityEnv(t)
 	c := Config{HECURL: "http://splunk:8088", MgmtURL: "https://splunk:8089"}.withDefaults()
-	if !c.external() {
-		t.Fatal("external() = false")
-	}
-	if c.Password != "" || c.Token != "" || c.Image != "" || c.StartupTimeout != 0 {
-		t.Errorf("container defaults leaked onto the external path: %+v", c)
-	}
-	if c.User != defaultUser {
-		t.Errorf("User = %q, want %q", c.User, defaultUser)
-	}
+	require.True(t, c.external())
+	assert.Empty(t, c.Password)
+	assert.Empty(t, c.Token)
+	assert.Empty(t, c.Image)
+	assert.Zero(t, c.StartupTimeout)
+	assert.Equal(t, defaultUser, c.User)
 }
 
 func TestConfigValidate(t *testing.T) {
@@ -264,26 +266,92 @@ func TestConfigValidate(t *testing.T) {
 		wantErr string
 		cfg     Config
 	}{
-		{"container defaults", "", Config{}},
-		{"external complete", "", Config{HECURL: hec, MgmtURL: mgmt, Password: "pw", Token: defaultToken}},
-		{"hec without mgmt", EnvMgmtURL, Config{HECURL: hec}},
-		{"mgmt without hec", EnvHECURL, Config{MgmtURL: mgmt}},
-		{"no password", EnvPassword, Config{HECURL: hec, MgmtURL: mgmt, Token: defaultToken}},
-		{"no token", EnvToken, Config{HECURL: hec, MgmtURL: mgmt, Password: "pw"}},
-		{"short token", ">= 36", Config{HECURL: hec, MgmtURL: mgmt, Password: "pw", Token: "short"}},
-		{"zero guid", "all-zeros", Config{HECURL: hec, MgmtURL: mgmt, Password: "pw", Token: zeroGUID}},
-		{"schemeless", "scheme", Config{HECURL: "splunk:8088", MgmtURL: mgmt, Password: "pw", Token: defaultToken}},
+		{
+			name:    "container defaults",
+			wantErr: "",
+			cfg:     Config{},
+		},
+		{
+			name:    "external complete",
+			wantErr: "",
+			cfg: Config{
+				HECURL:   hec,
+				MgmtURL:  mgmt,
+				Password: "pw",
+				Token:    defaultToken,
+			},
+		},
+		{
+			name:    "hec without mgmt",
+			wantErr: EnvMgmtURL,
+			cfg: Config{
+				HECURL: hec,
+			},
+		},
+		{
+			name:    "mgmt without hec",
+			wantErr: EnvHECURL,
+			cfg: Config{
+				MgmtURL: mgmt,
+			},
+		},
+		{
+			name:    "no password",
+			wantErr: EnvPassword,
+			cfg: Config{
+				HECURL:  hec,
+				MgmtURL: mgmt,
+				Token:   defaultToken,
+			},
+		},
+		{
+			name:    "no token",
+			wantErr: EnvToken,
+			cfg: Config{
+				HECURL:   hec,
+				MgmtURL:  mgmt,
+				Password: "pw",
+			},
+		},
+		{
+			name:    "short token",
+			wantErr: ">= 36",
+			cfg: Config{
+				HECURL:   hec,
+				MgmtURL:  mgmt,
+				Password: "pw",
+				Token:    "short",
+			},
+		},
+		{
+			name:    "zero guid",
+			wantErr: "all-zeros",
+			cfg: Config{
+				HECURL:   hec,
+				MgmtURL:  mgmt,
+				Password: "pw",
+				Token:    zeroGUID,
+			},
+		},
+		{
+			name:    "schemeless",
+			wantErr: "scheme",
+			cfg: Config{
+				HECURL:   "splunk:8088",
+				MgmtURL:  mgmt,
+				Password: "pw",
+				Token:    defaultToken,
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			err := tt.cfg.withDefaults().validate()
-			switch {
-			case tt.wantErr == "" && err != nil:
-				t.Fatalf("unexpected error: %v", err)
-			case tt.wantErr != "" && err == nil:
-				t.Fatalf("want error mentioning %q, got nil", tt.wantErr)
-			case tt.wantErr != "" && !strings.Contains(err.Error(), tt.wantErr):
-				t.Errorf("error %q does not mention %q", err, tt.wantErr)
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tt.wantErr)
 			}
 		})
 	}
@@ -311,23 +379,18 @@ func TestStartExternalSkipsContainer(t *testing.T) {
 		User:     "svc",
 		Password: "pw",
 		Token:    defaultToken,
-		Indexes:  []string{"parity_a", "parity_b"},
+		Indexes: []string{
+			"parity_a",
+			"parity_b",
+		},
 	})
-	if err := s.Start(context.Background()); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-	if s.container != nil {
-		t.Error("external Start created a container")
-	}
-	if hec := s.HEC(); hec.Endpoint != "http://hec.example.com:8088" || hec.Token != defaultToken {
-		t.Errorf("HEC = %+v", hec)
-	}
-	if !reflect.DeepEqual(created, []string{"parity_a", "parity_b"}) {
-		t.Errorf("created indexes = %v", created)
-	}
-	if err := s.Stop(context.Background()); err != nil {
-		t.Errorf("Stop on an external backend: %v", err)
-	}
+	require.NoError(t, s.Start(t.Context()))
+	require.Nil(t, s.container)
+	hec := s.HEC()
+	assert.Equal(t, "http://hec.example.com:8088", hec.Endpoint)
+	assert.Equal(t, defaultToken, hec.Token)
+	assert.Equal(t, []string{"parity_a", "parity_b"}, created)
+	require.NoError(t, s.Stop(t.Context()))
 }
 
 func TestStartExternalTrimsTrailingSlash(t *testing.T) {
@@ -338,15 +401,9 @@ func TestStartExternalTrimsTrailingSlash(t *testing.T) {
 		Password: "pw",
 		Token:    defaultToken,
 	})
-	if err := s.Start(context.Background()); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-	if got := s.HEC().Endpoint; got != "https://hec.example.com:8088" {
-		t.Errorf("HEC endpoint = %q", got)
-	}
-	if got := s.mgmtURL(); got != "https://mgmt.example.com:8089" {
-		t.Errorf("mgmtURL = %q", got)
-	}
+	require.NoError(t, s.Start(t.Context()))
+	assert.Equal(t, "https://hec.example.com:8088", s.HEC().Endpoint)
+	assert.Equal(t, "https://mgmt.example.com:8089", s.mgmtURL())
 }
 
 func TestSearchUsesConfiguredUser(t *testing.T) {
@@ -360,18 +417,16 @@ func TestSearchUsesConfiguredUser(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	s := New(Config{
-		HECURL: "http://hec.example.com:8088", MgmtURL: ts.URL,
-		User: "svc", Password: "pw", Token: defaultToken,
+		HECURL:   "http://hec.example.com:8088",
+		MgmtURL:  ts.URL,
+		User:     "svc",
+		Password: "pw",
+		Token:    defaultToken,
 	})
-	if err := s.Start(context.Background()); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-	if _, err := s.Search(context.Background(), "search index=i"); err != nil {
-		t.Fatalf("Search: %v", err)
-	}
-	if gotUser != "svc" {
-		t.Errorf("basic-auth user = %q, want svc", gotUser)
-	}
+	require.NoError(t, s.Start(t.Context()))
+	_, err := s.Search(t.Context(), "search index=i")
+	require.NoError(t, err)
+	assert.Equal(t, "svc", gotUser)
 }
 
 func clearParityEnv(t *testing.T) {

@@ -43,7 +43,6 @@ if [ -z "$sha512" ]; then
     exit 1
 fi
 
-url="https://download.splunk.com/products/universalforwarder/releases/$uf_version/$dir/splunkforwarder-$uf_version-$uf_build_hash-$file"
 mkdir -p "$uf_root"
 lock="$uf_dir.lock"
 if ! mkdir "$lock"; then
@@ -64,6 +63,7 @@ if [ -e "$uf_dir" ]; then
 fi
 
 stage=$(mktemp -d "$uf_root/install-uf.XXXXXX")
+url="https://download.splunk.com/products/universalforwarder/releases/$uf_version/$dir/splunkforwarder-$uf_version-$uf_build_hash-$file"
 echo "Downloading $url"
 curl -fsSL -o "$stage/uf.tgz" "$url"
 if command -v sha512sum >/dev/null 2>&1; then

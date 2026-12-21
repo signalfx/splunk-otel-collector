@@ -32,17 +32,17 @@ require (
 	github.com/prometheus/common v0.74.0
 	github.com/prometheus/prometheus v0.316.0
 	github.com/shirou/gopsutil/v4 v4.26.11
-	github.com/signalfx/splunk-otel-collector/baseline v0.166.0
-	github.com/signalfx/splunk-otel-collector/pkg/extension/oracleencodingextension v0.166.0
-	github.com/signalfx/splunk-otel-collector/pkg/extension/smartagentextension v0.166.0
-	github.com/signalfx/splunk-otel-collector/pkg/receiver/smartagentreceiver v0.166.0
-	github.com/signalfx/splunk-otel-collector/pkg/redact v0.166.0
-	github.com/signalfx/splunk-otel-collector/pkg/splunkconf v0.166.0
-	github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.166.0
+	github.com/signalfx/splunk-otel-collector/baseline v0.167.0
+	github.com/signalfx/splunk-otel-collector/pkg/extension/oracleencodingextension v0.167.0
+	github.com/signalfx/splunk-otel-collector/pkg/extension/smartagentextension v0.167.0
+	github.com/signalfx/splunk-otel-collector/pkg/receiver/smartagentreceiver v0.167.0
+	github.com/signalfx/splunk-otel-collector/pkg/redact v0.167.0
+	github.com/signalfx/splunk-otel-collector/pkg/splunkconf v0.167.0
+	github.com/signalfx/splunk-otel-collector/pkg/splunkta v0.167.0
 	github.com/spf13/cast v1.10.0
 	github.com/spf13/pflag v1.1.0
 	github.com/stretchr/testify v1.12.1
-	go.etcd.io/etcd/client/v2 v2.305.36
+	go.etcd.io/etcd/client/v2 v2.305.37
 	go.opentelemetry.io/collector/component/componentstatus v0.167.0
 	go.opentelemetry.io/collector/component/componenttest v0.167.0
 	go.opentelemetry.io/collector/config/configgrpc v1.73.0
@@ -83,7 +83,7 @@ require (
 	go.uber.org/goleak v1.3.0
 	go.uber.org/multierr v1.11.0
 	go.uber.org/zap v1.28.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/sys v0.51.0
 	gopkg.in/yaml.v2 v2.4.0
 )
 
@@ -186,7 +186,7 @@ require (
 	github.com/elastic/go-grok v0.3.1 // indirect
 	github.com/elastic/lunes v0.2.2 // indirect
 	github.com/elastic/proxy-connect-dialer-go v0.1.1 // indirect
-	github.com/envoyproxy/go-control-plane/envoy v1.40.0 // indirect
+	github.com/envoyproxy/go-control-plane/envoy v1.40.1-0.20261014170222-9c4befd3c419 // indirect
 	github.com/envoyproxy/protoc-gen-validate v1.3.3 // indirect
 	github.com/facebook/time v0.0.0-20240510113249-fa89cc575891 // indirect
 	github.com/facette/natsort v0.0.0-20181210072756-2cd4dd1e2dcb // indirect
@@ -483,7 +483,7 @@ require (
 	github.com/signalfx/signalfx-agent v1.0.1-0.20230222185249-54e5d1064c5b // indirect
 	github.com/snowflakedb/gosnowflake/v2 v2.3.0 // indirect
 	github.com/sony/gobreaker/v2 v2.4.0 // indirect
-	github.com/spiffe/go-spiffe/v2 v2.8.1 // indirect
+	github.com/spiffe/go-spiffe/v2 v2.8.2 // indirect
 	github.com/stackitcloud/stackit-sdk-go/core v0.27.1 // indirect
 	github.com/tg123/go-htpasswd v1.2.5 // indirect
 	github.com/thda/tds v0.1.7 // indirect
@@ -822,7 +822,7 @@ require (
 	golang.org/x/time v0.16.0 // indirect
 	gonum.org/v1/gonum v0.17.0 // indirect
 	google.golang.org/api v0.317.0 // indirect
-	google.golang.org/grpc v1.85.0
+	google.golang.org/grpc v1.86.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/go-playground/validator.v9 v9.31.0 // indirect
 	gopkg.in/inf.v0 v0.9.1 // indirect

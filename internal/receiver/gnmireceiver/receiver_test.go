@@ -37,6 +37,7 @@ import (
 	"go.opentelemetry.io/collector/consumer/consumertest"
 	"go.opentelemetry.io/collector/pdata/pmetric"
 	"go.opentelemetry.io/collector/receiver/receivertest"
+	conventions "go.opentelemetry.io/otel/semconv/v1.22.0"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 	"google.golang.org/grpc"
@@ -306,7 +307,7 @@ func TestReceiverSubscribesThroughGRPCTunnel(t *testing.T) {
 
 	allMetrics := sink.AllMetrics()
 	require.NotEmpty(t, allMetrics)
-	serverAddress, ok := allMetrics[0].ResourceMetrics().At(0).Resource().Attributes().Get("server.address")
+	serverAddress, ok := allMetrics[0].ResourceMetrics().At(0).Resource().Attributes().Get(string(conventions.ServerAddressKey))
 	require.True(t, ok)
 	assert.Equal(t, "router1", serverAddress.Str())
 }
@@ -508,20 +509,19 @@ func TestTunnelMultipleTargetsConcurrently(t *testing.T) {
 		return srvA.subscribeHit.Load() >= 1 && srvB.subscribeHit.Load() >= 1
 	}, 2*time.Second, 10*time.Millisecond)
 
-	require.Eventually(t, func() bool {
-		return sink.DataPointCount() > 0
-	}, 2*time.Second, 10*time.Millisecond)
-
 	seen := map[string]bool{}
-	for _, m := range sink.AllMetrics() {
-		for i := 0; i < m.ResourceMetrics().Len(); i++ {
-			addr, ok := m.ResourceMetrics().At(i).Resource().Attributes().Get("server.address")
-			if ok {
-				seen[addr.Str()] = true
+	require.Eventually(t, func() bool {
+		clear(seen)
+		for _, m := range sink.AllMetrics() {
+			rms := m.ResourceMetrics()
+			for i := 0; i < rms.Len(); i++ {
+				if addr, ok := rms.At(i).Resource().Attributes().Get(string(conventions.ServerAddressKey)); ok {
+					seen[addr.Str()] = true
+				}
 			}
 		}
-	}
-	assert.True(t, seen["routerA"] && seen["routerB"], "expected metrics from both concurrently-registered targets, got %v", seen)
+		return seen["routerA"] && seen["routerB"]
+	}, 10*time.Second, 10*time.Millisecond, "expected metrics from both concurrently-registered targets")
 }
 
 func TestTunnelTargetTypeConstantMatchesProto(t *testing.T) {
@@ -715,7 +715,7 @@ func TestReceiverServerIngestsGNMIReverseResponses(t *testing.T) {
 	require.Len(t, allMetrics, 2)
 	metrics := allMetrics[0].ResourceMetrics().At(0).ScopeMetrics().At(0).Metrics()
 	require.Equal(t, 2, metrics.Len())
-	serverAddress, ok := allMetrics[0].ResourceMetrics().At(0).Resource().Attributes().Get("server.address")
+	serverAddress, ok := allMetrics[0].ResourceMetrics().At(0).Resource().Attributes().Get(string(conventions.ServerAddressKey))
 	require.True(t, ok)
 	assert.Equal(t, "device-1", serverAddress.Str())
 	metric := metrics.At(0)

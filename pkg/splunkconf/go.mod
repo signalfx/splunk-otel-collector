@@ -1,6 +1,6 @@
 module github.com/signalfx/splunk-otel-collector/pkg/splunkconf
 
-go 1.26.12
+go 1.27.5
 
 require (
 	github.com/stretchr/testify v1.12.1

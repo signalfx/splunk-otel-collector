@@ -1,6 +1,6 @@
 module github.com/signalfx/splunk-otel-collector/examples/splunk-hec/logging
 
-go 1.26.12
+go 1.27.5
 
 require go.uber.org/zap v1.28.0
 

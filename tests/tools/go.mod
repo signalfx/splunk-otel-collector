@@ -1,6 +1,6 @@
 module github.com/signalfx/splunk-otel-collector/tests/tools
 
-go 1.26.12
+go 1.27.5
 
 require github.com/Songmu/gotesplit v0.3.1
 

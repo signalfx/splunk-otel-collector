@@ -42,7 +42,7 @@ require (
 	github.com/spf13/cast v1.10.0
 	github.com/spf13/pflag v1.1.0
 	github.com/stretchr/testify v1.12.1
-	go.etcd.io/etcd/client/v2 v2.305.36
+	go.etcd.io/etcd/client/v2 v2.305.37
 	go.opentelemetry.io/collector/component/componentstatus v0.167.0
 	go.opentelemetry.io/collector/component/componenttest v0.167.0
 	go.opentelemetry.io/collector/config/configgrpc v1.73.0

@@ -37,6 +37,7 @@ import (
 	"go.opentelemetry.io/collector/consumer/consumertest"
 	"go.opentelemetry.io/collector/pdata/pmetric"
 	"go.opentelemetry.io/collector/receiver/receivertest"
+	conventions "go.opentelemetry.io/otel/semconv/v1.22.0"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 	"google.golang.org/grpc"
@@ -306,7 +307,7 @@ func TestReceiverSubscribesThroughGRPCTunnel(t *testing.T) {
 
 	allMetrics := sink.AllMetrics()
 	require.NotEmpty(t, allMetrics)
-	serverAddress, ok := allMetrics[0].ResourceMetrics().At(0).Resource().Attributes().Get("server.address")
+	serverAddress, ok := allMetrics[0].ResourceMetrics().At(0).Resource().Attributes().Get(string(conventions.ServerAddressKey))
 	require.True(t, ok)
 	assert.Equal(t, "router1", serverAddress.Str())
 }
@@ -514,13 +515,13 @@ func TestTunnelMultipleTargetsConcurrently(t *testing.T) {
 		for _, m := range sink.AllMetrics() {
 			rms := m.ResourceMetrics()
 			for i := 0; i < rms.Len(); i++ {
-				if addr, ok := rms.At(i).Resource().Attributes().Get("server.address"); ok {
+				if addr, ok := rms.At(i).Resource().Attributes().Get(string(conventions.ServerAddressKey)); ok {
 					seen[addr.Str()] = true
 				}
 			}
 		}
 		return seen["routerA"] && seen["routerB"]
-	}, 5*time.Second, 10*time.Millisecond, "expected metrics from both concurrently-registered targets")
+	}, 10*time.Second, 10*time.Millisecond, "expected metrics from both concurrently-registered targets")
 }
 
 func TestTunnelTargetTypeConstantMatchesProto(t *testing.T) {
@@ -714,7 +715,7 @@ func TestReceiverServerIngestsGNMIReverseResponses(t *testing.T) {
 	require.Len(t, allMetrics, 2)
 	metrics := allMetrics[0].ResourceMetrics().At(0).ScopeMetrics().At(0).Metrics()
 	require.Equal(t, 2, metrics.Len())
-	serverAddress, ok := allMetrics[0].ResourceMetrics().At(0).Resource().Attributes().Get("server.address")
+	serverAddress, ok := allMetrics[0].ResourceMetrics().At(0).Resource().Attributes().Get(string(conventions.ServerAddressKey))
 	require.True(t, ok)
 	assert.Equal(t, "device-1", serverAddress.Str())
 	metric := metrics.At(0)

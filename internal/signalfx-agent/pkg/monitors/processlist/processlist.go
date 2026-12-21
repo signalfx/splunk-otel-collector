@@ -154,7 +154,8 @@ func (m *Monitor) encodeEventMessage(procs []*TopProcess, sampleInterval time.Du
 
 	return fmt.Sprintf(
 		"{\"t\":\"%s\",\"v\":\"%s\"}",
-		base64.StdEncoding.EncodeToString(compressedBytes.Bytes()), version), nil
+		base64.StdEncoding.EncodeToString(compressedBytes.Bytes()), version,
+	), nil
 }
 
 func (m *Monitor) encodeProcess(proc *TopProcess, sampleInterval time.Duration) string {

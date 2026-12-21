@@ -159,7 +159,8 @@ func TestGetPartitionsWin(t *testing.T) {
 				test.volumes.findNextVolumeMock,
 				test.volumes.findVolumeCloseMock,
 				test.volumes.getVolumePathsMock,
-				test.volumes.getFsNameAndFlagsMock)
+				test.volumes.getFsNameAndFlagsMock,
+			)
 
 			if !test.want.hasError {
 				require.NoError(t, err)

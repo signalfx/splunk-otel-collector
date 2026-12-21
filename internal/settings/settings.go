@@ -496,7 +496,8 @@ func setDefaultEnvVars(s *Settings) error {
 				s.envVarWarnings[TraceIngestURLEnvVar] = fmt.Sprintf(
 					"%q environment variable is deprecated and will not be set automatically in future"+
 						" releases. Please update your config to use %q or %q instead. ", TraceIngestURLEnvVar,
-					RealmEnvVar, IngestURLEnvVar)
+					RealmEnvVar, IngestURLEnvVar,
+				)
 			}
 			if e == ListenInterfaceEnvVar {
 				logInfo("set %q to %q", e, v)
@@ -701,7 +702,8 @@ func warnIfDeprecatedOTLPLinuxConfigUsed(paths []string) {
 			logWarn(
 				"Configuration file %s is deprecated and will be removed in a future release. "+
 					"Use --config=%s instead. If you need receivers to listen outside the container, set %s=0.0.0.0 when migrating.",
-				path, DefaultAgentConfigLinux, ListenInterfaceEnvVar)
+				path, DefaultAgentConfigLinux, ListenInterfaceEnvVar,
+			)
 			return
 		}
 	}
@@ -818,26 +820,26 @@ func logInfo(format string, v ...any) {
 	if isSplunkHomeDefined() {
 		format = "INFO " + format
 	}
-	log.Printf(format, v...)
+	log.Printf(format, v...) //nolint:gosec // format string comes from internal callers
 }
 
 func logWarn(format string, v ...any) {
 	if isSplunkHomeDefined() {
 		format = "WARN " + format
 	}
-	log.Printf(format, v...)
+	log.Printf(format, v...) //nolint:gosec // format string comes from internal callers
 }
 
 func logError(format string, v ...any) {
 	if isSplunkHomeDefined() {
 		format = "ERROR " + format
 	}
-	log.Printf(format, v...)
+	log.Printf(format, v...) //nolint:gosec // format string comes from internal callers
 }
 
 func logFatal(format string, v ...any) {
 	if isSplunkHomeDefined() {
 		format = "FATAL " + format
 	}
-	log.Fatalf(format, v...)
+	log.Fatalf(format, v...) //nolint:gosec // format string comes from internal callers
 }

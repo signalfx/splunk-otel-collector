@@ -203,7 +203,7 @@ func etcFromEnv(value string) string {
 	if value == "" || !filepath.IsAbs(value) {
 		return ""
 	}
-	if info, err := os.Stat(value); err != nil || !info.IsDir() {
+	if info, err := os.Stat(value); err != nil || !info.IsDir() { //nolint:gosec // path comes from a local CLI argument or config, not untrusted input
 		return ""
 	}
 	return filepath.Clean(value)
@@ -286,7 +286,7 @@ func appDisabled(appDir string) (bool, error) {
 	state, found := "", false
 	for _, layer := range []string{"default", "local"} {
 		path := filepath.Join(appDir, layer, "app.conf")
-		payload, err := os.ReadFile(path)
+		payload, err := os.ReadFile(path) //nolint:gosec // path comes from a local CLI argument or config, not untrusted input
 		if err != nil {
 			continue
 		}
@@ -312,7 +312,7 @@ func configDirs(etcDir, selectedApp, confName string) ([]string, error) {
 	skipDisabled := confName != "app.conf"
 	if selectedApp != "" {
 		appDir := filepath.Join(appsDir, selectedApp)
-		info, err := os.Stat(appDir)
+		info, err := os.Stat(appDir) //nolint:gosec // path comes from a local CLI argument or config, not untrusted input
 		if errors.Is(err, os.ErrNotExist) || err == nil && !info.IsDir() {
 			return nil, fmt.Errorf("application does not exist: %s", selectedApp)
 		}
@@ -369,7 +369,7 @@ func isDirSymlink(path string, entry os.DirEntry) bool {
 	if entry.Type()&os.ModeSymlink == 0 {
 		return false
 	}
-	info, err := os.Stat(path)
+	info, err := os.Stat(path) //nolint:gosec // path comes from a local CLI argument or config, not untrusted input
 	return err == nil && info.IsDir()
 }
 

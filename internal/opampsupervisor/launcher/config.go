@@ -276,21 +276,23 @@ func supervisorInputsFromArgs(args []string, env map[string]string) (supervisorI
 		arg := args[i]
 		switch arg {
 		case "--config":
-			if i+1 >= len(args) {
+			rest := args[i+1:]
+			if len(rest) == 0 {
 				return supervisorInputs{}, errors.New("missing value for --config")
 			}
-			path, err := normalizeLocalConfigPath(args[i+1])
+			path, err := normalizeLocalConfigPath(rest[0])
 			if err != nil {
 				return supervisorInputs{}, err
 			}
 			inputs.configFiles = append(inputs.configFiles, path)
 			i++
 		case "--feature-gates":
-			if i+1 >= len(args) {
+			rest := args[i+1:]
+			if len(rest) == 0 {
 				inputs.agentArgs = append(inputs.agentArgs, arg)
 				continue
 			}
-			if filtered, ok := filterFeatureGateValue(args[i+1]); ok {
+			if filtered, ok := filterFeatureGateValue(rest[0]); ok {
 				inputs.agentArgs = append(inputs.agentArgs, arg, filtered)
 			}
 			i++
@@ -528,7 +530,7 @@ func supervisorServerFromEnv(env map[string]string) (supervisorServer, error) {
 	}
 	return supervisorServer{
 		Endpoint: endpoint,
-		Headers: map[string]any{
+		Headers: map[string]any{ //nolint:gosec // env var placeholder, not a real credential
 			"X-SF-Token": "${SPLUNK_ACCESS_TOKEN}",
 		},
 	}, nil

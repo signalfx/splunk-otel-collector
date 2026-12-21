@@ -154,7 +154,7 @@ func (a *Adapter) writeWithRestore(path string, contents []byte, mode os.FileMod
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, contents, 0o600); err != nil {
+	if err := os.WriteFile(path, contents, 0o600); err != nil { //nolint:gosec // path comes from a local CLI argument or config, not untrusted input
 		return err
 	}
 	if err := os.Chmod(path, mode); err != nil {
@@ -164,7 +164,7 @@ func (a *Adapter) writeWithRestore(path string, contents []byte, mode os.FileMod
 	a.restores = append(a.restores, func() error {
 		switch {
 		case existed:
-			if err := os.WriteFile(path, original, info.Mode()); err != nil {
+			if err := os.WriteFile(path, original, info.Mode()); err != nil { //nolint:gosec // path comes from a local CLI argument or config, not untrusted input
 				return err
 			}
 			return os.Chmod(path, info.Mode())

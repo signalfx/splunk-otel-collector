@@ -36,7 +36,7 @@ func TestMap(t *testing.T) {
 			},
 		},
 		"Connection string": {
-			given: map[string]any{
+			given: map[string]any{ //nolint:gosec // test fixture / placeholder, not a real credential
 				"connectionString":  "host=db user=collector password=s3cr3t",
 				"connection_string": "postgres://u:p@db",
 				"maxConnections":    10,
@@ -168,7 +168,7 @@ func TestMap_OriginalNotMutated(t *testing.T) {
 }
 
 func TestMapAllowing(t *testing.T) {
-	given := map[string]any{
+	given := map[string]any{ //nolint:gosec // test fixture / placeholder, not a real credential
 		"type":        "http",
 		"host":        "localhost",
 		"port":        80,

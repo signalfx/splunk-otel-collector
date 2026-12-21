@@ -42,7 +42,7 @@ func uuidFromInt(n int) string {
 }
 
 func seed(inputsConf string) error {
-	f, err := os.OpenFile(inputsConf, os.O_APPEND|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(inputsConf, os.O_APPEND|os.O_WRONLY, 0o600) //nolint:gosec // path is a CLI argument of a local example tool
 	if err != nil {
 		return err
 	}

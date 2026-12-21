@@ -313,7 +313,7 @@ func caseConf(t *testing.T, casePath string) map[string]string {
 		if strings.HasSuffix(d.Name(), ".conf") {
 			confCount++
 		}
-		b, readErr := os.ReadFile(path)
+		b, readErr := os.ReadFile(path) //nolint:gosec // test-only walk over a temp directory
 		if readErr != nil {
 			return readErr
 		}

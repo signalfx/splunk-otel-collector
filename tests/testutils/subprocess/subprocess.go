@@ -302,7 +302,7 @@ func sendToStdIn(contents string, writer io.Writer) error {
 }
 
 func createCommand(execPath string, args, envVars []string) (*exec.Cmd, io.WriteCloser, io.ReadCloser) {
-	cmd := exec.Command(execPath, args...)
+	cmd := exec.Command(execPath, args...) //nolint:gosec // test helper runs a binary chosen by the test
 
 	var env []string
 	cmd.Env = append(append(env, os.Environ()...), envVars...)

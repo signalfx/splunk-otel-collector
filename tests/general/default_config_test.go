@@ -371,7 +371,6 @@ func TestDefaultAgentConfig(t *testing.T) {
 					"signalfx": map[string]any{
 						"access_token":       "[REDACTED]",
 						"api_url":            "https://api.not.real.observability.splunkcloud.com",
-						"correlation":        nil,
 						"ingest_url":         "https://ingest.not.real.observability.splunkcloud.com",
 						"sync_host_metadata": true,
 					},

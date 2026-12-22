@@ -3,16 +3,16 @@ resourceSpans:
         attributes:
             - key: splunk.distro.version
               value:
-                stringValue: 1.18.0
+                stringValue: 1.19.0
             - key: telemetry.distro.name
               value:
                 stringValue: splunk-otel-dotnet
             - key: telemetry.distro.version
               value:
-                stringValue: 1.18.0
+                stringValue: 1.19.0
             - key: service.instance.id
               value:
-                stringValue: a904fb0c-3268-4dfb-8699-99f181ad69c7
+                stringValue: 66e731e2-1a2c-44c8-b4ed-f98e8809e2f9
             - key: service.name
               value:
                 stringValue: Default Web Site/aspnetfxapp
@@ -24,13 +24,13 @@ resourceSpans:
                 stringValue: dotnet
             - key: telemetry.sdk.version
               value:
-                stringValue: 1.21.0
+                stringValue: 1.22.0
             - key: deployment.environment.name
               value:
                 stringValue: zc-iis-test
             - key: splunk.zc.method
               value:
-                stringValue: splunk-otel-dotnet-v1.18.0
+                stringValue: splunk-otel-dotnet-v1.19.0
             - key: os.type
               value:
                 stringValue: windows
@@ -48,7 +48,7 @@ resourceSpans:
                 stringValue: "6.3"
             - key: host.name
               value:
-                stringValue: 1448A0A5E570
+                stringValue: 9F8ABE9F30F5
             - key: host.id
               value:
                 stringValue: 42a735c9-a8e0-4ffb-955e-44f29eac2681
@@ -57,10 +57,10 @@ resourceSpans:
                 stringValue: DefaultAppPool
             - key: process.pid
               value:
-                intValue: "1864"
+                intValue: "1876"
             - key: process.creation.time
               value:
-                stringValue: "2026-09-28T18:17:04.7813388Z"
+                stringValue: "2026-12-22T13:30:37.4396341Z"
             - key: process.runtime.description
               value:
                 stringValue: .NET Framework 4.8.4775.0
@@ -75,7 +75,7 @@ resourceSpans:
         - schemaUrl: https://opentelemetry.io/schemas/1.45.0
           scope:
             name: OpenTelemetry.Instrumentation.AspNet
-            version: 1.21.0
+            version: 1.22.0
           spans:
             - attributes:
                 - key: http.request.method
@@ -104,12 +104,12 @@ resourceSpans:
                     intValue: "200"
                 - key: http.route
                   value:
-                    stringValue: api/values/{id}
-              endTimeUnixNano: "1790619437969278300"
-              flags: 257
+                    stringValue: api/Values/{id}
+              endTimeUnixNano: "1797946250839109700"
+              flags: 259
               kind: 2
-              name: GET api/values/{id}
-              spanId: 5993d5279c080ca6
-              startTimeUnixNano: "1790619437482853300"
+              name: GET api/Values/{id}
+              spanId: 58113d749c5e1df4
+              startTimeUnixNano: "1797946250372934700"
               status: {}
-              traceId: f73318c257ecf7339d807e0180f21053
+              traceId: f6a0ab77399f72f6fc34973c6900203d

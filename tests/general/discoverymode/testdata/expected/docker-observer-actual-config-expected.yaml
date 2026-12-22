@@ -42,7 +42,7 @@ service:
       processors: [filter]
   telemetry:
     metrics:
-      level: none
+      level: None
     resource:
       attributes:
         - name: splunk_autodiscovery

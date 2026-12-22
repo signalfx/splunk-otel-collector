@@ -40,7 +40,7 @@ service:
         - name: splunk_autodiscovery
           value: "true"
     metrics:
-      level: normal
+      level: Normal
       readers:
         - pull:
             exporter:

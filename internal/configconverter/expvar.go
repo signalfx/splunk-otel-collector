@@ -24,10 +24,17 @@ import (
 	"go.opentelemetry.io/collector/component"
 	"go.opentelemetry.io/collector/confmap"
 	"go.opentelemetry.io/collector/otelcol"
+	"go.opentelemetry.io/collector/service"
+	"go.opentelemetry.io/collector/service/telemetry"
 	"gopkg.in/yaml.v2"
 )
 
-const effectiveConfigVar = "splunk.config.effective"
+const (
+	effectiveConfigVar = "splunk.config.effective"
+	omittedValue       = "[OMITTED]"
+)
+
+var receiverCreatorType = component.MustNewType("receiver_creator")
 
 var _ confmap.Converter = (*ExpvarConverter)(nil)
 
@@ -107,8 +114,9 @@ func redactedYAML(factories func() (otelcol.Factories, error), config map[string
 	if err != nil {
 		return "", err
 	}
-	if service := conf.Get("service"); service != nil {
-		typed["service"] = service
+	err = unmarshalService(conf, components.Telemetry, typed)
+	if err != nil {
+		return "", err
 	}
 
 	redacted := confmap.New()
@@ -117,12 +125,55 @@ func redactedYAML(factories func() (otelcol.Factories, error), config map[string
 		return "", fmt.Errorf("failed to marshal redacted config: %w", err)
 	}
 
-	out, err := yaml.Marshal(redacted.ToStringMap())
+	result := redacted.ToStringMap()
+	addOmittedTemplates(conf, result)
+
+	out, err := yaml.Marshal(result)
 	if err != nil {
 		return "", fmt.Errorf("failed to encode config as yaml: %w", err)
 	}
 
 	return string(out), nil
+}
+
+func addOmittedTemplates(conf *confmap.Conf, result map[string]any) {
+	receivers, _ := result["receivers"].(map[string]any)
+	for name, cfg := range receivers {
+		id := component.ID{}
+		if id.UnmarshalText([]byte(name)) != nil || id.Type() != receiverCreatorType {
+			continue
+		}
+		templates, ok := conf.Get("receivers::" + name + "::receivers").(map[string]any)
+		if !ok || len(templates) == 0 {
+			continue
+		}
+		omitted := make(map[string]any, len(templates))
+		for templateID := range templates {
+			omitted[templateID] = map[string]any{"config": omittedValue}
+		}
+		cfgMap, ok := cfg.(map[string]any)
+		if !ok {
+			cfgMap = make(map[string]any)
+			receivers[name] = cfgMap
+		}
+		cfgMap["receivers"] = omitted
+	}
+}
+
+func unmarshalService(conf *confmap.Conf, telemetryFactory telemetry.Factory, out map[string]any) error {
+	if !conf.IsSet("service") {
+		return nil
+	}
+	section, err := conf.Sub("service")
+	if err != nil {
+		return fmt.Errorf("failed to read \"service\": %w", err)
+	}
+	cfg := service.Config{Telemetry: telemetryFactory.CreateDefaultConfig()}
+	if err = section.Unmarshal(&cfg); err != nil {
+		return fmt.Errorf("failed to unmarshal \"service\": %w", err)
+	}
+	out["service"] = cfg
+	return nil
 }
 
 func unmarshalComponents[F configFactory](conf *confmap.Conf, key string, factories map[component.Type]F, out map[string]any) error {

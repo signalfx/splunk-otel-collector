@@ -25,6 +25,7 @@ import (
 	"testing"
 
 	"github.com/open-telemetry/opentelemetry-collector-contrib/extension/headerssetterextension"
+	"github.com/open-telemetry/opentelemetry-collector-contrib/receiver/receivercreator"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/collector/confmap"
@@ -339,6 +340,72 @@ func TestRedactedYAML_HeadersSetterRedacted(t *testing.T) {
 	assert.Contains(t, out, "[REDACTED]")
 }
 
+func TestRedactedYAML_ServiceTelemetryHeadersRedacted(t *testing.T) {
+	config := map[string]any{
+		"service": map[string]any{
+			"telemetry": map[string]any{
+				"metrics": map[string]any{
+					"level": "detailed",
+					"readers": []any{
+						map[string]any{
+							"periodic": map[string]any{
+								"exporter": map[string]any{
+									"otlp": map[string]any{
+										"protocol": "http/protobuf",
+										"endpoint": "https://ingest.example.com",
+										"headers": []any{
+											map[string]any{"name": "X-SF-TOKEN", "value": "SHOULD_NOT_BE_VISIBLE"},
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	out, err := redactedYAML(testFactories(t), config)
+	require.NoError(t, err)
+	assert.NotContains(t, out, "SHOULD_NOT_BE_VISIBLE")
+	assert.Contains(t, out, "X-SF-TOKEN")
+	assert.Contains(t, out, "https://ingest.example.com")
+}
+
+func TestRedactedYAML_ReceiverCreatorTemplatesOmitted(t *testing.T) {
+	config := map[string]any{
+		"receivers": map[string]any{
+			"receiver_creator/1": map[string]any{
+				"watch_observers": []any{"host_observer"},
+				"receivers": map[string]any{
+					"redis/1": map[string]any{
+						"rule":   `type == "port" && port == 6379`,
+						"config": map[string]any{"password": "SHOULD_NOT_BE_VISIBLE"},
+					},
+					"smartagent/postgresql": map[string]any{
+						"rule":   `type == "port" && port == 5432`,
+						"config": map[string]any{"connectionString": "postgres://u:SHOULD_NOT_BE_VISIBLE@h"},
+					},
+				},
+			},
+		},
+	}
+
+	out, err := redactedYAML(testFactories(t), config)
+	require.NoError(t, err)
+	assert.NotContains(t, out, "SHOULD_NOT_BE_VISIBLE")
+	assert.Contains(t, out, "watch_observers")
+
+	var got map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(out), &got))
+	templates := got["receivers"].(map[any]any)["receiver_creator/1"].(map[any]any)["receivers"]
+	assert.Equal(t, map[any]any{
+		"redis/1":               map[any]any{"config": "[OMITTED]"},
+		"smartagent/postgresql": map[any]any{"config": "[OMITTED]"},
+	}, templates)
+}
+
 func TestRedactedYAML_DollarSignsPreserved(t *testing.T) {
 	// Values arrive already expanded, so `$${env:HOME}` in the user config is the literal `${env:HOME}` here.
 	tests := map[string]string{
@@ -417,7 +484,7 @@ func testFactories(t *testing.T) func() (otelcol.Factories, error) {
 	t.Helper()
 	exporters, err := otelcol.MakeFactoryMap[exporter.Factory](otlpexporter.NewFactory())
 	require.NoError(t, err)
-	receivers, err := otelcol.MakeFactoryMap[receiver.Factory](otlpreceiver.NewFactory())
+	receivers, err := otelcol.MakeFactoryMap[receiver.Factory](otlpreceiver.NewFactory(), receivercreator.NewFactory())
 	require.NoError(t, err)
 	extensions, err := otelcol.MakeFactoryMap[extension.Factory](headerssetterextension.NewFactory())
 	require.NoError(t, err)

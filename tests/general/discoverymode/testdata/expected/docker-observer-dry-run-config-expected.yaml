@@ -12,10 +12,8 @@ exporters:
       insecure: true
 processors:
   filter:
-    metrics:
-      include:
-        match_type: strict
-        metric_names: [prometheus_tsdb_exemplar_exemplars_in_storage]
+    metric_conditions:
+      - metric.name != "prometheus_tsdb_exemplar_exemplars_in_storage"
 receivers:
   discovery/docker_observer:
     embed_receiver_config: true

@@ -1,3 +1,4 @@
+github_project: signalfx/splunk-otel-collector
 type: gnmi
 display_name: gNMI Receiver
 

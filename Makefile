@@ -33,6 +33,7 @@ BUILD_X2=-X $(BUILD_INFO_IMPORT_PATH_CORE).Version=$(VERSION)
 BUILD_INFO=-ldflags "${BUILD_X1} ${BUILD_X2}"
 BUILD_INFO_TESTS=-ldflags "-X $(BUILD_INFO_IMPORT_PATH_TESTS).Version=$(VERSION)"
 CGO_ENABLED?=0
+BASELINE?=false
 
 # This directory is used in tests hold code coverage results.
 # It's mounted on docker containers which then write code coverage
@@ -243,7 +244,9 @@ test-all:
 .PHONY: install-tools
 install-tools:
 	cd ./internal/tools && go install github.com/client9/misspell/cmd/misspell
-	cd ./internal/tools && go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint
+	cd ./internal/tools && \
+		lint_version=$$(go list -m -f '{{.Version}}' github.com/golangci/golangci-lint/v2) && \
+		go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@"$$lint_version"
 	cd ./internal/tools && go install github.com/google/addlicense
 	cd ./internal/tools && go install github.com/jstemmer/go-junit-report
 	cd ./internal/tools && go install go.opentelemetry.io/collector/cmd/mdatagen
@@ -262,6 +265,9 @@ generate-metrics:
 
 .PHONY: otelcol
 otelcol:
+ifeq ($(BASELINE), true)
+	GO111MODULE=on CGO_ENABLED=$(CGO_ENABLED) go build -tags=baseline -trimpath -o ./bin/otelcol_baseline_$(GOOS)_$(GOARCH)$(if $(filter windows,$(GOOS)),.exe) $(BUILD_INFO) ./cmd/otelcol
+else
 	go generate ./...
 ifeq ($(COVER_TESTING), true)
 	GO111MODULE=on CGO_ENABLED=$(CGO_ENABLED) go build $(COVER_OPTS) -trimpath -o ./bin/otelcol_$(GOOS)_$(GOARCH)$(EXTENSION) $(BUILD_INFO) ./cmd/otelcol
@@ -272,6 +278,7 @@ ifeq ($(OS), Windows_NT)
 	$(LINK_CMD) .\bin\otelcol$(EXTENSION) .\bin\otelcol_$(GOOS)_$(GOARCH)$(EXTENSION)
 else
 	$(LINK_CMD) otelcol_$(GOOS)_$(GOARCH)$(EXTENSION) ./bin/otelcol$(EXTENSION)
+endif
 endif
 
 .PHONY: otelcollauncher
@@ -455,11 +462,32 @@ prepare-release:
 		echo "Error: VERSION is required. Usage: make prepare-release VERSION=v0.132.0"; \
 		exit 1; \
 	fi
+# multimod requires a clean tree, so fail before it starts.
+	@if [ -n "$$(git status --porcelain)" ]; then \
+		echo "Error: working tree must be clean before preparing a release." >&2; \
+		git status --short; \
+		exit 1; \
+	fi
 	@echo "Preparing release $(VERSION) for module set $(MODSET)..."
 	awk -v set="$(MODSET)" -v ver="$(VERSION)" \
 		'$$0 ~ "^  " set ":" {inset=1} inset && /^    version:/ {sub(/version:.*/, "version: " ver); inset=0} {print}' \
-		versions.yaml > versions.yaml.tmp && mv versions.yaml.tmp versions.yaml
-	git add versions.yaml && git commit -m "Prepare $(MODSET) $(VERSION)"
-	@$(MAKE) multimod-prerelease
-	@$(MAKE) chlog-update
+		versions.yaml > versions.yaml.tmp
+# Avoid a versions.yaml commit when the requested version is already set.
+	@if ! cmp -s versions.yaml.tmp versions.yaml; then \
+		mv versions.yaml.tmp versions.yaml; \
+		git add versions.yaml && git commit -m "Prepare $(MODSET) $(VERSION)"; \
+	else \
+		rm -f versions.yaml.tmp; \
+		echo "versions.yaml already targets $(VERSION); continuing preparation."; \
+	fi
+# multimod allows empty commits. Remove its commit when it leaves the tracked
+# tree unchanged, so rerunning this make target doesn't add empty commits.
+	@before=$$(git rev-parse HEAD); \
+		$(MAKE) multimod-prerelease || exit $$?; \
+		after=$$(git rev-parse HEAD); \
+		if [ "$$before" != "$$after" ] && \
+			[ "$$(git rev-parse "$$before^{tree}")" = "$$(git rev-parse "$$after^{tree}")" ]; then \
+			git reset --mixed "$$before" || exit $$?; \
+			echo "No module version changes; removed empty multimod commit."; \
+		fi
 	@./.github/workflows/scripts/prepare-changelog.sh $(VERSION)

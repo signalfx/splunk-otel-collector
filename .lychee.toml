@@ -35,6 +35,7 @@ exclude = [
     "https://www.splunk.com/en_us/products/splunk-cloud-platform.html", # Failing with 403 Forbidden
     "https://www.splunk.com/en_us/form/contributions.html", # Failing with 403 Forbidden
     "https://www.splunk.com/en_us/products/observability.html", # Failing with 403 Forbidden
+    '^https://www\.splunk\.com/en_us/products/(?:apm-application-performance-monitoring|infrastructure-monitoring|platform)\.html$', # Returns 403 to the CI link checker
     "https://v1-32.docs.kubernetes.io/docs/concepts/storage/volumes/#gcepersistentdisk", # Historical changelog link; versioned docs host fails TLS in CI
     "https://v1-32.docs.kubernetes.io/docs/concepts/storage/volumes/#awselasticblockstore", # Historical changelog link; versioned docs host fails TLS in CI
     "https://v1-32.docs.kubernetes.io/docs/concepts/storage/volumes/#glusterfs", # Historical changelog link; versioned docs host fails TLS in CI

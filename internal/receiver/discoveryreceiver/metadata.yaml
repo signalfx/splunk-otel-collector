@@ -1,4 +1,6 @@
+github_project: signalfx/splunk-otel-collector
 type: discovery
+display_name: Discovery Receiver
 
 status:
   class: receiver

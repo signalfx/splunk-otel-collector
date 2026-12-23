@@ -168,10 +168,6 @@ func (collector *CollectorProcess) Shutdown() error {
 	return collector.Process.Shutdown(context.Background())
 }
 
-func (collector *CollectorProcess) InitialConfig(tb testing.TB) map[string]any {
-	return requestConfig(tb, "http://localhost:55679/debug/expvarz", "initial")
-}
-
 func (collector *CollectorProcess) EffectiveConfig(tb testing.TB) map[string]any {
 	return requestConfig(tb, "http://localhost:55679/debug/expvarz", "effective")
 }

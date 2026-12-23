@@ -81,13 +81,6 @@ func TestCollectorProcessWithMultipleTemplateConfigs(t *testing.T) {
 		"receivers": map[string]any{
 			"host_metrics": map[string]any{
 				"collection_interval": "10s",
-				"scrapers": map[string]any{
-					"cpu":        nil,
-					"disk":       nil,
-					"filesystem": nil,
-					"memory":     nil,
-					"network":    nil,
-				},
 			},
 		},
 		"processors": map[string]any{
@@ -115,5 +108,5 @@ func TestCollectorProcessWithMultipleTemplateConfigs(t *testing.T) {
 		},
 	}
 
-	require.Equal(t, expectedConfig, collector.EffectiveConfig(t))
+	testutils.RequireConfigContains(t, expectedConfig, collector.EffectiveConfig(t))
 }

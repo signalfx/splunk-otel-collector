@@ -14,7 +14,8 @@ exporters:
 processors:
   filter:
     metric_conditions:
-      - metric.name != "otelcol_process_uptime"
+      - conditions:
+          - metric.name != "otelcol_process_uptime"
 receivers:
   discovery/host_observer:
     watch_observers: [host_observer]
@@ -40,7 +41,7 @@ service:
         - name: splunk_autodiscovery
           value: "true"
     metrics:
-      level: normal
+      level: Normal
       readers:
         - pull:
             exporter:

@@ -22,9 +22,13 @@ import (
 	"expvar"
 	"log"
 	"os"
+	"strings"
 	"testing"
 
+	"github.com/open-telemetry/opentelemetry-collector-contrib/exporter/kafkaexporter"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/extension/headerssetterextension"
+	"github.com/open-telemetry/opentelemetry-collector-contrib/receiver/kafkametricsreceiver"
+	"github.com/open-telemetry/opentelemetry-collector-contrib/receiver/kafkareceiver"
 	"github.com/open-telemetry/opentelemetry-collector-contrib/receiver/receivercreator"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,6 +41,8 @@ import (
 	"go.opentelemetry.io/collector/receiver/otlpreceiver"
 	"go.opentelemetry.io/collector/service/telemetry/otelconftelemetry"
 	"gopkg.in/yaml.v2"
+
+	"github.com/signalfx/splunk-otel-collector/pkg/splunkta/exporter/splunktahecout"
 )
 
 func TestGetExpvarConverter(t *testing.T) {
@@ -406,6 +412,35 @@ func TestRedactedYAML_ReceiverCreatorTemplatesOmitted(t *testing.T) {
 	}, templates)
 }
 
+func TestRedactedYAML_PlainSecretsRedacted(t *testing.T) {
+	const secret = "SHOULD_NOT_BE_VISIBLE"
+	kafkaSASL := func() map[string]any {
+		return map[string]any{"auth": map[string]any{"sasl": map[string]any{"mechanism": "PLAIN", "username": "u", "password": secret}}}
+	}
+	kafkaKerberos := func() map[string]any {
+		return map[string]any{"auth": map[string]any{"kerberos": map[string]any{"service_name": "kafka", "password": secret}}}
+	}
+	config := map[string]any{
+		"receivers": map[string]any{
+			"kafka":           kafkaSASL(),
+			"kafka/kerberos":  kafkaKerberos(),
+			"kafkametrics":    kafkaSASL(),
+			"kafkametrics/kr": kafkaKerberos(),
+		},
+		"exporters": map[string]any{
+			"kafka":             kafkaSASL(),
+			"kafka/kerberos":    kafkaKerberos(),
+			"splunk_ta_hec_out": map[string]any{"endpoint": "https://hec.example.com", "token": secret},
+		},
+	}
+
+	out, err := redactedYAML(testFactories(t), config)
+	require.NoError(t, err)
+	assert.NotContains(t, out, secret)
+	assert.Equal(t, 7, strings.Count(out, "[REDACTED]"))
+	assert.Contains(t, out, "https://hec.example.com")
+}
+
 func TestRedactedYAML_DollarSignsPreserved(t *testing.T) {
 	// Values arrive already expanded, so `$${env:HOME}` in the user config is the literal `${env:HOME}` here.
 	tests := map[string]string{
@@ -482,9 +517,9 @@ func publishedEffectiveConfig(t *testing.T) string {
 
 func testFactories(t *testing.T) func() (otelcol.Factories, error) {
 	t.Helper()
-	exporters, err := otelcol.MakeFactoryMap[exporter.Factory](otlpexporter.NewFactory())
+	exporters, err := otelcol.MakeFactoryMap[exporter.Factory](otlpexporter.NewFactory(), kafkaexporter.NewFactory(), splunktahecout.NewFactory())
 	require.NoError(t, err)
-	receivers, err := otelcol.MakeFactoryMap[receiver.Factory](otlpreceiver.NewFactory(), receivercreator.NewFactory())
+	receivers, err := otelcol.MakeFactoryMap[receiver.Factory](otlpreceiver.NewFactory(), receivercreator.NewFactory(), kafkareceiver.NewFactory(), kafkametricsreceiver.NewFactory())
 	require.NoError(t, err)
 	extensions, err := otelcol.MakeFactoryMap[extension.Factory](headerssetterextension.NewFactory())
 	require.NoError(t, err)

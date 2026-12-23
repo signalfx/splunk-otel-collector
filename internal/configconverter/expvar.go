@@ -32,6 +32,7 @@ import (
 const (
 	effectiveConfigVar = "splunk.config.effective"
 	omittedValue       = "[OMITTED]"
+	redactedValue      = "[REDACTED]"
 )
 
 var receiverCreatorType = component.MustNewType("receiver_creator")
@@ -127,6 +128,7 @@ func redactedYAML(factories func() (otelcol.Factories, error), config map[string
 
 	result := redacted.ToStringMap()
 	addOmittedTemplates(conf, result)
+	redactPlainSecrets(result)
 
 	out, err := yaml.Marshal(result)
 	if err != nil {
@@ -134,6 +136,54 @@ func redactedYAML(factories func() (otelcol.Factories, error), config map[string
 	}
 
 	return string(out), nil
+}
+
+// plainSecretPaths lists secrets that are plain strings in their component configs, so typed marshaling can't redact them.
+// The Kafka ones can be dropped once https://github.com/open-telemetry/opentelemetry-collector-contrib/issues/53896 is fixed.
+var plainSecretPaths = map[string]map[string][][]string{
+	"receivers": {
+		"kafka":        kafkaPasswordPaths,
+		"kafkametrics": kafkaPasswordPaths,
+	},
+	"exporters": {
+		"kafka":             kafkaPasswordPaths,
+		"splunk_ta_hec_out": {{"token"}},
+	},
+}
+
+var kafkaPasswordPaths = [][]string{
+	{"auth", "sasl", "password"},
+	{"auth", "kerberos", "password"},
+}
+
+// redactPlainSecrets replaces the values at plainSecretPaths with a redaction marker.
+func redactPlainSecrets(result map[string]any) {
+	for section, byType := range plainSecretPaths {
+		components, _ := result[section].(map[string]any)
+		for name, cfg := range components {
+			id := component.ID{}
+			if id.UnmarshalText([]byte(name)) != nil {
+				continue
+			}
+			for _, path := range byType[id.Type().String()] {
+				redactPath(cfg, path)
+			}
+		}
+	}
+}
+
+func redactPath(node any, path []string) {
+	m, ok := node.(map[string]any)
+	if !ok {
+		return
+	}
+	if len(path) == 1 {
+		if v, ok := m[path[0]].(string); ok && v != "" {
+			m[path[0]] = redactedValue
+		}
+		return
+	}
+	redactPath(m[path[0]], path[1:])
 }
 
 func addOmittedTemplates(conf *confmap.Conf, result map[string]any) {

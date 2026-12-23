@@ -1,0 +1,15 @@
+type: etw
+display_name: Event Tracing for Windows Receiver
+description: Collects live Event Tracing for Windows records as OpenTelemetry logs.
+
+status:
+  class: receiver
+  stability:
+    development: [logs]
+  distributions: [splunk]
+  codeowners:
+    active: []
+
+tests:
+  skip_lifecycle: true
+  skip_shutdown: true

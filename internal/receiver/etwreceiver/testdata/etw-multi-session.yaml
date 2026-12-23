@@ -1,0 +1,26 @@
+receivers:
+  etw/process:
+    session_name: OtelCollectorETW-Process
+    providers:
+      - guid: 22fb2cd6-0e7b-422b-a0c7-2fad1fd0e716
+        level: information
+  etw/powershell:
+    session_name: OtelCollectorETW-PowerShell
+    session:
+      on_conflict: fail
+    providers:
+      - guid: a0c1853b-5c40-4b15-8766-3cf1c58f985a
+        level: verbose
+exporters:
+  debug/process:
+    verbosity: detailed
+  debug/powershell:
+    verbosity: detailed
+service:
+  pipelines:
+    logs/process:
+      receivers: [etw/process]
+      exporters: [debug/process]
+    logs/powershell:
+      receivers: [etw/powershell]
+      exporters: [debug/powershell]

@@ -1,0 +1,4 @@
+change_type: new_component
+component: receiver/etw
+note: Add an opt-in Windows Event Tracing (ETW) logs receiver.
+issues: [8589]

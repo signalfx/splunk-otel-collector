@@ -40,8 +40,7 @@ func NewFactory() receiver.Factory {
 		component.MustNewType(typeStr),
 		createDefaultConfig,
 		receiver.WithLogs(createLogsReceiver, component.StabilityLevelDevelopment),
-		receiver.WithMetrics(createMetricsReceiver, component.StabilityLevelDevelopment),
-	)
+		receiver.WithMetrics(createMetricsReceiver, component.StabilityLevelDevelopment))
 }
 
 func createDefaultConfig() component.Config {

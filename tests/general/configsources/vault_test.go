@@ -40,8 +40,7 @@ func TestBasicSecretAccess(t *testing.T) {
 			"VAULT_DEV_ROOT_TOKEN_ID": "token",
 			"VAULT_TOKEN":             "token",
 			"VAULT_ADDR":              "http://0.0.0.0:8200",
-		},
-	).WillWaitForLogs("Development mode should NOT be used in production installations!")
+		}).WillWaitForLogs("Development mode should NOT be used in production installations!")
 
 	if !testutils.CollectorImageIsSet() {
 		// otelcol subprocess needs vault to be exposed and resolvable

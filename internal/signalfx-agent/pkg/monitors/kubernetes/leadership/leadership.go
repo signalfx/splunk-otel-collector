@@ -93,8 +93,7 @@ func startLeaderElection(v1Client corev1.CoreV1Interface, coordinationClient coo
 			Identity: nodeName,
 			// client-go can't make anything simple
 			EventRecorder: &record.FakeRecorder{},
-		},
-	)
+		})
 	if err != nil {
 		return err
 	}

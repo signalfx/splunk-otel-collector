@@ -100,8 +100,7 @@ func CreateRestConfig(apiConf *APIConfig) (*rest.Config, error) {
 			loadingRules := clientcmd.NewDefaultClientConfigLoadingRules()
 			configOverrides := &clientcmd.ConfigOverrides{}
 			authConf, err = clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-				loadingRules, configOverrides,
-			).ClientConfig()
+				loadingRules, configOverrides).ClientConfig()
 			if err != nil {
 				return nil, err
 			}

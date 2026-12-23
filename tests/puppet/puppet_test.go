@@ -72,9 +72,7 @@ func manifest(lines ...string) string {
 }
 `, d.Token, d.Realm, strings.Join(lines, ",\n    "))
 }
-
 func env(t *testing.T, c *d.Container) { t.Helper(); d.EnvFile(t, c, d.APIURL, d.IngestURL, d.Token) }
-
 func TestDefault(t *testing.T) {
 	if os.Getenv("DEPLOYMENT_TEST_GROUP") == "instrumentation" {
 		t.Skip("base cases run in base matrix")

@@ -148,8 +148,7 @@ func (s *tunnelServer) newClient(t tunnel.Target) *gnmiClient {
 	dialTunnelOption := configgrpc.WithGrpcDialOption(grpc.WithContextDialer(
 		func(dialCtx context.Context, _ string) (net.Conn, error) {
 			return tunnel.ServerConn(dialCtx, s.ts, &tunnel.Target{ID: t.ID, Type: t.Type})
-		},
-	))
+		}))
 
 	return newGNMIClient(t.ID, &target, s.host, s.settings, s.consumer, parser, dialTunnelOption)
 }

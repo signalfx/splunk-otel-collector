@@ -496,8 +496,7 @@ func setDefaultEnvVars(s *Settings) error {
 				s.envVarWarnings[TraceIngestURLEnvVar] = fmt.Sprintf(
 					"%q environment variable is deprecated and will not be set automatically in future"+
 						" releases. Please update your config to use %q or %q instead. ", TraceIngestURLEnvVar,
-					RealmEnvVar, IngestURLEnvVar,
-				)
+					RealmEnvVar, IngestURLEnvVar)
 			}
 			if e == ListenInterfaceEnvVar {
 				logInfo("set %q to %q", e, v)
@@ -702,8 +701,7 @@ func warnIfDeprecatedOTLPLinuxConfigUsed(paths []string) {
 			logWarn(
 				"Configuration file %s is deprecated and will be removed in a future release. "+
 					"Use --config=%s instead. If you need receivers to listen outside the container, set %s=0.0.0.0 when migrating.",
-				path, DefaultAgentConfigLinux, ListenInterfaceEnvVar,
-			)
+				path, DefaultAgentConfigLinux, ListenInterfaceEnvVar)
 			return
 		}
 	}

@@ -627,8 +627,7 @@ func verifyZeroConfigResourceAttributes(t *testing.T, expectedCount int, expecte
 func requireNoPendingFileOperations(t *testing.T) {
 	// Check for pending file rename operations
 	pendingFileRenameKey, err := registry.OpenKey(
-		registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Control\Session Manager`, registry.QUERY_VALUE,
-	)
+		registry.LOCAL_MACHINE, `SYSTEM\CurrentControlSet\Control\Session Manager`, registry.QUERY_VALUE)
 	require.NoError(t, err)
 	defer pendingFileRenameKey.Close()
 	pendingFileRenameEntries, _, err := pendingFileRenameKey.GetStringsValue("PendingFileRenameOperations")

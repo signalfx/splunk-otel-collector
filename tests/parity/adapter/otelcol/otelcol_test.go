@@ -15,12 +15,13 @@
 package otelcol
 
 import (
-	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/signalfx/splunk-otel-collector/tests/parity"
 )
@@ -28,36 +29,27 @@ import (
 var _ parity.Adapter = (*Adapter)(nil)
 
 func TestNew(t *testing.T) {
-	if got := New("/some/bin/otelcol").InstallDir(); got != filepath.Dir("/some/bin/otelcol") {
-		t.Errorf("explicit bin InstallDir = %q", got)
-	}
+	assert.Equal(t, filepath.Dir("/some/bin/otelcol"), New("/some/bin/otelcol").InstallDir())
 
 	t.Setenv(EnvBin, "/env/otelcol")
-	if got := New(""); got.bin != "/env/otelcol" {
-		t.Errorf("env bin = %q", got.bin)
-	}
+	assert.Equal(t, "/env/otelcol", New("").bin)
 
 	os.Unsetenv(EnvBin)
-	if got := New(""); got.bin != DefaultBin {
-		t.Errorf("default bin = %q, want %q", got.bin, DefaultBin)
-	}
+	want := parity.ExecutableName(DefaultBin)
+	assert.Equal(t, want, New("").bin)
 }
 
 func TestName(t *testing.T) {
-	if got := New("x").Name(); got != "otelcol" {
-		t.Errorf("Name = %q", got)
-	}
+	assert.Equal(t, "otelcol", New("x").Name())
 }
 
 func TestPrepareNoSources(t *testing.T) {
 	// Neither a yaml nor a .conf tree is an error.
-	if err := New("bin").Prepare(t.TempDir(), nil); err == nil {
-		t.Error("expected error when no config source resolves")
-	}
+	err := New("bin").Prepare(t.TempDir(), nil)
+	require.Error(t, err, "expected error when no config source resolves")
 	// A staged file that is not on disk is an error.
-	if err := New("bin").Prepare(t.TempDir(), []string{"inputs.conf"}); err == nil {
-		t.Error("expected error for missing config dir")
-	}
+	err = New("bin").Prepare(t.TempDir(), []string{"inputs.conf"})
+	require.Error(t, err, "expected error for missing config dir")
 }
 
 // TestPrepareMultipleConfigs covers the core behavior: every *.yaml/*.yml file
@@ -65,28 +57,20 @@ func TestPrepareNoSources(t *testing.T) {
 func TestPrepareMultipleConfigs(t *testing.T) {
 	dir := t.TempDir()
 	for _, f := range []string{ConfigFile, "override.yml", "notes.txt"} {
-		if err := os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o600))
 	}
 
 	a := New("bin")
-	if err := a.Prepare(dir, []string{ConfigFile, "override.yml", "notes.txt"}); err != nil {
-		t.Fatalf("Prepare: %v", err)
-	}
+	require.NoError(t, a.Prepare(dir, []string{ConfigFile, "override.yml", "notes.txt"}))
 
 	want := []string{
 		"--config", filepath.Join(dir, ConfigFile), // config.yaml sorts before override.yml
 		"--config", filepath.Join(dir, "override.yml"),
 	}
 	got := a.args()
-	if len(got) != len(want) {
-		t.Fatalf("args = %v, want %v", got, want)
-	}
+	require.Len(t, got, len(want))
 	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("args[%d] = %q, want %q", i, got[i], want[i])
-		}
+		assert.Equal(t, want[i], got[i])
 	}
 }
 
@@ -95,44 +79,31 @@ func TestPrepareMultipleConfigs(t *testing.T) {
 // usable on Windows too.
 func TestPrepareConfDrivenCase(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "inputs.conf"), []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "inputs.conf"), []byte("x"), 0o600))
 
 	a := New("bin")
-	if err := a.Prepare(dir, []string{"inputs.conf"}); err != nil {
-		t.Fatalf("Prepare: %v", err)
-	}
+	require.NoError(t, a.Prepare(dir, []string{"inputs.conf"}))
 
 	want := "splunkconf://" + filepath.ToSlash(filepath.Join(dir, splunkHomeDir, "etc"))
-	if got := a.configs; len(got) != 1 || got[0] != want {
-		t.Errorf("configs = %v, want [%q]", got, want)
-	}
+	require.Len(t, a.configs, 1)
+	assert.Equal(t, want, a.configs[0])
 }
 
 // TestFeatureGates: enabled gates follow the --config flags as a single
 // comma-separated flag, each prefixed with +.
 func TestFeatureGates(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, ConfigFile), []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ConfigFile), []byte("x"), 0o600))
 	a := New("bin").EnableFeatureGates("enableTARunner", "other")
-	if err := a.Prepare(dir, []string{ConfigFile}); err != nil {
-		t.Fatalf("Prepare: %v", err)
-	}
+	require.NoError(t, a.Prepare(dir, []string{ConfigFile}))
 	want := []string{
 		"--config", filepath.Join(dir, ConfigFile),
 		"--feature-gates=+enableTARunner,+other",
 	}
 	got := a.args()
-	if len(got) != len(want) {
-		t.Fatalf("args = %v, want %v", got, want)
-	}
+	require.Len(t, got, len(want))
 	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("args[%d] = %q, want %q", i, got[i], want[i])
-		}
+		assert.Equal(t, want[i], got[i])
 	}
 }
 
@@ -143,105 +114,85 @@ func TestSplunkHome(t *testing.T) {
 	dir := t.TempDir()
 	confs := []string{"inputs.conf", "outputs.conf"}
 	for _, f := range append([]string{ConfigFile}, confs...) {
-		if err := os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o600))
 	}
 
 	a := New("bin")
-	if err := a.Prepare(dir, append([]string{ConfigFile}, confs...)); err != nil {
-		t.Fatalf("Prepare: %v", err)
-	}
+	require.NoError(t, a.Prepare(dir, append([]string{ConfigFile}, confs...)))
 	home := filepath.Join(dir, splunkHomeDir)
 	for _, name := range confs {
-		if _, err := os.Stat(filepath.Join(home, "etc", "system", "local", name)); err != nil {
-			t.Errorf("%s not installed: %v", name, err)
-		}
+		_, err := os.Stat(filepath.Join(home, "etc", "system", "local", name))
+		require.NoError(t, err)
 	}
 	want := []string{
 		"--config", filepath.Join(dir, ConfigFile),
 		"--config", "splunkconf://" + filepath.ToSlash(filepath.Join(home, "etc")),
 	}
-	if got := a.args(); len(got) != len(want) {
-		t.Fatalf("args = %v, want %v", got, want)
-	} else {
-		for i := range want {
-			if got[i] != want[i] {
-				t.Errorf("args[%d] = %q, want %q", i, got[i], want[i])
-			}
-		}
+	got := a.args()
+	require.Len(t, got, len(want))
+	for i := range want {
+		assert.Equal(t, want[i], got[i])
 	}
-	if env := a.env(); len(env) == 0 || env[len(env)-1] != "SPLUNK_HOME="+home {
-		t.Errorf("env does not end with SPLUNK_HOME=%s: %v", home, env)
-	}
+	env := a.env()
+	require.NotEmpty(t, env)
+	assert.Equal(t, "SPLUNK_HOME="+home, env[len(env)-1])
 }
 
 // TestNoConfNoSplunkHome: with no .conf files the child inherits the test's
 // environment unchanged.
 func TestNoConfNoSplunkHome(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, ConfigFile), []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ConfigFile), []byte("x"), 0o600))
 	a := New("bin")
-	if err := a.Prepare(dir, []string{ConfigFile}); err != nil {
-		t.Fatalf("Prepare: %v", err)
+	require.NoError(t, a.Prepare(dir, []string{ConfigFile}))
+	assert.Nil(t, a.env())
+}
+
+func TestResolveBinary(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "otelcol")
+	want := path
+	if parity.IsWindows() {
+		t.Setenv("PATHEXT", ".EXE")
+		want += ".exe"
 	}
-	if env := a.env(); env != nil {
-		t.Errorf("env = %v, want nil", env)
-	}
+	require.NoError(t, os.WriteFile(want, nil, 0o700)) //nolint:gosec // LookPath needs an executable test file.
+	got, err := New(path).ResolveBinary()
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
 }
 
 func TestStartBinNotFound(t *testing.T) {
 	a := New(filepath.Join(t.TempDir(), "does-not-exist"))
-	if err := a.Start(context.Background()); err == nil {
-		t.Error("expected error when the binary does not exist")
-	}
+	err := a.Start(t.Context())
+	require.Error(t, err, "expected error when the binary does not exist")
 }
 
 func TestStopNoProcess(t *testing.T) {
-	if err := New("bin").Stop(context.Background()); err != nil {
-		t.Errorf("Stop with no process = %v, want nil", err)
-	}
+	require.NoError(t, New("bin").Stop(t.Context()))
 }
 
 // TestStartStop launches a real long-running stub as the "binary" and confirms
 // Stop terminates it. The stub is a shell script, so this runs on POSIX only.
 func TestStartStop(t *testing.T) {
-	if runtime.GOOS == "windows" {
+	if parity.IsWindows() {
 		t.Skip("shell-script stub is POSIX only")
 	}
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "otelcol")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexec sleep 30\n"), 0o700); err != nil { //nolint:gosec // test stub
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, ConfigFile), []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile(bin, []byte("#!/bin/sh\nexec sleep 30\n"), 0o700)) //nolint:gosec // test stub
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ConfigFile), []byte("x"), 0o600))
 
 	a := New(bin)
-	if err := a.Prepare(dir, []string{ConfigFile}); err != nil {
-		t.Fatalf("Prepare: %v", err)
-	}
-	if err := a.Start(context.Background()); err != nil {
-		t.Fatalf("Start: %v", err)
-	}
-	if a.cmd == nil || a.cmd.Process == nil {
-		t.Fatal("process not started")
-	}
-	if err := a.Stop(context.Background()); err != nil {
-		t.Fatalf("Stop: %v", err)
-	}
-	if a.cmd != nil {
-		t.Error("cmd should be cleared after Stop")
-	}
+	require.NoError(t, a.Prepare(dir, []string{ConfigFile}))
+	require.NoError(t, a.Start(t.Context()))
+	require.NotNil(t, a.cmd)
+	require.NotNil(t, a.cmd.Process)
+	require.NoError(t, a.Stop(t.Context()))
+	assert.Nil(t, a.cmd)
 }
 
 func TestCleanup(t *testing.T) {
-	if err := New("x").Cleanup(); err != nil {
-		t.Errorf("Cleanup = %v, want nil", err)
-	}
+	require.NoError(t, New("x").Cleanup())
 }
 
 // A bare filename is system config; a nested path is mirrored, so an app in the
@@ -251,25 +202,24 @@ func TestInstallConfLayout(t *testing.T) {
 	rels := []string{"inputs.conf", "apps/my_app/local/inputs.conf"}
 	for _, rel := range rels {
 		p := filepath.Join(dir, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+		require.NoError(t, os.WriteFile(p, []byte("x"), 0o600))
 	}
 
 	a := New("bin")
-	if err := a.installHome(dir, rels, nil); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, a.installHome(dir, rels, nil))
 	for _, want := range []string{
 		filepath.Join("etc", "system", "local", "inputs.conf"),
-		filepath.Join("etc", "apps", "my_app", "local", "inputs.conf"),
+		filepath.Join(
+			"etc",
+			"apps",
+			"my_app",
+			"local",
+			"inputs.conf",
+		),
 	} {
-		if _, err := os.Stat(filepath.Join(a.splunkHome, want)); err != nil {
-			t.Errorf("%s not installed: %v", want, err)
-		}
+		_, err := os.Stat(filepath.Join(a.splunkHome, want))
+		require.NoError(t, err)
 	}
 }
 
@@ -283,18 +233,13 @@ func TestInstallHomePayload(t *testing.T) {
 	}
 
 	a := New("bin")
-	if err := a.installHome(dir, nil, rels); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, a.installHome(dir, nil, rels))
 	for _, rel := range rels {
 		info, err := os.Stat(filepath.Join(a.splunkHome, filepath.FromSlash(rel)))
-		if err != nil {
-			t.Errorf("%s not installed: %v", rel, err)
-			continue
-		}
+		require.NoError(t, err)
 		// Windows reports no execute bit for a regular file.
-		if runtime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0 {
-			t.Errorf("%s mode = %v, want the execute bit set", rel, info.Mode().Perm())
+		if !parity.IsWindows() {
+			assert.NotZero(t, info.Mode().Perm()&0o111, "%s execute bit should be set", rel)
 		}
 	}
 }
@@ -305,12 +250,9 @@ func TestInstallHomeCreatesSplunkDB(t *testing.T) {
 	stage(t, dir, "inputs.conf")
 
 	a := New("bin")
-	if err := a.installHome(dir, []string{"inputs.conf"}, nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(a.splunkHome, "var", "lib", "splunk")); err != nil {
-		t.Errorf("var/lib/splunk not created: %v", err)
-	}
+	require.NoError(t, a.installHome(dir, []string{"inputs.conf"}, nil))
+	_, err := os.Stat(filepath.Join(a.splunkHome, "var", "lib", "splunk"))
+	require.NoError(t, err)
 }
 
 // A payload file is installed but does not turn a collector-config case into a
@@ -321,26 +263,16 @@ func TestPreparePayloadDoesNotAddConfRootURI(t *testing.T) {
 	stage(t, dir, "bin/scripts/hello.sh")
 
 	a := New("bin")
-	if err := a.Prepare(dir, []string{"bin/scripts/hello.sh", "config.yaml"}); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, a.Prepare(dir, []string{"bin/scripts/hello.sh", "config.yaml"}))
 	for _, c := range a.configs {
-		if strings.HasPrefix(c, "splunkconf://") {
-			t.Errorf("configs = %v, want no splunkconf:// source", a.configs)
-		}
+		assert.False(t, strings.HasPrefix(c, "splunkconf://"), "configs should not have splunkconf:// source")
 	}
-	if a.splunkHome == "" {
-		t.Error("splunkHome is empty, want the payload installed into a sandbox home")
-	}
+	assert.NotEmpty(t, a.splunkHome, "splunkHome should not be empty")
 }
 
 func stage(t *testing.T, dir, rel string) {
 	t.Helper()
 	p := filepath.Join(dir, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
+	require.NoError(t, os.WriteFile(p, []byte("x"), 0o600))
 }

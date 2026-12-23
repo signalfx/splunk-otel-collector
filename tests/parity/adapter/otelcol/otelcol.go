@@ -29,6 +29,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/signalfx/splunk-otel-collector/tests/parity"
 )
 
 // DefaultBin is the built binary used when PARITY_OTELCOL_BIN is unset. It is
@@ -68,7 +70,7 @@ func New(bin string) *Adapter {
 		bin = os.Getenv(EnvBin)
 	}
 	if bin == "" {
-		bin = DefaultBin
+		bin = parity.ExecutableName(DefaultBin)
 	}
 	return &Adapter{bin: bin}
 }
@@ -84,6 +86,16 @@ func (a *Adapter) Name() string { return "otelcol" }
 
 // InstallDir is the directory holding the binary.
 func (a *Adapter) InstallDir() string { return filepath.Dir(a.bin) }
+
+// ResolveBinary finds the collector executable, including the platform's
+// executable suffix when one is required.
+func (a *Adapter) ResolveBinary() (string, error) {
+	bin, err := exec.LookPath(a.bin)
+	if err != nil {
+		return "", fmt.Errorf("otelcol binary unavailable (run make otelcol or set %s): %w", EnvBin, err)
+	}
+	return bin, nil
+}
 
 // Prepare collects every *.yaml/*.yml file the runner wrote into configDir as a
 // --config source, sorted for a deterministic merge order. Everything else goes
@@ -199,10 +211,11 @@ func (a *Adapter) env() []string {
 }
 
 func (a *Adapter) Start(ctx context.Context) error {
-	if _, err := os.Stat(a.bin); err != nil {
-		return fmt.Errorf("otelcol binary %s not found (build it with `make otelcol`, or set %s): %w", a.bin, EnvBin, err)
+	bin, err := a.ResolveBinary()
+	if err != nil {
+		return err
 	}
-	cmd := exec.CommandContext(ctx, a.bin, a.args()...) //nolint:gosec // G204: binary path and config sources are test-controlled inputs
+	cmd := exec.CommandContext(ctx, bin, a.args()...) //nolint:gosec // G204: binary path and config sources are test-controlled inputs
 	cmd.Env = a.env()
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr

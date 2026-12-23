@@ -1,0 +1,4 @@
+change_type: bug_fix
+component: splunkconf
+note: Honor one-time startup and the Universal Forwarder default interval for scripted inputs.
+issues: [8558]

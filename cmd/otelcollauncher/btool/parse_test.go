@@ -29,9 +29,9 @@ func utf16Bytes(text string, bigEndian bool) []byte {
 	}
 	for _, u := range utf16.Encode([]rune(text)) {
 		if bigEndian {
-			out = append(out, byte(u>>8), byte(u))
+			out = append(out, byte(u>>8), byte(u&0xff))
 		} else {
-			out = append(out, byte(u), byte(u>>8))
+			out = append(out, byte(u&0xff), byte(u>>8))
 		}
 	}
 	return out
@@ -40,7 +40,7 @@ func utf16Bytes(text string, bigEndian bool) []byte {
 func utf32Bytes(text string, bom []byte, order binary.AppendByteOrder) []byte {
 	out := append([]byte{}, bom...)
 	for _, r := range text {
-		out = order.AppendUint32(out, uint32(r))
+		out = order.AppendUint32(out, uint32(r)) //nolint:gosec // rune is a valid non-negative code point
 	}
 	return out
 }

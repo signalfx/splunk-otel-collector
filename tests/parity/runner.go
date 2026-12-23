@@ -262,7 +262,7 @@ func waitForEvents(ctx context.Context, backend Backend, spl string, opts RunOpt
 }
 
 func runShell(ctx context.Context, shell, script, dir string) error {
-	cmd := exec.CommandContext(ctx, shell, "-c", script)
+	cmd := exec.CommandContext(ctx, shell, "-c", script) //nolint:gosec // script is built by the test harness, not user input
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
 	if err != nil {

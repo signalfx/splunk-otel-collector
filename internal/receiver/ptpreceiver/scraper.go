@@ -187,7 +187,7 @@ func (s *ptpScraper) queryPMC(ctx context.Context, clientSocketPath string) ([]b
 	run := s.runPMC
 	if run == nil {
 		run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
-			return exec.CommandContext(ctx, name, args...).CombinedOutput()
+			return exec.CommandContext(ctx, name, args...).CombinedOutput() //nolint:gosec // pmc path comes from the receiver configuration
 		}
 	}
 	return run(ctx, s.config.PMC.Path,

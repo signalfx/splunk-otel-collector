@@ -53,7 +53,7 @@ func TestConfiguredSourceValidation(t *testing.T) {
 		{"endpoint": "https://splunk:8089"},
 		{"session_key": "secret"},
 		{"unknown_field": true},
-		{"token_source": "not configurable through YAML"},
+		{"token_source": "not configurable through YAML"}, //nolint:gosec // test fixture / placeholder, not a real credential
 		{"refresh_interval": "not a duration"},
 	} {
 		cfg := createDefaultConfig().(*Config)

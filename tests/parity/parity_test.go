@@ -133,7 +133,7 @@ func TestTokensUnapply(t *testing.T) {
 		Index:       "parity_uc",
 	}
 
-	for in, want := range map[string]string{
+	for in, want := range map[string]string{ //nolint:gosec // test fixture / placeholder, not a real credential
 		"/tmp/parity-run/logs/a.log": "${BASE_DIR}/logs/a.log",
 		"http:splunk_hec_token":      "http:splunk_hec_token",
 		"parity_uc":                  "parity_uc",

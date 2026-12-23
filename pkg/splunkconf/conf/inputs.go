@@ -130,6 +130,6 @@ func mergeInput(base, override Input) Input {
 
 // ToXML marshals the Input to XML format.
 func (i *Input) ToXML() ([]byte, error) {
-	b, err := xml.MarshalIndent(i, "", "  ")
+	b, err := xml.MarshalIndent(i, "", "  ") //nolint:gosec // field is part of the Splunk conf XML schema
 	return append([]byte(xmlDeclaration), b...), err
 }

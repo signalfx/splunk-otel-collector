@@ -1,6 +1,6 @@
 module github.com/signalfx/splunk-otel-collector/tests
 
-go 1.26.12
+go 1.27.5
 
 require (
 	github.com/containerd/platforms v0.2.1

@@ -549,7 +549,8 @@ func runMsiTest(t *testing.T, test msiTest, msiInstallerPath string) {
 			defer logFile.Close()
 			scanner := bufio.NewScanner(transform.NewReader(
 				logFile,
-				unicode.UTF16(unicode.LittleEndian, unicode.UseBOM).NewDecoder()))
+				unicode.UTF16(unicode.LittleEndian, unicode.UseBOM).NewDecoder(),
+			))
 			for scanner.Scan() {
 				t.Log(scanner.Text())
 			}
@@ -820,7 +821,8 @@ func readInstallLog(t *testing.T, installLogFile string) string {
 	var logLines []string
 	scanner := bufio.NewScanner(transform.NewReader(
 		logFile,
-		unicode.UTF16(unicode.LittleEndian, unicode.UseBOM).NewDecoder()))
+		unicode.UTF16(unicode.LittleEndian, unicode.UseBOM).NewDecoder(),
+	))
 	for scanner.Scan() {
 		logLines = append(logLines, scanner.Text())
 	}

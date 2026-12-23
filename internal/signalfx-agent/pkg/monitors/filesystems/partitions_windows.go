@@ -155,7 +155,8 @@ func getFsNameAndFlags(rootPath string, fsNameBuf []uint16, fsFlags *uint32) err
 		&maxComponentLen,
 		fsFlags,
 		&fsNameBuf[0],
-		uint32(len(fsNameBuf))) //nolint:gosec
+		uint32(len(fsNameBuf)),
+	) //nolint:gosec
 }
 
 // getPartitionStats returns partition stats for the given volume paths.

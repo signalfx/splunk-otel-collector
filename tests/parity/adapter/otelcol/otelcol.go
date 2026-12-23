@@ -166,7 +166,7 @@ func copyInto(configDir, rel, dest string, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(dest, contents, 0o600); err != nil {
+	if err := os.WriteFile(dest, contents, 0o600); err != nil { //nolint:gosec // path comes from a local CLI argument or config, not untrusted input
 		return err
 	}
 	return os.Chmod(dest, mode)

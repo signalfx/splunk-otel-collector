@@ -391,7 +391,7 @@ func TestRedactedYAML_ReceiverCreatorTemplatesOmitted(t *testing.T) {
 					},
 					"smartagent/postgresql": map[string]any{
 						"rule":   `type == "port" && port == 5432`,
-						"config": map[string]any{"connectionString": "postgres://u:SHOULD_NOT_BE_VISIBLE@h"},
+						"config": map[string]any{"connectionString": "postgres://u:SHOULD_NOT_BE_VISIBLE@h"}, //nolint:gosec // test fixture, not a real credential
 					},
 				},
 			},

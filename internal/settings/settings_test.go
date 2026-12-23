@@ -584,7 +584,7 @@ func setStatConfigFileForDefaultOTLPLinuxConfig(t *testing.T) {
 		if name == DefaultOTLPLinuxConfig || filepath.Clean(name) == filepath.Clean(DefaultOTLPLinuxConfig) {
 			return os.Stat(localOTLPLinuxConfig)
 		}
-		return os.Stat(name)
+		return os.Stat(name) //nolint:gosec // path comes from a local CLI argument or config, not untrusted input
 	}
 	t.Cleanup(func() {
 		statConfigFile = oldStatConfigFile

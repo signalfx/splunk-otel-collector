@@ -1,6 +1,6 @@
 module github.com/signalfx/splunk-otel-collector/pkg/splunkta
 
-go 1.26.12
+go 1.27.5
 
 require (
 	github.com/open-telemetry/opentelemetry-collector-contrib/exporter/splunkhecexporter v0.167.0
@@ -26,8 +26,6 @@ require (
 	go.uber.org/zap v1.28.0
 	golang.org/x/text v0.44.0
 )
-
-require gopkg.in/ini.v1 v1.67.3 // indirect
 
 require (
 	github.com/Microsoft/go-winio v0.6.4 // indirect
@@ -123,6 +121,7 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260817212433-ac3dfec99bb1 // indirect
 	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
+	gopkg.in/ini.v1 v1.67.3 // indirect
 )
 
 replace github.com/signalfx/splunk-otel-collector/pkg/splunkconf => ../splunkconf

@@ -66,7 +66,7 @@ func runCommandToFile(ctx context.Context, logger *logger, dest, name string, ar
 		}
 	}()
 
-	cmd := exec.CommandContext(ctx, name, args...)
+	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // only called with fixed systemctl/journalctl commands
 	cmd.Stdout = f
 	cmd.Stderr = f
 	if err := cmd.Run(); err != nil {

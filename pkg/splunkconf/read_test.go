@@ -36,19 +36,19 @@ func TestReadOutputs(t *testing.T) {
 			expectedToken: "token-system-default",
 			expectedURI:   "https://system-default:8088/services/collector/event",
 		},
-		{
+		{ //nolint:gosec // test fixture / placeholder, not a real credential
 			name:          "app_overrides_system_default",
 			confRoot:      "app_overrides",
 			expectedToken: "token-app-default",
 			expectedURI:   "https://app-local:8088/services/collector/event",
 		},
-		{
+		{ //nolint:gosec // test fixture / placeholder, not a real credential
 			name:          "system_local_wins_over_app",
 			confRoot:      "system_local_wins",
 			expectedToken: "token-system-local",
 			expectedURI:   "https://system-local:8088/services/collector/event",
 		},
-		{
+		{ //nolint:gosec // test fixture / placeholder, not a real credential
 			name:          "app_local_wins_over_app_default",
 			confRoot:      "app_local_wins_over_app_default",
 			expectedToken: "token-app-local",

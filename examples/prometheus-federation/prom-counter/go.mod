@@ -1,6 +1,6 @@
 module github.com/signalfx/splunk-otel-collector/examples/prometheus-federation/prom-counter
 
-go 1.26.12
+go 1.27.5
 
 require (
 	go.opentelemetry.io/otel v1.0.0-RC1

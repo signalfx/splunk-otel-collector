@@ -1,0 +1,15 @@
+github_project: signalfx/splunk-otel-collector
+type: effective_config
+display_name: Effective Config Extension
+description: Publishes the effective configuration with sensitive values redacted as the `splunk.config.effective` expvar.
+
+status:
+  class: extension
+  stability:
+    development: [extension]
+  disable_codecov_badge: true
+  codeowners:
+    active: [jkoronaAtCisco]
+
+tests:
+  skip_lifecycle: true

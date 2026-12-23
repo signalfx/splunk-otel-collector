@@ -89,7 +89,7 @@ func TestSplunkPlatformMetricsEffectiveConfig(t *testing.T) {
 
 	serviceExtensions, ok := service["extensions"].([]any)
 	require.True(t, ok)
-	require.ElementsMatch(t, []any{"health_check", "zpages", "config_source_telemetry"}, serviceExtensions)
+	require.ElementsMatch(t, []any{"health_check", "zpages", "config_source_telemetry", "effective_config"}, serviceExtensions)
 
 	// Only the platform metrics processors are present.
 	processors, ok := config["processors"].(map[string]any)

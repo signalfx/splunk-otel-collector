@@ -62,7 +62,8 @@ func TestImmediateEmitter_Emit(t *testing.T) {
 					},
 					datapoint.NewIntValue(int64(5)),
 					datapoint.Gauge,
-					ts),
+					ts,
+				),
 			},
 		},
 		{
@@ -88,7 +89,8 @@ func TestImmediateEmitter_Emit(t *testing.T) {
 					},
 					datapoint.NewIntValue(int64(5)),
 					datapoint.Gauge,
-					ts),
+					ts,
+				),
 			},
 		},
 		{
@@ -115,7 +117,8 @@ func TestImmediateEmitter_Emit(t *testing.T) {
 					},
 					datapoint.NewIntValue(int64(5)),
 					datapoint.Gauge,
-					ts),
+					ts,
+				),
 			},
 		},
 		{
@@ -141,7 +144,8 @@ func TestImmediateEmitter_Emit(t *testing.T) {
 					},
 					datapoint.NewIntValue(int64(5)),
 					datapoint.Gauge,
-					ts),
+					ts,
+				),
 			},
 		},
 		{
@@ -167,7 +171,8 @@ func TestImmediateEmitter_Emit(t *testing.T) {
 					},
 					datapoint.NewIntValue(int64(5)),
 					datapoint.Gauge,
-					ts),
+					ts,
+				),
 			},
 		},
 		{
@@ -194,7 +199,8 @@ func TestImmediateEmitter_Emit(t *testing.T) {
 					},
 					datapoint.NewIntValue(int64(5)),
 					datapoint.Gauge,
-					ts),
+					ts,
+				),
 			},
 		},
 		{
@@ -224,7 +230,8 @@ func TestImmediateEmitter_Emit(t *testing.T) {
 					map[string]interface{}{
 						"message": "hello world",
 					},
-					ts),
+					ts,
+				),
 			},
 		},
 		{
@@ -308,7 +315,8 @@ func TestImmediateEmitter_Emit(t *testing.T) {
 					},
 					datapoint.NewIntValue(int64(5)),
 					datapoint.Gauge,
-					ts),
+					ts,
+				),
 			},
 		},
 		{
@@ -338,7 +346,8 @@ func TestImmediateEmitter_Emit(t *testing.T) {
 					},
 					datapoint.NewIntValue(int64(5)),
 					datapoint.Gauge,
-					ts),
+					ts,
+				),
 			},
 		},
 		{
@@ -369,7 +378,8 @@ func TestImmediateEmitter_Emit(t *testing.T) {
 					},
 					datapoint.NewIntValue(int64(5)),
 					datapoint.Counter,
-					ts),
+					ts,
+				),
 			},
 		},
 		{
@@ -400,7 +410,8 @@ func TestImmediateEmitter_Emit(t *testing.T) {
 					},
 					datapoint.NewIntValue(int64(55)),
 					datapoint.Gauge,
-					ts),
+					ts,
+				),
 			},
 		},
 	}

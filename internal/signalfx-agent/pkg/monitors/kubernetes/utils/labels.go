@@ -9,7 +9,8 @@ import (
 
 var propNameSanitizer = strings.NewReplacer(
 	".", "_",
-	"/", "_")
+	"/", "_",
+)
 
 // PropsAndTagsFromLabels converts k8s label set into SignalFx
 // properties and tags formatted sets.

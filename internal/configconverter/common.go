@@ -16,6 +16,7 @@ package configconverter
 
 import (
 	"context"
+	"fmt"
 
 	"go.opentelemetry.io/collector/confmap"
 )
@@ -44,4 +45,37 @@ func ConverterFactoryFromFunc(f func(context.Context, *confmap.Conf) error) conf
 // ConverterFactoryFromConverter creates a ConverterFactory from a Converter.
 func ConverterFactoryFromConverter(conv confmap.Converter) confmap.ConverterFactory {
 	return &convFact{conv: conv}
+}
+
+// injectExtension is shared confmap.Converter that automatically injects
+// the extension with given typeStr into the service config
+func injectExtension(in *confmap.Conf, typeStr string) error {
+	if in == nil {
+		return nil
+	}
+
+	out := in.ToStringMap()
+
+	service, serviceExtensions, err := getServiceExtensions(out)
+	if err != nil {
+		return err
+	}
+
+	extensions := map[string]any{}
+	if raw, exists := out["extensions"]; exists && raw != nil {
+		var ok bool
+		if extensions, ok = raw.(map[string]any); !ok {
+			return fmt.Errorf("extensions is of unexpected form (%T): %v", raw, raw)
+		}
+	}
+	if _, exists := extensions[typeStr]; !exists {
+		extensions[typeStr] = map[string]any{}
+	}
+	out["extensions"] = extensions
+
+	service["extensions"] = appendUnique(serviceExtensions, []any{typeStr})
+	out["service"] = service
+
+	*in = *confmap.NewFromStringMap(out)
+	return nil
 }

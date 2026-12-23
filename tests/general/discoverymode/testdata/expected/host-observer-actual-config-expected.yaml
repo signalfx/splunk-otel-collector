@@ -1,5 +1,6 @@
 extensions:
   config_source_telemetry: {}
+  effective_config: {}
   host_observer:
     refresh_interval: 1s
   zpages:
@@ -51,7 +52,7 @@ service:
                 without_scope_info: true
                 without_type_suffix: true
                 without_units: true
-  extensions: [zpages, host_observer, config_source_telemetry]
+  extensions: [zpages, host_observer, config_source_telemetry, effective_config]
   pipelines:
     metrics:
       receivers: [discovery/host_observer]

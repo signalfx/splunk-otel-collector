@@ -1,5 +1,6 @@
 extensions:
   config_source_telemetry: {}
+  effective_config: {}
   docker_observer:
     endpoint: "{{ .DockerEndpoint }}"
   zpages:
@@ -35,7 +36,7 @@ receivers:
         rule: type == "container" and labels['test.id'] == '{{ .TestID }}' and port == 9090
     watch_observers: [docker_observer]
 service:
-  extensions: [zpages, docker_observer, config_source_telemetry]
+  extensions: [zpages, docker_observer, config_source_telemetry, effective_config]
   pipelines:
     metrics:
       receivers: [discovery/docker_observer]

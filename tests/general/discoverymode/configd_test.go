@@ -67,6 +67,7 @@ func TestEffectiveConfig(t *testing.T) {
 		},
 		"extensions": map[string]any{
 			"config_source_telemetry": map[string]any{},
+			"effective_config":        map[string]any{},
 			"health_check/from-config-file": map[string]any{
 				"endpoint": "0.0.0.0:23456",
 			},
@@ -99,7 +100,7 @@ func TestEffectiveConfig(t *testing.T) {
 			},
 		},
 		"service": map[string]any{
-			"extensions": []any{"health_check/from-configd", "zpages", "config_source_telemetry"},
+			"extensions": []any{"health_check/from-configd", "zpages", "config_source_telemetry", "effective_config"},
 			"pipelines": map[string]any{
 				"metrics/from-config-file": map[string]any{
 					"exporters":  []any{"otlp_grpc/from-config-file"},

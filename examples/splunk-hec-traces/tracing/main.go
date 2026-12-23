@@ -95,7 +95,8 @@ func main() {
 		_, span := tracer.Start(
 			context.Background(),
 			"work",
-			trace.WithAttributes(commonLabels...))
+			trace.WithAttributes(commonLabels...),
+		)
 		log.Printf("Executing run %d\n", numberOfRuns)
 		nBig, _ := rand.Int(rand.Reader, big.NewInt(3))
 		i := nBig.Int64() * numberOfRuns % 30

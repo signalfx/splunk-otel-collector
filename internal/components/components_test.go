@@ -34,6 +34,7 @@ func TestDefaultComponents(t *testing.T) {
 		"disk_queue_storage",
 		"docker_observer",
 		"ecs_observer",
+		"effective_config",
 		"file_storage",
 		"google_cloud_logentry_encoding",
 		"headers_setter",

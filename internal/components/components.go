@@ -19,6 +19,8 @@ import (
 	"go.opentelemetry.io/collector/featuregate"
 	"go.opentelemetry.io/collector/otelcol"
 
+	"github.com/signalfx/splunk-otel-collector/internal/extension/effectiveconfigextension"
+
 	"github.com/signalfx/splunk-otel-collector/baseline"
 	"github.com/signalfx/splunk-otel-collector/internal/exporter/splunkmodinputexporter"
 	"github.com/signalfx/splunk-otel-collector/internal/extension/configsourcetelemetryextension"
@@ -69,6 +71,7 @@ func Get() (otelcol.Factories, error) {
 		oracleencodingextension.NewFactory(),
 		smartagentextension.NewFactory(),
 		diskqueuestorageextension.NewFactory(),
+		effectiveconfigextension.NewFactory(),
 	)
 	b.AddReceivers(
 		discoveryreceiver.NewFactory(),

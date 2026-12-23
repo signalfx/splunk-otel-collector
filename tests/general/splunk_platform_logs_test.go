@@ -93,7 +93,7 @@ func TestSplunkPlatformLogsEffectiveConfig(t *testing.T) {
 	// Extensions in the service block match.
 	serviceExtensions, ok := service["extensions"].([]any)
 	require.True(t, ok)
-	require.ElementsMatch(t, []any{"health_check", "zpages", "file_storage/filelogs", "config_source_telemetry"}, serviceExtensions)
+	require.ElementsMatch(t, []any{"health_check", "zpages", "file_storage/filelogs", "config_source_telemetry", "effective_config"}, serviceExtensions)
 
 	// Only the platform logs processors are present.
 	processors, ok := config["processors"].(map[string]any)
@@ -165,7 +165,7 @@ func TestSplunkPlatformLogsWithO11yEffectiveConfig(t *testing.T) {
 	// agent_config.yaml declares: headers_setter, health_check, http_forwarder,
 	// http_forwarder/opamp_splunk_o11y, zpages (opamp/splunk_o11y is
 	// removed at startup unless --feature-gates=+splunk.opamp.enabled; config_source_telemetry
-	// is injected by the collector itself).
+	// and effective_config are injected by the collector itself).
 	// splunk_logs_config_linux.yaml adds: file_storage/filelogs.
 	serviceExtensions, ok := service["extensions"].([]any)
 	require.True(t, ok)
@@ -177,6 +177,7 @@ func TestSplunkPlatformLogsWithO11yEffectiveConfig(t *testing.T) {
 		"opamp/splunk_o11y",
 		"zpages",
 		"config_source_telemetry",
+		"effective_config",
 		"file_storage/filelogs",
 	}, serviceExtensions)
 

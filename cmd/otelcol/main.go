@@ -104,12 +104,11 @@ func runFromCmdLine(args []string) {
 	telemetryHook := configsource.NewTelemetryHook()
 	confMapConverterFactories := collectorSettings.ConfMapConverterFactories()
 	dryRun := configconverter.NewDryRun(collectorSettings.IsDryRun(), confMapConverterFactories)
-	expvarConverter := configconverter.GetExpvarConverter(components.Get)
 	confMapConverterFactories = append(confMapConverterFactories,
 		configconverter.ConverterFactoryFromConverter(dryRun),
 		configconverter.ConverterFactoryFromFunc(configconverter.InjectConfigSourceTelemetryExtension),
 		configconverter.ConverterFactoryFromFunc(configconverter.RemoveSplunkOpAMPIfFeatureGateDisabled),
-		configconverter.ConverterFactoryFromConverter(expvarConverter)) // `expvarConverter` must be last to expose the effective config correctly
+		configconverter.ConverterFactoryFromFunc(configconverter.InjectEffectiveConfigExtension))
 
 	configSourceProvider := configsource.New(zap.NewNop(), []configsource.Hook{dryRun, telemetryHook})
 

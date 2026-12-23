@@ -72,6 +72,7 @@ func TestCollectorProcessWithMultipleTemplateConfigs(t *testing.T) {
 	expectedConfig := map[string]any{
 		"extensions": map[string]any{
 			"config_source_telemetry": map[string]any{},
+			"effective_config":        map[string]any{},
 			"zpages": map[string]any{
 				"expvar": map[string]any{
 					"enabled": true,
@@ -97,7 +98,7 @@ func TestCollectorProcessWithMultipleTemplateConfigs(t *testing.T) {
 			},
 		},
 		"service": map[string]any{
-			"extensions": []any{"zpages", "config_source_telemetry"},
+			"extensions": []any{"zpages", "config_source_telemetry", "effective_config"},
 			"pipelines": map[string]any{
 				"metrics": map[string]any{
 					"processors": []any{"resource_detection"},

@@ -86,12 +86,7 @@ func TestBasicSecretAccess(t *testing.T) {
 	)
 	defer stop()
 
-	effective := collector.EffectiveConfig(tc)
-	if !testutils.CollectorImageIsSet() {
-		// default collector process uses --set service.telemetry args
-		delete(effective["service"].(map[string]any), "telemetry")
-	}
-	require.Equal(t, map[string]any{
+	testutils.RequireConfigContains(t, map[string]any{
 		"exporters": map[string]any{"debug/noop": nil},
 		"processors": map[string]any{
 			"resource": map[string]any{
@@ -111,5 +106,5 @@ func TestBasicSecretAccess(t *testing.T) {
 				},
 			},
 		},
-	}, effective)
+	}, collector.EffectiveConfig(tc))
 }

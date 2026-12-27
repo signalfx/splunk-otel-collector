@@ -1,4 +1,4 @@
-FROM redis:8.10
+FROM redis:8.12
 
 COPY init.sh /usr/local/bin/init.sh
 

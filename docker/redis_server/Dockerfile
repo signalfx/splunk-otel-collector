@@ -1,4 +1,4 @@
-FROM redis:8.10
+FROM redis:8.12
 
 COPY redis.conf /usr/local/etc/redis/redis.conf
 

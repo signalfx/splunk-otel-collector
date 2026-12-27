@@ -1,4 +1,4 @@
-FROM elasticsearch:9.5.7
+FROM elasticsearch:9.6.0
 
 ENV discovery.type=single-node
 
